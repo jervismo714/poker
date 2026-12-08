@@ -355,18 +355,27 @@ body.picking main{padding-bottom:60vh}
     img.onload = () => {
       scanCvs.width = img.width; scanCvs.height = img.height;
       scanCtx.drawImage(img, 0, 0);
-      const cards = findBoardCards(img.width, img.height);
+      const board = findBoardCards(img.width, img.height);
+      const hole = findHoleCards(img.width, img.height);
       URL.revokeObjectURL(img.src);
-      if (cards.length >= 3) showScanResults(cards);
-      else { $('hint').textContent = 'Could not find board cards. Try a clearer screenshot with the board visible.'; $('hint').classList.remove('hidden'); }
+      if (board.length >= 3 || hole.length === 2) showScanResults(board, hole);
+      else { $('hint').textContent = 'Could not find cards. Try a clearer screenshot with your hand and the board visible.'; $('hint').classList.remove('hidden'); }
     };
     img.src = URL.createObjectURL(file);
   }
 
   function findBoardCards(w, h) {
+    return findCardRuns(w, h, 0.3, 0.65, 3, 5);
+  }
+
+  function findHoleCards(w, h) {
+    return findCardRuns(w, h, 0.65, 0.9, 2, 2);
+  }
+
+  function findCardRuns(w, h, fromFrac, toFrac, minN, maxN) {
     let best = [];
     const step = Math.max(1, Math.round(h / 400));
-    for (let y = Math.round(h * 0.3); y < h * 0.65; y += step) {
+    for (let y = Math.round(h * fromFrac); y < h * toFrac; y += step) {
       const row = scanCtx.getImageData(0, y, w, 1).data;
       const runs = [];
       let s = -1;
@@ -380,14 +389,14 @@ body.picking main{padding-bottom:60vh}
           s = -1;
         }
       }
-      if (runs.length >= 3 && runs.length <= 5) {
+      if (runs.length >= minN && runs.length <= maxN) {
         const avg = runs.reduce((a,r) => a+r.w,0) / runs.length;
         if (runs.every(r => Math.abs(r.w - avg) < avg * 0.35) && runs.length >= best.length) {
           best = runs.map(r => ({...r, y}));
         }
       }
     }
-    if (best.length < 3) return [];
+    if (best.length < minN) return [];
     const maxScan = Math.round(h * 0.15);
     return best.map(r => {
       const reg = cardExtent(r.x, r.y, r.w, maxScan);
@@ -424,19 +433,23 @@ body.picking main{padding-bottom:60vh}
     return m < 3 ? null : 'cdhs'[c.indexOf(m)];
   }
 
-  function showScanResults(cards) {
+  function showScanResults(boardCards, holeCards) {
     const ui = $('scanUI');
     ui.classList.remove('hidden');
-    ui._cards = cards;
-    ui._ranks = cards.map(() => null);
+    ui._cards = [...holeCards, ...boardCards];
+    ui._nHole = holeCards.length;
+    ui._ranks = ui._cards.map(() => null);
     const RANKS = 'A K Q J T 9 8 7 6 5 4 3 2'.split(' ');
-    ui.innerHTML = `<div class="scanTitle">Found ${cards.length} board cards. Tap the rank for each:</div>` +
-      `<div class="scanCards">${cards.map((c, i) => {
+    const section = (title, cards, offset) => cards.length === 0 ? '' :
+      `<div class="scanTitle">${title} (${cards.length} found). Tap the rank for each:</div>` +
+      `<div class="scanCards">${cards.map((c, j) => {
+        const i = offset + j;
         const ss = c.suit ? SUIT_SYM[c.suit] || '?' : '?';
         const sc = c.suit ? 'suit-' + c.suit : '';
         return `<div class="scanCard" data-i="${i}"><div class="scanSuit ${sc}">${ss}</div>` +
           `<div class="scanRanks">${RANKS.map(r => `<button data-r="${r}" data-ci="${i}">${r}</button>`).join('')}</div></div>`;
-      }).join('')}</div>` +
+      }).join('')}</div>`;
+    ui.innerHTML = section('Your cards', holeCards, 0) + section('Board cards', boardCards, holeCards.length) +
       `<div class="row"><button class="reset" id="scanCancel">Cancel</button><button class="big" id="scanApply" disabled>Apply</button></div>`;
     ui.onclick = (e) => {
       if (e.target.id === 'scanCancel') { ui.classList.add('hidden'); return; }
@@ -456,14 +469,26 @@ body.picking main{padding-bottom:60vh}
     const ui = $('scanUI');
     const RM = {'2':0,'3':1,'4':2,'5':3,'6':4,'7':5,'8':6,'9':7,T:8,J:9,Q:10,K:11,A:12};
     const SM = {c:0,d:1,h:2,s:3};
-    const taken = new Set(state.hole.filter(c => c !== null));
-    state.board = [null, null, null, null, null];
-    for (let i = 0; i < ui._cards.length && i < 5; i++) {
+    const nHole = ui._nHole;
+    const nBoard = ui._cards.length - nHole;
+    const decode = (i) => {
       const rank = RM[ui._ranks[i]];
       const suit = SM[ui._cards[i].suit];
-      if (rank === undefined || suit === undefined) continue;
-      const card = rank * 4 + suit;
-      if (taken.has(card)) continue;
+      return rank === undefined || suit === undefined ? null : rank * 4 + suit;
+    };
+    if (nHole) state.hole = [null, null];
+    if (nBoard) state.board = [null, null, null, null, null];
+    const taken = new Set();
+    if (!nHole) state.hole.forEach(c => { if (c !== null) taken.add(c); });
+    for (let i = 0; i < nHole && i < 2; i++) {
+      const card = decode(i);
+      if (card === null || taken.has(card)) continue;
+      state.hole[i] = card;
+      taken.add(card);
+    }
+    for (let i = 0; i < nBoard && i < 5; i++) {
+      const card = decode(nHole + i);
+      if (card === null || taken.has(card)) continue;
       state.board[i] = card;
       taken.add(card);
     }
