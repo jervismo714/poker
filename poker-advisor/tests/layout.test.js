@@ -177,6 +177,7 @@ test('while a scan waits for Apply the old advice is hidden and the amounts are 
     await page.waitForSelector('#scanApply');
     assert.ok(await resultHidden(), 'no stale advice under the new cards');
     assert.match(await page.textContent('#hint'), /Press Apply/);
+    assert.match(await page.textContent('#tbMsg'), /Press Apply/, 'trained bot panel waits too');
     assert.match(await page.textContent('.scanAmounts'), /Will fill when you press Apply: pot 4BB · call 2BB/);
     await page.tap('#boardSlots .slot[data-i="4"]');
     assert.match(await page.textContent('#scanStatus'), /Apply first, then tap this slot to add the turn or river/);
