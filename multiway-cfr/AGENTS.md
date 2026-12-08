@@ -1,0 +1,15 @@
+# multiway-cfr
+
+3-6 player MCCFR: engine `game.py`, abstraction `abstraction.py`, trainer `train.py`, `merge.py`, `export.py`, `safe_pickle.py` (under `src/multiway_cfr/`).
+
+## Commands
+- Install and test: `pip install -e ".[dev]"`, `python -m pytest`.
+- No convergence guarantee in 3+ player games; do not claim one in PRs or dashboards.
+- Train: `python -m multiway_cfr.train --players 3 --minutes N --workers W --out runs/blueprint3.pkl` (resumable). `cloud/run_training.sh` does this on a fresh Linux VM.
+- Dashboard: `scripts/monitor.py` writes `runs/dashboard.html`.
+
+## Checkpoints
+- Live under `runs/` (gitignored with `*.pkl`, `*.ckpt`, `.cotrain/`). Never commit them without explicit opt-in; shared ones travel as GitHub release assets (see `cotrain/`).
+- Every checkpoint records `abstraction.signature()` and a base fingerprint (`merge.fingerprint`). Changing the game rules or abstraction invalidates saved checkpoints and blueprints; say so in the PR.
+- Load foreign files only through `safe_pickle.loads`.
+- Multi-machine workflow: `COLLABORATE.md`.
