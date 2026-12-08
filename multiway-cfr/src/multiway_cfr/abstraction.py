@@ -22,6 +22,17 @@ _SAMPLES = {0: 48, 3: 24, 4: 24, 5: 32}
 _N_DECKS = 64
 
 
+def signature() -> str:
+    """Fingerprint of everything that decides which bucket a hand falls in.
+
+    Checkpoints record it so that strategies trained under different abstractions
+    are never merged (their infoset keys would silently mean different things).
+    """
+    import hashlib
+    parts = (DRAW_LEVELS, TEXTURES, sorted(EHS_BUCKETS.items()), sorted(_SAMPLES.items()), _N_DECKS)
+    return hashlib.sha256(repr(parts).encode()).hexdigest()[:12]
+
+
 def _decks() -> list[list[int]]:
     rng = random.Random(99)
     out = []

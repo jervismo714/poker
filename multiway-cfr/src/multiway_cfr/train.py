@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import multiprocessing as mp
+import os
 import pickle
 import random
 import time
@@ -61,6 +62,7 @@ def _merge(solver: MCCFR, results) -> None:
 def save_checkpoint(solver: MCCFR, cfg: Config, path: Path) -> None:
     """Full training state (regrets + strategy sums) so training can resume."""
     state = {"cfg": asdict(cfg), "iteration": solver.iteration,
+             "abstraction": abstraction.signature(),  # extra key; older readers ignore it
              "nodes": {k: (n.regret_sum, n.strategy_sum) for k, n in solver.nodes.items()}}
     tmp = path.with_suffix(".tmp")
     tmp.write_bytes(pickle.dumps(state, protocol=pickle.HIGHEST_PROTOCOL))
@@ -98,10 +100,18 @@ def main() -> None:
     parser.add_argument("--out", type=Path, default=Path("blueprint.pkl"))
     parser.add_argument("--checkpoint", type=Path, default=None,
                         help="resume from / save to this file (default: <out>.ckpt)")
-    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--seed", type=int, default=None,
+                        help="sampling seed; random by default so two machines resuming from the "
+                             "same checkpoint never replay identical hands")
     parser.add_argument("--max-infosets", type=int, default=3_000_000)
     args = parser.parse_args()
 
+    if not hasattr(os, "fork"):
+        raise SystemExit("Training needs os.fork (Linux/macOS). On Windows, run it inside WSL2 "
+                         "(see COLLABORATE.md).")
+    if args.seed is None:
+        args.seed = random.SystemRandom().randrange(1 << 30)
+    print(f"seed {args.seed}")
     cfg = _CFG = Config(players=args.players)
     ckpt = args.checkpoint or args.out.with_suffix(".ckpt")
     abstraction.warm_up()  # build bucket tables once so forked workers inherit them
