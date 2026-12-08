@@ -1,0 +1,488 @@
+/*
+ * Poker advisor core: hand evaluation, preflop ranges, Monte Carlo equity
+ * against estimated opponent ranges, and decision rules.
+ *
+ * Cards are integers 0..51: rank * 4 + suit, rank 0 = deuce .. 12 = ace.
+ * All opponent-range numbers live in PROFILES and OPEN_PCT: they are
+ * assumptions, not solved strategies.
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.PokerCore = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  const RANKS = '23456789TJQKA';
+  const SUITS = 'cdhs';
+  const CATEGORY_NAMES = [
+    'High card', 'Pair', 'Two pair', 'Three of a kind', 'Straight',
+    'Flush', 'Full house', 'Four of a kind', 'Straight flush',
+  ];
+  const BASE = 371293; // 13^5, category multiplier
+
+  const parseCard = (text) => RANKS.indexOf(text[0]) * 4 + SUITS.indexOf(text[1]);
+  const parseCards = (text) => (text.trim() ? text.trim().split(/\s+/).map(parseCard) : []);
+  const cardName = (c) => RANKS[c >> 2] + SUITS[c & 3];
+
+  // ---------------------------------------------------------------- evaluator
+
+  function straightHigh(mask) {
+    for (let hi = 12; hi >= 4; hi--) {
+      const run = 31 << (hi - 4);
+      if ((mask & run) === run) return hi;
+    }
+    return (mask & 0x100F) === 0x100F ? 3 : -1; // wheel: A-2-3-4-5
+  }
+
+  function pack(ranks) {
+    let v = 0;
+    for (let i = 0; i < 5; i++) v = v * 13 + (i < ranks.length ? ranks[i] : 0);
+    return v;
+  }
+
+  function topRanks(mask, n) {
+    const out = [];
+    for (let r = 12; r >= 0 && out.length < n; r--) if (mask & (1 << r)) out.push(r);
+    return out;
+  }
+
+  /** Score of the best 5-card hand among 3..7 cards; higher is better. */
+  function evaluate(cards) {
+    const rc = new Array(13).fill(0);
+    const suitMask = [0, 0, 0, 0];
+    const suitCount = [0, 0, 0, 0];
+    let allMask = 0;
+    for (const c of cards) {
+      const r = c >> 2, s = c & 3;
+      rc[r]++;
+      suitMask[s] |= 1 << r;
+      suitCount[s]++;
+      allMask |= 1 << r;
+    }
+
+    const flushSuit = suitCount.findIndex((n) => n >= 5);
+    if (flushSuit >= 0) {
+      const sf = straightHigh(suitMask[flushSuit]);
+      if (sf >= 0) return 8 * BASE + sf;
+    }
+
+    let quad = -1;
+    const trips = [], pairs = [];
+    for (let r = 12; r >= 0; r--) {
+      if (rc[r] === 4) quad = r;
+      else if (rc[r] === 3) trips.push(r);
+      else if (rc[r] === 2) pairs.push(r);
+    }
+    const kickers = (exclude, n) => {
+      let m = allMask;
+      for (const r of exclude) m &= ~(1 << r);
+      return topRanks(m, n);
+    };
+
+    if (quad >= 0) return 7 * BASE + pack([quad, ...kickers([quad], 1)]);
+    if (trips.length && (trips.length > 1 || pairs.length)) {
+      const pair = Math.max(trips[1] ?? -1, pairs[0] ?? -1);
+      return 6 * BASE + pack([trips[0], pair]);
+    }
+    if (flushSuit >= 0) return 5 * BASE + pack(topRanks(suitMask[flushSuit], 5));
+    const st = straightHigh(allMask);
+    if (st >= 0) return 4 * BASE + st;
+    if (trips.length) return 3 * BASE + pack([trips[0], ...kickers([trips[0]], 2)]);
+    if (pairs.length >= 2) {
+      const [a, b] = pairs;
+      return 2 * BASE + pack([a, b, ...kickers([a, b], 1)]);
+    }
+    if (pairs.length) return 1 * BASE + pack([pairs[0], ...kickers([pairs[0]], 3)]);
+    return pack(topRanks(allMask, 5));
+  }
+
+  const categoryOf = (score) => Math.floor(score / BASE);
+
+  // ----------------------------------------------------- preflop hand classes
+
+  function chenScore(hi, lo, suited) {
+    const points = (r) => (r === 12 ? 10 : r === 11 ? 8 : r === 10 ? 7 : r === 9 ? 6 : (r + 2) / 2);
+    if (hi === lo) return Math.max(5, points(hi) * 2);
+    let s = points(hi) + (suited ? 2 : 0);
+    const gap = hi - lo - 1;
+    s -= [0, 1, 2, 4][gap] ?? 5;
+    if (gap <= 1 && hi < 10) s += 1;
+    return Math.ceil(s);
+  }
+
+  function buildClasses() {
+    const classes = [];
+    for (let hi = 12; hi >= 0; hi--) {
+      for (let lo = hi; lo >= 0; lo--) {
+        const variants = hi === lo ? [false] : [true, false];
+        for (const suited of variants) {
+          const combos = [];
+          for (let s1 = 0; s1 < 4; s1++) {
+            for (let s2 = 0; s2 < 4; s2++) {
+              if (hi === lo ? s2 <= s1 : (s1 === s2) !== suited) continue;
+              combos.push([hi * 4 + s1, lo * 4 + s2]);
+            }
+          }
+          classes.push({
+            label: RANKS[hi] + RANKS[lo] + (hi === lo ? '' : suited ? 's' : 'o'),
+            hi, lo, suited, pair: hi === lo, combos,
+            key: chenScore(hi, lo, suited) * 1000 + hi * 40 + lo * 3 + (suited ? 1 : 0),
+          });
+        }
+      }
+    }
+    classes.sort((a, b) => b.key - a.key);
+    let seen = 0;
+    for (const c of classes) {
+      seen += c.combos.length;
+      c.pct = (seen / 1326) * 100; // cumulative percentile, includes the class itself
+    }
+    return classes;
+  }
+
+  const CLASSES = buildClasses();
+  const CLASS_BY_LABEL = Object.fromEntries(CLASSES.map((c) => [c.label, c]));
+
+  function classOf(hole) {
+    const [a, b] = hole[0] >> 2 >= hole[1] >> 2 ? hole : [hole[1], hole[0]];
+    const suited = (a & 3) === (b & 3);
+    const hi = a >> 2, lo = b >> 2;
+    return CLASS_BY_LABEL[RANKS[hi] + RANKS[lo] + (hi === lo ? '' : suited ? 's' : 'o')];
+  }
+
+  // ------------------------------------------------------------ range objects
+
+  /** Weighted combo list for the top `pct` percent of hands, minus dead cards. */
+  function buildRange(pct, dead, weight) {
+    const a = [], b = [], cum = [];
+    let total = 0;
+    for (const cls of CLASSES) {
+      if (cls.pct - cls.combos.length / 13.26 >= pct) break;
+      for (const [c1, c2] of cls.combos) {
+        if (dead[c1] || dead[c2]) continue;
+        const w = weight ? weight(c1, c2) : 1;
+        if (w <= 0) continue;
+        total += w;
+        a.push(c1); b.push(c2); cum.push(total);
+      }
+    }
+    return { a, b, cum, total };
+  }
+
+  function sampleCombo(range, rng) {
+    const x = rng() * range.total;
+    let lo = 0, hi = range.cum.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (range.cum[mid] > x) hi = mid; else lo = mid + 1;
+    }
+    return lo;
+  }
+
+  // ------------------------------------------------------------------- equity
+
+  function mulberry32(seed) {
+    let t = seed >>> 0;
+    return () => {
+      t = (t + 0x6D2B79F5) >>> 0;
+      let r = Math.imul(t ^ (t >>> 15), 1 | t);
+      r ^= r + Math.imul(r ^ (r >>> 7), 61 | r);
+      return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  /**
+   * Monte Carlo equity of `hole` on `board` against one range per opponent.
+   * Ties split the pot. Returns { equity, stderr }.
+   */
+  function equity({ hole, board, ranges, iterations = 8000, rng = Math.random }) {
+    const missing = 5 - board.length;
+    const used = new Uint8Array(52);
+    const cards = [...hole, ...board];
+    for (const c of cards) used[c] = 1;
+    const mine = cards.concat(new Array(missing).fill(0));
+    const nOpp = ranges.length;
+    const oppScore = new Array(nOpp);
+    const taken = [];
+    let sum = 0, sumSq = 0, done = 0;
+
+    for (let i = 0; i < iterations; i++) {
+      taken.length = 0;
+      let ok = true;
+      for (let o = 0; o < nOpp && ok; o++) {
+        const r = ranges[o];
+        let tries = 0, idx;
+        do {
+          idx = sampleCombo(r, rng);
+          tries++;
+        } while ((used[r.a[idx]] || used[r.b[idx]]) && tries < 30);
+        if (used[r.a[idx]] || used[r.b[idx]]) { ok = false; break; }
+        used[r.a[idx]] = used[r.b[idx]] = 1;
+        taken.push(r.a[idx], r.b[idx]);
+        oppScore[o] = idx;
+      }
+      if (ok) {
+        const run = [];
+        while (run.length < missing) {
+          const c = (rng() * 52) | 0;
+          if (!used[c]) { used[c] = 1; run.push(c); taken.push(c); }
+        }
+        const full = cards.concat(run);
+        const myScore = evaluate(full);
+        let best = -1, tied = 0;
+        for (let o = 0; o < nOpp; o++) {
+          const r = ranges[o];
+          const s = evaluate([r.a[oppScore[o]], r.b[oppScore[o]], ...board, ...run]);
+          if (s > best) { best = s; tied = 1; } else if (s === best) tied++;
+        }
+        const share = myScore > best ? 1 : myScore === best ? 1 / (tied + 1) : 0;
+        sum += share; sumSq += share * share; done++;
+      }
+      for (const c of taken) used[c] = 0;
+    }
+    const p = sum / done;
+    return { equity: p, stderr: Math.sqrt(Math.max(sumSq / done - p * p, 0) / done) };
+  }
+
+  const deadMask = (cards) => {
+    const m = new Uint8Array(52);
+    for (const c of cards) m[c] = 1;
+    return m;
+  };
+
+  // ------------------------------------------------------- hand descriptions
+
+  function hasDraw(hole, board) {
+    if (board.length < 3 || board.length > 4) return null;
+    const all = [...hole, ...board];
+    for (let s = 0; s < 4; s++) {
+      if (all.filter((c) => (c & 3) === s).length >= 4 && hole.some((c) => (c & 3) === s)) return 'flush draw';
+    }
+    const mask = all.reduce((m, c) => m | (1 << (c >> 2)), 0);
+    let outs = 0;
+    for (let r = 0; r < 13; r++) if (!(mask & (1 << r)) && straightHigh(mask | (1 << r)) >= 0) outs++;
+    return outs >= 2 ? 'open-ended straight draw' : outs === 1 ? 'gutshot' : null;
+  }
+
+  function describeHand(hole, board) {
+    if (board.length < 3) return classOf(hole).label;
+    const score = evaluate([...hole, ...board]);
+    const cat = categoryOf(score);
+    const boardCat = categoryOf(evaluate(board));
+    let name = CATEGORY_NAMES[cat];
+    if (cat === 1 && boardCat === 0) {
+      const top = Math.max(...board.map((c) => c >> 2));
+      const pairRank = Math.floor((score % BASE) / 13 ** 4);
+      const pocket = hole[0] >> 2 === hole[1] >> 2;
+      name = pocket ? (pairRank > top ? 'Overpair' : 'Underpair') : pairRank === top ? 'Top pair' : pairRank > Math.min(...board.map((c) => c >> 2)) ? 'Middle pair' : 'Bottom pair';
+    } else if (cat <= boardCat) {
+      name = cat === 0 ? 'No made hand' : `${name} (on the board)`;
+    }
+    const draw = hasDraw(hole, board);
+    return draw ? `${name} + ${draw}` : name;
+  }
+
+  // ----------------------------------------------------------- assumptions
+
+  // Percent of hands an opponent is assumed to hold, by how loose the table is.
+  const PROFILES = {
+    tight:  { postflopRaised: 14, postflopLimped: 35, raiser: 10, threeBet: 3, call: 8,  fourBet: 1.5, continue: 4 },
+    normal: { postflopRaised: 20, postflopLimped: 50, raiser: 15, threeBet: 4,   call: 12, fourBet: 2.5, continue: 6 },
+    loose:  { postflopRaised: 30, postflopLimped: 70, raiser: 25, threeBet: 6,   call: 17, fourBet: 3.5, continue: 9 },
+  };
+
+  // Open-raise percent by number of players still to act behind you (SB = 1, BTN = 2).
+  const OPEN_PCT = { 1: 40, 2: 45, 3: 30, 4: 22, 5: 18, 6: 15, 7: 13, 8: 12 };
+  const HEADS_UP_OPEN_PCT = 75;
+
+  function positionNames(players) {
+    if (players === 2) return ['SB/BTN', 'BB'];
+    const tail = ['HJ', 'CO', 'BTN', 'SB', 'BB'];
+    const early = Math.max(players - tail.length, 0);
+    const lead = Array.from({ length: Math.max(early - 1, 0) }, (_, i) => (i ? `UTG+${i}` : 'UTG'));
+    const names = early === 0 ? [] : early === 1 ? ['UTG'] : [...lead, 'LJ'];
+    return [...names, ...tail].slice(-players);
+  }
+
+  // ------------------------------------------------------------ preflop advice
+
+  const clamp = (x, lo, hi) => Math.min(Math.max(x, lo), hi);
+  const pctText = (p) => (p < 10 ? p.toFixed(1) : Math.round(p)) + '%';
+
+  function shoveRange(stackBB) {
+    return stackBB <= 8 ? 50 : stackBB <= 12 ? 35 : 25;
+  }
+
+  /**
+   * facing: 'none' | 'limp' | 'raise' | 'threebet'
+   * raiseTo is the largest bet on the table in chips (raise or re-raise).
+   */
+  function preflopAdvice(inp) {
+    const { hole, players, posIndex, bb, stack, facing, profile = 'normal' } = inp;
+    const limpers = facing === 'limp' ? inp.limpers ?? 0 : 0;
+    const callers = facing === 'raise' ? inp.callers ?? 0 : 0;
+    const raiseTo = inp.raiseTo ?? 0;
+    const P = PROFILES[profile];
+    const cls = classOf(hole);
+    const names = positionNames(players);
+    const pos = names[posIndex];
+    const behind = players - 1 - posIndex;
+    const isBB = pos === 'BB', isSB = pos === 'SB' || pos === 'SB/BTN';
+    const late = !isBB && !isSB && behind <= 3;
+    const stackBB = stack / bb;
+    const posted = isBB ? bb : isSB ? bb / 2 : 0;
+    const why = [`${cls.label} is in the top ${pctText(cls.pct)} of starting hands (Chen-score ordering).`];
+    const out = (action, amount, headline) => ({ street: 'preflop', action, amount, headline, why, handClass: cls.label, pct: cls.pct });
+    const raiseOrJam = (size) => (size >= stack * 0.45 ? out('ALL-IN', stack, `All-in for ${Math.round(stack)}`) : out('RAISE', Math.round(size), `Raise to ${Math.round(size)}`));
+    const short = stackBB <= 15;
+
+    if (facing === 'none' || facing === 'limp') {
+      const heads = players === 2 && posIndex === 0;
+      const openPct = heads ? HEADS_UP_OPEN_PCT : OPEN_PCT[Math.min(behind, 8)];
+      const raisePct = limpers ? Math.max(openPct * 0.75, 8) : openPct;
+      why.push(`${pos} with ${players} players: raise-first-in range is about the top ${pctText(raisePct)}${limpers ? ` (tightened for ${limpers} limper${limpers > 1 ? 's' : ''})` : ''}.`);
+      const checkOr = (action, headline) => (isBB && action === 'FOLD' ? out('CHECK', 0, 'Check') : out(action, 0, headline));
+      if (short) {
+        why.push(`Short stack (${stackBB.toFixed(0)}bb): raise-or-fold, shoving the top ${shoveRange(stackBB)}%.`);
+        return cls.pct <= shoveRange(stackBB) ? out('ALL-IN', stack, `All-in for ${Math.round(stack)}`) : checkOr('FOLD', 'Fold');
+      }
+      if (cls.pct <= raisePct) {
+        const sizeBB = (late || isSB ? 2.5 : 3) + limpers;
+        why.push(`Open to ${sizeBB}bb${limpers ? ' (plus 1bb per limper)' : ''}.`);
+        return raiseOrJam(sizeBB * bb);
+      }
+      const speculative = cls.pair || cls.suited;
+      if (limpers && speculative && cls.pct <= 45 && stackBB >= 25) {
+        why.push('Cheap to see a flop with a pair or suited hand when stacks are deep.');
+        return isBB ? out('CHECK', 0, 'Check') : out('CALL', bb, 'Limp along');
+      }
+      if (isSB && !limpers && cls.pct <= 55) {
+        why.push('Small blind completes with hands too good to fold, too weak to raise.');
+        return out('CALL', bb / 2, 'Complete the small blind');
+      }
+      return checkOr('FOLD', 'Fold');
+    }
+
+    const R = raiseTo / bb;
+    const callCost = Math.min(stack, raiseTo - posted);
+    const pot = 1.5 * bb + raiseTo * (1 + callers) + limpers * bb;
+    const needed = callCost / (pot + callCost);
+    why.push(`Calling ${Math.round(callCost)} into about ${Math.round(pot)} needs ${(needed * 100).toFixed(0)}% equity.`);
+
+    if (facing === 'raise') {
+      const threeBet = P.threeBet;
+      const callPct = P.call * clamp(3 / R, 0.5, 1.5) * (isBB ? 1.4 : isSB ? 0.8 : late ? 1.25 : 1) * (1 + 0.15 * Math.min(callers, 3));
+      why.push(`Assuming a ${profile} table: re-raise the top ${pctText(threeBet)}, call the top ${pctText(callPct)} against a ${R.toFixed(1)}bb raise.`);
+      if (short || raiseTo >= stack) {
+        const jam = raiseTo >= stack ? callPct : shoveRange(stackBB) * 0.6;
+        why.push(raiseTo >= stack ? 'They are all-in: it is a pure call-or-fold.' : `Short stack (${stackBB.toFixed(0)}bb): shove or fold.`);
+        return cls.pct <= jam ? out(raiseTo >= stack ? 'CALL' : 'ALL-IN', callCost, raiseTo >= stack ? 'Call all-in' : `All-in for ${Math.round(stack)}`) : out('FOLD', 0, 'Fold');
+      }
+      if (cls.pct <= threeBet) {
+        const size = (late ? 3 : 4) * raiseTo + raiseTo * callers;
+        why.push(`Re-raise to about ${(size / bb).toFixed(0)}bb (${late ? 'in position' : 'out of position'} sizing).`);
+        return raiseOrJam(size);
+      }
+      if (cls.pct <= callPct) return out('CALL', callCost, `Call ${Math.round(callCost)}`);
+      return out('FOLD', 0, 'Fold');
+    }
+
+    // facing a re-raise
+    const cont = P.continue * clamp(8 / Math.max(R, 4), 0.6, 1.4);
+    why.push(`Against a re-raise: 4-bet/jam the top ${pctText(P.fourBet)}, continue with the top ${pctText(cont)}.`);
+    if (raiseTo >= stack) {
+      return cls.pct <= cont ? out('CALL', callCost, 'Call all-in') : out('FOLD', 0, 'Fold');
+    }
+    if (cls.pct <= P.fourBet || (stackBB <= 30 && cls.pct <= 6)) {
+      const size = raiseTo * 2.3;
+      return raiseOrJam(size);
+    }
+    return cls.pct <= cont ? out('CALL', callCost, `Call ${Math.round(callCost)}`) : out('FOLD', 0, 'Fold');
+  }
+
+  /** Reference equities shown next to a preflop decision. */
+  function preflopEquityNotes({ hole, facing, profile = 'normal', iterations = 6000, rng }) {
+    const dead = deadMask(hole);
+    const share = (range) => equity({ hole, board: [], ranges: [range], iterations, rng }).equity;
+    const notes = [`Equity against one random hand: ${(share(buildRange(100, dead)) * 100).toFixed(0)}%.`];
+    if (facing === 'raise' || facing === 'threebet') {
+      const P = PROFILES[profile];
+      const pct = facing === 'raise' ? P.raiser : P.continue;
+      notes.push(`Equity against the top ${pct}% (assumed range of the ${facing === 'raise' ? 'raiser' : 're-raiser'}): ${(share(buildRange(pct, dead)) * 100).toFixed(0)}%.`);
+    }
+    return notes;
+  }
+
+  // ----------------------------------------------------------- postflop advice
+
+  /** Weight for an opponent who bet: how likely each holding is to bet this much. */
+  function bettorWeight(board, betToPot) {
+    const boardCat = categoryOf(evaluate(board));
+    const w = betToPot <= 0.4 ? { air: 0.5, draw: 0.8, pair: 0.9 }
+      : betToPot <= 0.8 ? { air: 0.3, draw: 0.75, pair: 0.75 }
+      : betToPot <= 1.1 ? { air: 0.2, draw: 0.6, pair: 0.5 }
+      : { air: 0.15, draw: 0.5, pair: 0.35 };
+    return (c1, c2) => {
+      const cat = categoryOf(evaluate([c1, c2, ...board]));
+      if (cat >= 2 && cat > boardCat) return 1;
+      if (cat === 1 && cat > boardCat) return w.pair;
+      return hasDraw([c1, c2], board) ? w.draw : w.air;
+    };
+  }
+
+  function postflopAdvice(inp) {
+    const { hole, board, opponents, pot, toCall, stack, profile = 'normal', preflopRaised = true } = inp;
+    const iterations = inp.iterations ?? 10000;
+    const P = PROFILES[profile];
+    const rangePct = preflopRaised ? P.postflopRaised : P.postflopLimped;
+    const dead = deadMask([...hole, ...board]);
+    const facingBet = toCall > 0;
+    const prior = pot - toCall;
+    const betToPot = facingBet && prior > 0 ? toCall / prior : 1;
+
+    const ranges = [];
+    for (let i = 0; i < opponents; i++) {
+      ranges.push(buildRange(rangePct, dead, i === 0 && facingBet ? bettorWeight(board, betToPot) : null));
+    }
+    const { equity: eq, stderr } = equity({ hole, board, ranges, iterations, rng: inp.rng });
+    const fair = 1 / (opponents + 1);
+    const edge = (eq - fair) / (1 - fair);
+    const cost = Math.min(toCall, stack);
+    const needed = facingBet ? cost / (pot + cost) : 0;
+    const draw = hasDraw(hole, board);
+    const hand = describeHand(hole, board);
+    const pctEq = (x) => (x * 100).toFixed(0) + '%';
+    const why = [
+      `Hand: ${hand}.`,
+      `Equity ${pctEq(eq)} (±${(stderr * 200).toFixed(0)}) against ${opponents} opponent${opponents > 1 ? 's' : ''}; an even share would be ${pctEq(fair)}.`,
+      `Opponents assumed to hold the top ${rangePct}% of hands (${preflopRaised ? 'raised' : 'limped'} pot, ${profile} table)` +
+        (facingBet ? `; the bettor's range is narrowed to hands that would bet ${(betToPot * 100).toFixed(0)}% of the pot.` : '.'),
+    ];
+    const out = (action, headline, sizing) => ({ street: 'postflop', action, headline, sizing, equity: eq, stderr, needed, edge, hand, why });
+
+    if (facingBet) {
+      why.push(`Pot odds: calling ${Math.round(cost)} into ${Math.round(pot)} needs ${pctEq(needed)} equity.`);
+      if (edge >= 0.55) {
+        const raiseTo = Math.round(toCall * 3);
+        return raiseTo >= stack * 0.6
+          ? out('ALL-IN', `All-in for ${Math.round(stack)}`, 'Far ahead of the range that bets: get the money in.')
+          : out('RAISE', `Raise to about ${raiseTo}`, 'Raise to about 3x their bet for value.');
+      }
+      if (eq >= needed + 0.03) return out('CALL', `Call ${Math.round(cost)}`, `Equity beats the price by ${((eq - needed) * 100).toFixed(0)} points.`);
+      if (draw && board.length === 3 && eq >= needed - 0.04) return out('CALL', `Call ${Math.round(cost)}`, 'Close on price; drawing hands get paid when they hit. Fold if the bet grows.');
+      return out('FOLD', 'Fold', `Equity is ${((needed - eq) * 100).toFixed(0)} points short of what the call needs.`);
+    }
+
+    const bet = (lo, hi) => `${Math.round(pot * lo)}–${Math.round(pot * hi)} (${Math.round(lo * 100)}–${Math.round(hi * 100)}% of pot)`;
+    if (edge >= 0.55) return out('BET', 'Bet for value', `Bet ${bet(0.66, 0.85)}. Charge draws and weaker pairs.`);
+    if (edge >= 0.3) return out('BET', 'Bet for value, smaller', `Bet ${bet(0.33, 0.5)}. Ahead of most calling hands but not a monster.`);
+    if (draw && opponents <= 2 && edge >= 0.05) return out('BET', 'Semi-bluff (or check)', `A ${bet(0.33, 0.5)} bet wins now and keeps outs when called; checking is fine too.`);
+    return out('CHECK', 'Check', edge < 0.1 ? 'Not enough equity to bet; take a free card or showdown.' : 'Medium strength: check and call a small bet.');
+  }
+
+  return {
+    parseCard, parseCards, cardName, evaluate, categoryOf, CATEGORY_NAMES,
+    CLASSES, classOf, buildRange, equity, deadMask, mulberry32, describeHand, hasDraw,
+    PROFILES, OPEN_PCT, positionNames, preflopAdvice, preflopEquityNotes, postflopAdvice, RANKS, SUITS,
+  };
+});

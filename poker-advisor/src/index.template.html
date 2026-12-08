@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hold'em Table Advisor</title>
+<meta name="claude:search" content="A mobile-friendly Texas Hold'em decision helper. Pick your hole cards and the board, enter position, stacks, pot and the bet to call, and it recommends raise, call or fold using preflop position ranges and Monte Carlo equity against estimated opponent ranges. Works for 2 to 10 players. Similar to a poker odds calculator or equity calculator.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#10151c;--card:#1a222d;--line:#2b3644;--text:#e8edf3;--dim:#93a1b3;--accent:#4ea1ff;--good:#38c172;--bad:#ef5b5b;--warn:#f0b429}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:max(12px,env(safe-area-inset-top)) 12px max(24px,env(safe-area-inset-bottom))}
+main{max-width:560px;margin:0 auto;display:grid;gap:12px}
+h1{font-size:18px;margin:4px 0 0}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
+h2{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin:0 0 8px;font-weight:600}
+.slots{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.sep{width:10px}
+.slot{width:48px;height:66px;border-radius:8px;border:2px dashed var(--line);background:transparent;color:var(--dim);font-size:22px;font-weight:700;padding:0;cursor:pointer}
+.slot.filled{border-style:solid;background:#f4f6f8}
+.slot.active{border-color:var(--accent)}
+.s0,.s1,.s2,.s3{} /* suit colours below */
+.suit-c{color:#1d8a3a}.suit-d{color:#1f64d8}.suit-h{color:#d52b2b}.suit-s{color:#111}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+label{display:grid;gap:3px;font-size:12px;color:var(--dim)}
+label.wide{grid-column:1/-1}
+input,select{width:100%;min-height:42px;border-radius:8px;border:1px solid var(--line);background:#0e131a;color:var(--text);font-size:16px;padding:6px 10px}
+input[type=checkbox]{width:22px;min-height:22px}
+.check{display:flex;align-items:center;gap:8px;color:var(--text);font-size:15px}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg button{flex:1;min-width:56px;padding:0 6px;min-height:42px;border-radius:8px;border:1px solid var(--line);background:#0e131a;color:var(--text);font-size:15px;cursor:pointer}
+.seg button.on{background:var(--accent);border-color:var(--accent);color:#06101c;font-weight:600}
+button.reset{min-height:40px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--dim);padding:0 14px;font-size:14px;cursor:pointer}
+#result{border-width:2px}
+#hint{color:var(--dim);text-align:center;padding:10px}
+.row{display:flex;gap:8px;margin-top:10px}
+button.big{flex:1;min-height:48px;border-radius:10px;border:0;background:var(--accent);color:#06101c;font-size:17px;font-weight:700;cursor:pointer}
+button.big:disabled{opacity:.35}
+.chips{display:flex;gap:5px;flex-wrap:wrap;margin-top:4px}
+.chips button{min-height:34px;padding:0 10px;border-radius:17px;border:1px solid var(--line);background:#0e131a;color:var(--text);font-size:14px;cursor:pointer}
+.pc{color:#111}
+#headline{font-size:30px;font-weight:800;line-height:1.1}
+#sub{color:var(--dim);margin-top:2px}
+.act-RAISE,.act-BET,.act-ALL-IN{color:var(--good)}.act-CALL,.act-CHECK{color:var(--warn)}.act-FOLD{color:var(--bad)}
+.stats{display:flex;gap:8px;margin:10px 0}
+.stat{flex:1;background:#0e131a;border-radius:8px;padding:8px;text-align:center}
+.stat b{display:block;font-size:20px}.stat span{font-size:11px;color:var(--dim)}
+.bar{height:10px;border-radius:5px;background:#0e131a;position:relative;overflow:hidden;margin:6px 0 2px}
+.bar i{position:absolute;left:0;top:0;bottom:0;background:var(--accent)}
+.bar u{position:absolute;top:-2px;bottom:-2px;width:3px;background:var(--bad);text-decoration:none}
+ul{margin:8px 0 0;padding-left:18px;color:#c8d2de;font-size:14px}li{margin:4px 0}
+details{font-size:13px;color:var(--dim)}summary{cursor:pointer;color:var(--dim)}
+#picker{position:fixed;inset:auto 0 0 0;background:#0b1016;border-top:1px solid var(--line);padding:10px 8px max(14px,env(safe-area-inset-bottom));display:none;box-shadow:0 -10px 30px #000a;z-index:5}
+#picker.open{display:block}
+.prow{display:grid;grid-template-columns:repeat(13,1fr);gap:3px;margin-bottom:4px;max-width:560px;margin-inline:auto}
+.pc{aspect-ratio:3/4;border-radius:5px;border:0;background:#f4f6f8;color:#111;font-size:15px;font-weight:700;padding:0;cursor:pointer}
+.pc:disabled{opacity:.18}
+#posHint{color:var(--accent)}
+.ptitle{display:flex;justify-content:space-between;max-width:560px;margin:0 auto 6px;color:var(--dim);font-size:13px}
+.ptitle button{background:none;border:0;color:var(--accent);font-size:14px}
+body.picking main{padding-bottom:230px}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <h1>Hold'em Table Advisor</h1>
+
+  <section id="result" class="hidden">
+    <div id="headline"></div><div id="sub"></div>
+    <div id="stats" class="stats"></div>
+    <div id="bar"></div>
+    <ul id="why"></ul>
+  </section>
+  <div id="hint">Tap the card slots to enter your hand.</div>
+
+  <section>
+    <h2>Your hand</h2>
+    <div class="slots" id="holeSlots"></div>
+    <h2 style="margin-top:12px">Board</h2>
+    <div class="slots" id="boardSlots"></div>
+    <div class="row"><button class="big" id="addCard">+ Flop</button><button class="reset" id="newHand">New hand</button></div>
+  </section>
+
+  <section>
+    <h2>Table</h2>
+    <div class="grid">
+      <label>Players dealt in<input id="players" type="number" inputmode="numeric" min="2" max="10"></label>
+      <label>Big blind (chips)<input id="bb" type="number" inputmode="decimal" min="1"></label>
+      <label class="wide">Your position <span id="posHint"></span><div class="seg" id="position"></div></label>
+      <label>Your stack (chips)<input id="stack" type="number" inputmode="decimal" min="1"></label>
+      <label class="wide">Other players seem
+        <div class="seg" id="profile"><button data-v="tight">Tight</button><button data-v="normal">Normal</button><button data-v="loose">Loose</button></div>
+      </label>
+    </div>
+  </section>
+
+  <section id="preSec">
+    <h2>Action so far (preflop)</h2>
+    <div class="seg" id="facing">
+      <button data-v="none">Folded to me</button><button data-v="limp">Limpers</button><button data-v="raise">Raise</button><button data-v="threebet">Re-raise</button>
+    </div>
+    <div class="grid" style="margin-top:10px">
+      <label id="limpersL">Limpers<input id="limpers" type="number" inputmode="numeric" min="0" max="9"></label>
+      <label id="raiseL"><span id="raiseLabel">Raise to (chips)</span><input id="raiseTo" type="number" inputmode="decimal" min="0"><div class="chips" id="raiseChips"></div></label>
+      <label id="callersL">Callers after the raise<input id="callers" type="number" inputmode="numeric" min="0" max="8"></label>
+    </div>
+  </section>
+
+  <section id="postSec" class="hidden">
+    <h2>Action so far (this street)</h2>
+    <div class="grid">
+      <label>Opponents still in<input id="opps" type="number" inputmode="numeric" min="1" max="9"></label>
+      <label>Pot before any bet (chips)<input id="pot" type="number" inputmode="decimal" min="0"></label>
+      <label>Bet to call (0 if none)<input id="toCall" type="number" inputmode="decimal" min="0"><div class="chips" id="betChips"></div></label>
+      <label class="check" style="align-self:end;min-height:42px"><input id="raised" type="checkbox"> Pot was raised preflop</label>
+    </div>
+  </section>
+
+
+  <details>
+    <summary>Assumptions and limits</summary>
+    <ul>
+      <li>Preflop ranges are position-based rules of thumb (top X% of hands by Chen score), not solved strategy. Open range shrinks as more players are left to act.</li>
+      <li>"Tight / Normal / Loose" sets how wide I assume opponents' ranges are; the exact percentages are in <code>PROFILES</code> in the source.</li>
+      <li>Postflop equity is Monte Carlo against those ranges. An opponent who bet is narrowed to hands that would plausibly bet that size; callers are not narrowed.</li>
+      <li>It ignores position postflop, stack-to-pot ratio beyond all-in cases, and player history. Treat it as a second opinion, not an oracle.</li>
+    </ul>
+  </details>
+</main>
+
+<div id="picker">
+  <div class="ptitle"><span id="ptitle"></span><button id="pclose">Done</button></div>
+  <div id="pgrid"></div>
+</div>
+
+<script>
+/*CORE*/
+</script>
+<script>
+(function () {
+  const C = PokerCore;
+  const $ = (id) => document.getElementById(id);
+  const SUIT_SYM = { c: '♣', d: '♦', h: '♥', s: '♠' };
+  const DEFAULTS = { players: 9, posIndex: 5, bb: 100, stack: 10000, profile: 'normal', facing: 'none', limpers: 1, raiseTo: 300, callers: 0, opps: 3, pot: 600, toCall: 0, raised: true };
+  let state = { ...DEFAULTS, hole: [null, null], board: [null, null, null, null, null] };
+  try { Object.assign(state, JSON.parse(localStorage.getItem('advisor-settings') || '{}')); } catch (e) {}
+  state.hole = [null, null]; state.board = [null, null, null, null, null];
+  let active = null; // {zone, idx}
+  let timer = null, token = 0;
+
+  const save = () => { try { const { hole, board, ...rest } = state; localStorage.setItem('advisor-settings', JSON.stringify(rest)); } catch (e) {} };
+  const cardHtml = (c) => { const t = C.cardName(c); return `${t[0] === 'T' ? '10' : t[0]}<span class="suit-${t[1]}">${SUIT_SYM[t[1]]}</span>`; };
+  const used = () => [...state.hole, ...state.board].filter((c) => c !== null);
+
+  function renderSlots() {
+    for (const [zone, el, cards] of [['hole', $('holeSlots'), state.hole], ['board', $('boardSlots'), state.board]]) {
+      el.innerHTML = '';
+      cards.forEach((c, i) => {
+        if (zone === 'board' && (i === 3 || i === 4)) { const s = document.createElement('span'); s.className = 'sep'; if (i === 3) el.appendChild(s); }
+        const b = document.createElement('button');
+        b.className = 'slot' + (c !== null ? ' filled' : '') + (active && active.zone === zone && active.idx === i ? ' active' : '');
+        b.innerHTML = c !== null ? cardHtml(c) : '+';
+        if (c !== null) b.style.color = '#111';
+        b.onclick = () => openPicker(zone, i);
+        el.appendChild(b);
+      });
+    }
+  }
+
+  function renderPicker() {
+    const grid = $('pgrid'); grid.innerHTML = '';
+    const taken = new Set(used());
+    for (const s of [3, 2, 1, 0]) {
+      const row = document.createElement('div'); row.className = 'prow';
+      for (let r = 12; r >= 0; r--) {
+        const c = r * 4 + s;
+        const b = document.createElement('button'); b.className = 'pc'; b.disabled = taken.has(c);
+        b.innerHTML = cardHtml(c); b.onclick = () => pick(c); row.appendChild(b);
+      }
+      grid.appendChild(row);
+    }
+    $('ptitle').textContent = active ? (active.zone === 'hole' ? `Your card ${active.idx + 1}` : ['Flop 1', 'Flop 2', 'Flop 3', 'Turn', 'River'][active.idx]) : '';
+  }
+
+  function openPicker(zone, idx) {
+    active = { zone, idx };
+    const cards = zone === 'hole' ? state.hole : state.board;
+    if (cards[idx] !== null) { cards[idx] = null; }
+    $('picker').classList.add('open'); document.body.classList.add('picking');
+    renderSlots(); renderPicker(); update();
+  }
+  function closePicker() { active = null; $('picker').classList.remove('open'); document.body.classList.remove('picking'); renderSlots(); }
+
+  function nextEmpty() {
+    const h = state.hole.indexOf(null); if (h >= 0) return { zone: 'hole', idx: h };
+    const b = state.board.indexOf(null); return b >= 0 ? { zone: 'board', idx: b } : null;
+  }
+  function pick(c) {
+    (active.zone === 'hole' ? state.hole : state.board)[active.idx] = c;
+    const stopsHere = active.zone === 'board' && [2, 3, 4].includes(active.idx);
+    const n = active.zone === 'hole' ? (state.hole.includes(null) ? nextEmpty() : null) : stopsHere ? null : nextBoardSlot();
+    if (n) { active = n; renderSlots(); renderPicker(); } else closePicker();
+    update();
+  }
+  const nextBoardSlot = () => { const b = state.board.indexOf(null); return b >= 0 && b < 5 ? { zone: 'board', idx: b } : null; };
+
+  // ---- inputs
+  const NUM = ['players', 'bb', 'stack', 'limpers', 'raiseTo', 'callers', 'opps', 'pot', 'toCall'];
+  function syncInputs() {
+    for (const k of NUM) $(k).value = state[k];
+    $('raised').checked = state.raised;
+    const names = C.positionNames(clampInt(state.players, 2, 10));
+    state.posIndex = Math.min(state.posIndex, names.length - 1);
+    $('position').innerHTML = names.map((n, i) => `<button data-v="${i}" class="${i === state.posIndex ? 'on' : ''}">${n}</button>`).join('');
+    $('posHint').textContent = names.length > 2 ? `(${names.length - 1 - state.posIndex} to act after you)` : '';
+    for (const g of ['profile', 'facing']) for (const b of $(g).children) b.classList.toggle('on', b.dataset.v === state[g]);
+    $('limpersL').classList.toggle('hidden', state.facing !== 'limp');
+    $('raiseL').classList.toggle('hidden', state.facing !== 'raise' && state.facing !== 'threebet');
+    $('callersL').classList.toggle('hidden', state.facing !== 'raise');
+    $('raiseLabel').textContent = state.facing === 'threebet' ? 'Re-raise to (chips)' : 'Raise to (chips)';
+    const mults = state.facing === 'threebet' ? [6, 9, 12, 20] : [2, 2.5, 3, 4, 6];
+    chips($('raiseChips'), mults.map((m) => [m + 'bb', roundChips(m * state.bb)]), (v) => { state.raiseTo = v; $('raiseTo').value = v; save(); update(); });
+    chips($('betChips'), [['⅓ pot', 1 / 3], ['½ pot', 0.5], ['⅔ pot', 2 / 3], ['pot', 1], ['no bet', 0]].map(([l, f]) => [l, roundChips(f * state.pot)]), (v) => { state.toCall = v; $('toCall').value = v; save(); update(); });
+    const nb = boardCount();
+    $('addCard').textContent = state.hole.includes(null) ? '+ Your cards' : nb === 0 ? '+ Flop' : nb < 4 ? '+ Turn' : nb < 5 ? '+ River' : 'Board complete';
+    $('addCard').disabled = !nextEmpty();
+    const post = boardCount() >= 3;
+    $('preSec').classList.toggle('hidden', post); $('postSec').classList.toggle('hidden', !post);
+  }
+  const clampInt = (x, lo, hi) => Math.min(Math.max(Math.round(+x) || lo, lo), hi);
+  const boardCount = () => state.board.filter((c) => c !== null).length;
+
+  for (const k of NUM) $(k).addEventListener('input', () => { state[k] = +$(k).value; if (k === 'players') { syncInputs(); } save(); update(); });
+  $('position').onclick = (e) => { if (e.target.dataset.v) { state.posIndex = +e.target.dataset.v; save(); update(); } };
+  $('raised').onchange = () => { state.raised = $('raised').checked; save(); update(); };
+  for (const g of ['profile', 'facing']) $(g).onclick = (e) => { if (e.target.dataset.v) { state[g] = e.target.dataset.v; syncInputs(); save(); update(); } };
+  $('pclose').onclick = closePicker;
+  const chips = (el, items, apply) => {
+    el.innerHTML = items.map(([label, v]) => `<button data-v="${v}">${label}</button>`).join('');
+    el.onclick = (e) => { if (e.target.dataset.v) { apply(+e.target.dataset.v); } };
+  };
+  const roundChips = (x) => Math.round(x * 100) / 100;
+  document.addEventListener('focusin', (e) => { if (e.target.matches('input[type=number]')) e.target.select(); });
+  $('addCard').onclick = () => { const n = nextEmpty(); if (n) openPicker(n.zone, n.idx); };
+
+  // The button moves one seat left each hand, so our seat moves one position earlier (BTN -> CO ... UTG -> BB -> SB -> BTN).
+  $('newHand').onclick = () => { const seats = C.positionNames(clampInt(state.players, 2, 10)).length; state.posIndex = (state.posIndex + seats - 1) % seats; state.facing = 'none'; state.toCall = 0; save(); state.hole = [null, null]; state.board = [null, null, null, null, null]; openPicker('hole', 0); };
+
+  // ---- advice
+  function update() {
+    syncInputs();
+    clearTimeout(timer);
+    const n = boardCount();
+    const board = state.board.filter((c) => c !== null);
+    const valid = !state.hole.includes(null) && [0, 3, 4, 5].includes(n) && state.board.slice(0, n).every((c) => c !== null);
+    $('result').classList.toggle('hidden', !valid);
+    $('hint').classList.toggle('hidden', valid);
+    if (!valid) {
+      $('hint').textContent = state.hole.includes(null) ? 'Tap the card slots to enter your hand.' : 'Enter the flop (3 cards), turn and river in order.';
+      return;
+    }
+    const mine = ++token;
+    $('headline').textContent = 'Thinking…'; $('headline').className = ''; $('sub').textContent = '';
+    timer = setTimeout(() => {
+      const players = clampInt(state.players, 2, 10);
+      const common = { hole: state.hole, profile: state.profile };
+      let res, notes = [];
+      if (n === 0) {
+        const inp = { ...common, players, posIndex: state.posIndex, bb: Math.max(state.bb, 1), stack: Math.max(state.stack, 1), facing: state.facing, limpers: state.limpers, callers: state.callers, raiseTo: state.raiseTo };
+        res = C.preflopAdvice(inp);
+        notes = C.preflopEquityNotes(inp);
+      } else {
+        res = C.postflopAdvice({ ...common, board, opponents: clampInt(state.opps, 1, 9), pot: Math.max(state.pot, 0) + Math.max(state.toCall, 0), toCall: Math.max(state.toCall, 0), stack: Math.max(state.stack, 1), preflopRaised: state.raised });
+      }
+      if (mine === token) show(res, notes);
+    }, 30);
+  }
+
+  function show(res, notes) {
+    $('headline').textContent = res.headline; $('headline').className = 'act-' + res.action;
+    $('sub').textContent = res.sizing || '';
+    const stats = res.street === 'postflop'
+      ? [[(res.equity * 100).toFixed(0) + '%', 'your equity'], [res.needed ? (res.needed * 100).toFixed(0) + '%' : '–', 'needed to call'], [res.hand.split(' + ')[0], 'hand']]
+      : [[res.handClass, 'hand'], ['top ' + (res.pct < 10 ? res.pct.toFixed(1) : Math.round(res.pct)) + '%', 'of all hands'], [res.action, 'action']];
+    $('stats').innerHTML = stats.map(([b, s]) => `<div class="stat"><b>${b}</b><span>${s}</span></div>`).join('');
+    $('bar').innerHTML = res.street === 'postflop'
+      ? `<div class="bar"><i style="width:${res.equity * 100}%"></i>${res.needed ? `<u style="left:${res.needed * 100}%"></u>` : ''}</div><div style="font-size:11px;color:var(--dim)">Blue: your equity${res.needed ? '. Red tick: equity needed to call.' : '.'}</div>`
+      : '';
+    $('why').innerHTML = [...res.why, ...notes].map((t) => `<li>${t.replace(/</g, '&lt;')}</li>`).join('');
+  }
+
+  renderSlots(); syncInputs(); update();
+})();
+</script>
+</body>
+</html>
