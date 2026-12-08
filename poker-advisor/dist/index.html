@@ -192,7 +192,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       <li>It ignores position postflop, stack-to-pot ratio beyond all-in cases, and player history. Treat it as a second opinion, not an oracle.</li>
     </ul>
   </details>
-<footer id="built" data-built="2026-12-08T22:27Z"></footer>
+<footer id="built" data-built="2026-12-08T22:29Z"></footer>
 </main>
 <div class="sheet hidden" id="pad" role="dialog" aria-modal="true" aria-label="Number pad"><div class="padCard">
   <div class="padLabel" id="padLabel"></div><div class="padValue" id="padValue" role="status" aria-live="polite"></div>
@@ -1826,7 +1826,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   const SEATS = ['BTN', 'SB', 'BB'];
   const bb = (chips, cfg) => +(chips / cfg.big_blind).toFixed(2);
   let blueprint = null, abstraction = null, loading = null, failed = null;
-  let line = '', last = null, retried = false, seatKey = null;
+  let line = '', last = null, lastPending = false, retried = false, seatKey = null;
 
   function load() {
     if (loading) return;
@@ -1835,7 +1835,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       abstraction = T.makeAbstraction(bp.header, C.evaluate);
       $('tbMeta').textContent = bp.header.signed === false ? '(abstraction unverified)' : '';
     }).catch((e) => { failed = `Could not load the trained bot: ${e.message}.`; })
-      .then(() => { loading = null; if (last) refresh(last); });
+      .then(() => { loading = null; if (last) refresh(last, lastPending); });
   }
 
   function legal(game) { try { return T.describeActions(game); } catch (e) { return []; } }
@@ -1871,11 +1871,13 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     }).join('') + '<div class="tbNote">The bot picks at random using these odds, so the highlighted action is only the most likely one.</div>';
   }
 
-  function refresh(state) {
-    last = state;
+  /** `pending`: a scan waits for Apply, so the hand shown is not the one to advise on yet. */
+  function refresh(state, pending = false) {
+    last = state; lastPending = pending;
     const key = `${state.players}:${state.posIndex}`;
     if (seatKey !== null && key !== seatKey) line = '';
     seatKey = key;
+    if (pending) { $('tbMsg').textContent = 'Press Apply to use the scanned cards.'; $('tbBody').classList.add('hidden'); return; }
     const why = T.applicability({ players: +state.players, bb: state.bb, stack: state.stack }, blueprint ? blueprint.header.cfg.players : 3);
     $('tbMsg').textContent = why || (failed || (blueprint ? '' : 'Loading the trained bot (3 MB)…'));
     $('tbBody').classList.toggle('hidden', !!why || !blueprint);
@@ -2056,7 +2058,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   function update() {
     syncInputs();
     const pending = scan && !scan.applied;
-    if (window.TrainedPanel) TrainedPanel.refresh(pending ? { ...state, hole: [null, null], board: [null, null, null, null, null] } : state);
+    if (window.TrainedPanel) TrainedPanel.refresh(state, pending);
     clearTimeout(timer);
     const n = boardCount();
     const board = state.board.filter((c) => c !== null);
@@ -2164,7 +2166,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   // player count needs the hero's own stack, else the hero would be counted as an opponent.
   function planAmounts(a, postflop) {
     const read = [a.pot, a.toCall, a.hero].filter(Boolean);
-    if (!read.length && !a.others.length) return null;
+    if (!read.length) return null; // opponents' stacks alone are not used (the hero's stack is needed to tell them apart)
     if (!read.some((x) => x.unit === 'BB')) {
       return {note: `Found numbers without a "BB" marker (${read.map((x) => x.value).join(', ')}), so I left the amounts alone.`, skipped: true, apply() {}};
     }
@@ -2337,13 +2339,23 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   }
 
   /** A scan that was read but not applied yet (cards need review): its own picker handles the card. */
+  /** Why an unread board slot cannot be filled from the scan picker. */
+  function flopHint(zone, i) {
+    const found = scan.cards.length - scan.nHole;
+    if (zone === 'board' && i < 3) {
+      return found === 0 ? 'The scan found no flop. Apply it first, then tap this slot to add the card.'
+        : `The scan found only ${found} flop card${found > 1 ? 's' : ''}. Apply it first, then tap this slot to add the rest.`;
+    }
+    return 'Apply first, then tap this slot to add the turn or river.';
+  }
+
   function editPendingScanCard(zone, i) {
     const at = zone === 'hole' ? i : scan.nHole + i;
     renderScanPicker();
     const card = $('scanUI').querySelector(`.scanCard[data-i="${at}"]`);
     (card || $('scanStatus')).scrollIntoView({block: 'nearest'});
     if (card) card.querySelector('button').focus({preventScroll: true});
-    else { $('scanStatus').textContent = zone === 'board' && i < 3 ? 'The scan found no flop. Apply it first, then tap this slot to add the card.' : 'Apply first, then tap this slot to add the turn or river.'; $('scanStatus').focus({preventScroll: true}); }
+    else { $('scanStatus').textContent = flopHint(zone, i); $('scanStatus').focus({preventScroll: true}); }
   }
 
   for (const zone of ['holeSlots', 'boardSlots']) {
