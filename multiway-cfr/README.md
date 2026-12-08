@@ -26,3 +26,7 @@ python -m multiway_cfr.evaluate blueprint3.pkl --hands 2000
 Multiway Nash equilibria are not unique and CFR has no guarantee in 3+ player games; the blueprint is a
 heuristic strategy, and there is no exploitability measure. Infoset count grows quickly (millions), so
 expect real memory use: roughly 5-8 KB per infoset in CPython.
+
+## Browser export
+
+`python -m multiway_cfr.export blueprint3.pkl[.xz] out.mwb.gz` packs the average strategy (3 players) into a gzip file of about 3 MB for the poker-advisor page; see `poker-advisor/README.md`.
