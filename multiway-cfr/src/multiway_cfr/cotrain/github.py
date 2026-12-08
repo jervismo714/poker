@@ -145,13 +145,15 @@ class Release:
             raise GitHubError(f"download of {asset['name']} is damaged or incomplete; run the command again")
         tmp.replace(dest)
 
-    def upload(self, path: Path, name: str) -> None:
-        """Upload ``path`` as ``name``. Raises ``AlreadyExists`` if that name is taken."""
+    def upload(self, path: Path, name: str, label: str = "") -> None:
+        """Upload ``path`` as ``name`` (optionally tagged with ``label``).
+
+        Raises ``AlreadyExists`` if that name is taken."""
         release_id = self.ensure(create=True)["id"]
         leftover = self._all_assets().get(name)
         if leftover is not None and leftover.get("state", "uploaded") != "uploaded":
             self.delete(leftover)  # debris of an earlier cut-off upload
-        url = f"{UPLOADS}/repos/{self.repo}/releases/{release_id}/assets?name={name}"
+        url = f"{UPLOADS}/repos/{self.repo}/releases/{release_id}/assets?name={name}" + (f"&label={label}" if label else "")
         try:
             with path.open("rb") as f:
                 self._request("POST", url, data=f, retries=1, headers={
@@ -162,10 +164,19 @@ class Release:
             raise
 
     def rename(self, asset: dict, new_name: str) -> None:
-        self._json("PATCH", asset["url"], {"name": new_name})
+        try:
+            self._json("PATCH", asset["url"], {"name": new_name})
+        except GitHubError as exc:
+            if "404" not in str(exc):  # already moved by someone else
+                raise
 
     def delete(self, asset: dict) -> None:
-        self._request("DELETE", asset["url"]).close()
+        """Delete an asset; one that is already gone counts as deleted."""
+        try:
+            self._request("DELETE", asset["url"]).close()
+        except GitHubError as exc:
+            if "404" not in str(exc):
+                raise
 
 
 class AlreadyExists(GitHubError):

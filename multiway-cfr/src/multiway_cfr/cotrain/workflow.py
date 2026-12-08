@@ -16,7 +16,9 @@ Safety rules that keep work from being counted twice or lost:
 from __future__ import annotations
 
 import json
+import lzma
 import os
+import pickle
 import secrets
 import subprocess
 import sys
@@ -31,6 +33,9 @@ from .github import AlreadyExists, GitHubError, Release
 
 SRC_DIR = Path(__file__).resolve().parents[2]
 KEEP_BASES = 3
+# What a damaged or hostile upload can raise while being read; such a file is set aside.
+CORRUPT = (merge_tool.MergeError, lzma.LZMAError, EOFError, pickle.UnpicklingError, TypeError,
+           ValueError, KeyError, AttributeError, IndexError)
 
 
 class CoTrainError(SystemExit):
@@ -50,8 +55,7 @@ def anonymous_id(workdir: Path) -> str:
     return path.read_text().strip()
 
 
-def _read_meta(release: Release, assets: dict, name: str, workdir: Path) -> dict:
-    asset = assets.get(store.meta_name(name))
+def _download_json(release: Release, asset: dict | None, workdir: Path) -> dict:
     if asset is None:
         return {}
     path = workdir / "meta.json"
@@ -59,8 +63,19 @@ def _read_meta(release: Release, assets: dict, name: str, workdir: Path) -> dict
     return json.loads(path.read_text())
 
 
+def _read_meta(release: Release, assets: dict, name: str, workdir: Path) -> dict:
+    """Meta next to a contribution (``<name>.json``)."""
+    return _download_json(release, assets.get(store.meta_name(name)), workdir)
+
+
+def _base_meta(release: Release, assets: dict, version: int, workdir: Path) -> dict:
+    """Meta of the committed checkpoint of ``version``: the one whose merge id is the checkpoint's label."""
+    ckpt = assets[store.base_name(version)]
+    return _download_json(release, assets.get(store.base_meta_name(version, ckpt.get("label") or "")), workdir)
+
+
 def _metas(release: Release, assets: dict, workdir: Path) -> dict[int, dict]:
-    return {v: _read_meta(release, assets, store.base_name(v), workdir) for v in store.bases(assets)}
+    return {v: _base_meta(release, assets, v, workdir) for v in store.bases(assets)}
 
 
 def _fetch(release: Release, assets: dict, name: str, workdir: Path) -> Path:
@@ -110,19 +125,20 @@ def init(release: Release, checkpoint: Path, workdir: Path, force: bool = False)
     _say("compressing...")
     store.pack(checkpoint, packed)
     _say(f"uploading {packed.stat().st_size / 1e6:.0f} MB...")
-    leftover = release.assets().get(store.meta_name(packed.name))
-    if leftover is not None:  # from an init that stopped before the checkpoint went up
-        release.delete(leftover)
-    release.upload(store.write_json(meta, workdir / "meta-upload.json"), store.meta_name(packed.name))
-    release.upload(packed, packed.name)
+    merge_id = secrets.token_hex(4)
+    release.upload(store.write_json(meta, workdir / "meta-upload.json"), store.base_meta_name(1, merge_id))
+    release.upload(packed, packed.name, label=merge_id)  # the commit point
     _say(f"shared checkpoint v1 published: {meta['iteration']:,} iterations, {meta['infosets']:,} infosets")
 
 
 def _exists(release: Release) -> bool:
+    """Whether the release exists; any error other than "not found" is raised, not guessed at."""
     try:
         release.ensure()
-    except GitHubError:
-        return False
+    except GitHubError as exc:
+        if "co-training has not been started" in str(exc):
+            return False
+        raise
     return True
 
 
@@ -184,7 +200,7 @@ def contribute(release: Release, workdir: Path, who: str, minutes: float, worker
 
     version = info["base_version"] if info else latest
     base_asset = store.base_name(version)
-    base_info = _read_meta(release, assets, base_asset, workdir)
+    base_info = _base_meta(release, assets, version, workdir)
     infosets = base_info.get("infosets", 2_500_000)
     ram = machine.available_ram_gb()
     need = machine.training_ram_needed_gb(infosets)
@@ -233,7 +249,7 @@ def contribute(release: Release, workdir: Path, who: str, minutes: float, worker
 
 def _try_merge(release: Release, workdir: Path) -> None:
     assets = release.assets()
-    info = _read_meta(release, assets, store.base_name(_latest(assets)), workdir)
+    info = _base_meta(release, assets, _latest(assets), workdir)
     need = machine.merge_ram_needed_gb(info.get("infosets", 2_500_000))
     if machine.available_ram_gb() < need:
         _say(f"not merging here (needs about {need:.0f} GB free memory). The scheduled GitHub "
@@ -245,17 +261,29 @@ def _try_merge(release: Release, workdir: Path) -> None:
 # ---------------------------------------------------------------- merge
 
 def _finish_cleanup(release: Release, workdir: Path, dry_run: bool) -> dict:
-    """Delete what earlier merges consumed and old bases; returns fresh assets."""
+    """Delete what earlier merges consumed, losing mergers' metas and old bases; returns fresh assets."""
     assets = release.assets()
     metas = _metas(release, assets, workdir)
     consumed = {n for m in metas.values() for n in m.get("consumed", [])}
     doomed = [n for c in consumed for n in (c, store.meta_name(c)) if n in assets]
     current = max(metas, default=0)
+    for name in assets:
+        found = store.BASE_META_RE.match(name)
+        if not found:
+            continue
+        version, merge_id = int(found[1]), found[2]
+        ckpt = assets.get(store.base_name(version))
+        if ckpt is None:
+            if version <= current:  # a merger that never got to commit
+                doomed.append(name)  # (a newer version's meta may be mid-merge: left alone)
+        elif ckpt.get("label") != merge_id:  # the meta of a merger that lost the race
+            doomed.append(name)
     for version in metas:
         if version <= current - KEEP_BASES:
-            doomed += [n for n in (store.base_name(version), store.meta_name(store.base_name(version)))
+            ckpt_name = store.base_name(version)
+            doomed += [n for n in (ckpt_name, store.base_meta_name(version, assets[ckpt_name].get("label") or ""))
                        if n in assets]
-    for name in doomed:
+    for name in dict.fromkeys(doomed):
         _say(f"{'would delete' if dry_run else 'cleaning up'} {name}")
         if not dry_run:
             release.delete(assets[name])
@@ -312,11 +340,11 @@ def merge(release: Release, workdir: Path, force: bool, dry_run: bool = False) -
             if c.base_version not in refs:
                 refs = {current: base, c.base_version: merge_tool.load_raw(
                     _unpacked(release, assets, store.base_name(c.base_version), workdir, tmp))}
-            path = _unpacked(release, assets, c.name, workdir, tmp)
-            try:
+            try:  # a network failure aborts (and is retried later); a damaged file is set aside
+                path = _unpacked(release, assets, c.name, workdir, tmp)
                 gain, = merge_tool.add_increments(merged, refs[c.base_version], [path])
-            except merge_tool.MergeError as exc:
-                _quarantine(release, assets, c.name, "rejected", str(exc)[:200], False)
+            except CORRUPT as exc:
+                _quarantine(release, assets, c.name, "rejected", f"{type(exc).__name__}: {str(exc)[:160]}", False)
                 continue
             seen.add(digest)
             increments.append(gain)
@@ -342,13 +370,15 @@ def merge(release: Release, workdir: Path, force: bool, dry_run: bool = False) -
         packed_strategy = tmp / store.STRATEGY
         store.pack(strategy, packed_strategy)
         _say("uploading the new shared checkpoint...")
-        meta_asset = assets.get(store.meta_name(packed.name))
-        if meta_asset is not None:  # left behind by a merge that stopped before the checkpoint
-            release.delete(meta_asset)
-        release.upload(store.write_json(meta, tmp / "meta.json"), store.meta_name(packed.name))
+        merge_id = secrets.token_hex(4)
+        meta_name = store.base_meta_name(new_version, merge_id)  # unique to this merger
+        release.upload(store.write_json(meta, tmp / "meta.json"), meta_name)
         try:
-            release.upload(packed, packed.name)  # the commit point
+            release.upload(packed, packed.name, label=merge_id)  # the commit point
         except AlreadyExists:
+            ours = release.assets().get(meta_name)  # the winner's clean-up may have removed it already
+            if ours is not None:
+                release.delete(ours)  # only ever our own meta
             return _say(f"someone else just created v{new_version}; nothing more to do")
         if store.STRATEGY in assets:
             release.delete(assets[store.STRATEGY])
@@ -372,6 +402,7 @@ def _unpacked(release: Release, assets: dict, name: str, workdir: Path, tmp: Pat
 
 def submit(release: Release, checkpoint: Path, workdir: Path, who: str, base_version: int | None) -> None:
     """Upload a checkpoint trained outside ``contribute`` (e.g. an overnight run) as a contribution."""
+    workdir.mkdir(parents=True, exist_ok=True)
     assets = release.assets()
     metas = _metas(release, assets, workdir)
     if not metas:
@@ -403,8 +434,8 @@ def status(release: Release, workdir: Path) -> None:
     metas = _metas(release, assets, workdir)
     version = _latest(assets)
     info = metas[version]
-    _say(f"shared checkpoint v{version}: {info.get('iteration', '?'):,} iterations, "
-         f"{info.get('infosets', '?'):,} infosets")
+    _say(f"shared checkpoint v{version}: {info.get('iteration', 0):,} iterations, "
+         f"{info.get('infosets', 0):,} infosets")
     for who, gain in sorted(info.get("contributors", {}).items(), key=lambda kv: -kv[1]):
         _say(f"  {who}: {gain:,} iterations contributed")
     consumed = {n for m in metas.values() for n in m.get("consumed", [])}

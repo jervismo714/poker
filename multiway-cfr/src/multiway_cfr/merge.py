@@ -43,12 +43,33 @@ def _plain(value):
     return value
 
 
+_LIMIT = 1e15  # no real regret or strategy sum comes near this
+
+
+def validate(state, name: str) -> None:
+    """Reject malformed or non-finite checkpoints before they can reach a shared table."""
+    if not isinstance(state, dict) or not isinstance(state.get("nodes"), dict) \
+            or not isinstance(state.get("cfg"), dict) or not isinstance(state.get("iteration"), int):
+        raise MergeError(f"{name} is not a training checkpoint (wrong structure)")
+    for key, node in state["nodes"].items():
+        ok = isinstance(key, str) and isinstance(node, (list, tuple)) and len(node) == 2
+        if ok:
+            reg, strat = node
+            ok = (isinstance(reg, list) and isinstance(strat, list) and len(reg) == len(strat) > 0
+                  and all(isinstance(v, (int, float)) and abs(v) < _LIMIT for v in (*reg, *strat)))
+        if not ok:
+            raise MergeError(f"{name}: infoset {key!r} is malformed or holds a non-finite or absurd value")
+
+
 def load_raw(path: Path) -> dict:
     state = safe_pickle.loads(Path(path).read_bytes())
+    if not isinstance(state, dict):
+        raise MergeError(f"{path} is not a training checkpoint")
     missing = {"cfg", "iteration", "nodes"} - set(state)
     if missing:
         raise MergeError(f"{path} is not a training checkpoint (missing {sorted(missing)}); "
                          "strategy .pkl files cannot be merged, use the .ckpt files")
+    validate(state, str(path))
     return state
 
 

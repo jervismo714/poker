@@ -43,7 +43,7 @@ def build_parser(default_workdir: Path) -> argparse.ArgumentParser:
     submit.add_argument("--base-version", type=int, default=None, help="default: worked out from the file")
     strategy = sub.add_parser("strategy", parents=[common], help="download the playable strategy of the shared checkpoint")
     strategy.add_argument("--out", type=Path, default=Path("cotrain-strategy.pkl"))
-    board = sub.add_parser("dashboard", parents=[common], help="publish the training dashboard page on GitHub Pages")
+    board = sub.add_parser("dashboard", parents=[common], help="publish the training dashboard page (commits one file to main)")
     board.add_argument("--file", type=Path, default=Path("runs/dashboard.html"))
     board.add_argument("--every", type=float, default=None, metavar="MINUTES",
                        help="keep republishing at this interval (default: once)")
@@ -76,7 +76,7 @@ def main(argv: list[str] | None = None, default_workdir: Path = Path(".cotrain")
         elif args.command == "submit":
             workflow.submit(release, args.checkpoint, args.workdir, who, args.base_version)
         elif args.command == "dashboard":
-            dashboard.run(args.file, args.repo, release, args.every)
+            dashboard.run(args.file, args.repo, args.every)
         elif args.command == "strategy":
             workflow.fetch_strategy(release, args.out)
     except GitHubError as exc:

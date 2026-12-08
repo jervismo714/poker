@@ -19,29 +19,41 @@ CFG = Config(players=3)
 
 
 class FakeRelease:
+    """In-memory stand-in for the release. ``before_upload`` lets a test act at a chosen moment."""
+
     def __init__(self, folder: Path) -> None:
         self.folder = folder
         folder.mkdir()
+        self.labels: dict[str, str] = {}
+        self.before_upload = None
 
     def ensure(self, create: bool = False) -> dict:
         return {"id": 1}
 
     def assets(self) -> dict:
-        return {p.name: {"name": p.name, "url": str(p), "size": p.stat().st_size} for p in self.folder.iterdir()}
+        return {p.name: {"name": p.name, "url": str(p), "size": p.stat().st_size,
+                         "label": self.labels.get(p.name, "")} for p in self.folder.iterdir()}
 
     def download(self, asset: dict, dest: Path) -> None:
         shutil.copyfile(asset["url"], dest)
 
-    def upload(self, path: Path, name: str) -> None:
+    def upload(self, path: Path, name: str, label: str = "") -> None:
+        if self.before_upload:
+            self.before_upload(name)
         if (self.folder / name).exists():
             raise AlreadyExists(name)
         shutil.copyfile(path, self.folder / name)
+        self.labels[name] = label
 
     def delete(self, asset: dict) -> None:
-        Path(asset["url"]).unlink()
+        Path(asset["url"]).unlink(missing_ok=True)
 
     def rename(self, asset: dict, new_name: str) -> None:
         Path(asset["url"]).rename(self.folder / new_name)
+
+
+def put(release: FakeRelease, name: str, data: bytes) -> None:
+    (release.folder / name).write_bytes(data)
 
 
 def trained_checkpoint(path: Path, seed: int, resume: Path | None = None, iterations: int = 40) -> None:
@@ -192,7 +204,7 @@ def test_half_finished_merge_is_not_merged_again(tmp_path):
     final = tmp_path / "final.ckpt"
     store.unpack(workflow._fetch(release, release.assets(), store.base_name(2), work), final)
     assert merge_tool.load_raw(final)["iteration"] == 80
-    status_meta = workflow._read_meta(release, release.assets(), store.base_name(2), work)
+    status_meta = workflow._base_meta(release, release.assets(), 2, work)
     assert status_meta["contributors"] == {"me": 40}
 
 
@@ -221,8 +233,9 @@ def test_orphan_contribution_is_set_aside(tmp_path):
     workflow.submit(release, first, work, "first", 1)
     workflow.merge(release, work, force=True)  # v2 exists
     workflow.submit(release, late, work, "late", 1)
-    for name in (store.base_name(1), store.meta_name(store.base_name(1))):  # v1 gets lost
-        release.delete(release.assets()[name])
+    for name in list(release.assets()):  # v1 gets lost
+        if name == store.base_name(1) or name.startswith("base-v0001."):
+            release.delete(release.assets()[name])
     workflow.merge(release, work, force=True)
     names = set(release.assets())
     assert any(n.startswith("orphan-contrib-v0001-late") for n in names)
@@ -259,3 +272,112 @@ def test_bare_options_mean_run():
     from multiway_cfr.cotrain.__main__ import build_parser, with_default_command
     args = build_parser(Path(".")).parse_args(with_default_command(["--minutes", "60"]))
     assert (args.command, args.minutes) == ("run", 60)
+
+
+def _final_iteration(release, work, version, tmp_path):
+    final = tmp_path / f"final{version}.ckpt"
+    store.unpack(workflow._fetch(release, release.assets(), store.base_name(version), work), final)
+    return merge_tool.load_raw(final)["iteration"]
+
+
+def test_crash_after_checkpoint_uploaded_before_meta(tmp_path, monkeypatch):
+    """The failing case of the first review: the file is up, the process dies, the user re-runs."""
+    release, base = _start(tmp_path)
+    work = tmp_path / "work"
+    _round_stub(monkeypatch, iter(range(10, 20)))
+
+    def die_on_meta(name):
+        if name.endswith(".json") and name.startswith("contrib-"):
+            raise KeyboardInterrupt
+
+    release.before_upload = die_on_meta
+    with pytest.raises(KeyboardInterrupt):
+        workflow.contribute(release, work, "me", 1, 1, False, False)
+    assert len(store.contributions(release.assets())) == 1  # uploaded, then the process died
+    release.before_upload = None
+    workflow.contribute(release, work, "me", 1, 1, False, False)  # "run the same command again"
+    assert len(store.contributions(release.assets())) == 2
+    workflow.merge(release, work, force=True)
+    assert _final_iteration(release, work, 2, tmp_path) == 80  # not 120: nothing counted twice
+
+
+def test_crash_between_meta_and_checkpoint(tmp_path):
+    release, base = _start(tmp_path)
+    work = tmp_path / "work"
+    mine = tmp_path / "mine.ckpt"
+    trained_checkpoint(mine, 2, resume=base)
+    workflow.submit(release, mine, work, "me", 1)
+
+    def die_on_checkpoint(name):
+        if name == store.base_name(2):
+            raise KeyboardInterrupt
+
+    release.before_upload = die_on_checkpoint
+    with pytest.raises(KeyboardInterrupt):
+        workflow.merge(release, work, force=True)
+    release.before_upload = None
+    assert store.bases(release.assets()) == [1]
+    assert any(n.startswith("base-v0002.") for n in release.assets())  # the stray meta
+    workflow.merge(release, work, force=True)
+    assert _final_iteration(release, work, 2, tmp_path) == 80
+    assert workflow._base_meta(release, release.assets(), 2, work)["contributors"] == {"me": 40}
+
+
+def test_two_mergers_cannot_corrupt_each_other(tmp_path):
+    release, base = _start(tmp_path)
+    work_a, work_b = tmp_path / "wa", tmp_path / "wb"
+    for who, seed in (("one", 2), ("two", 3)):
+        path = tmp_path / f"{who}.ckpt"
+        trained_checkpoint(path, seed, resume=base)
+        if who == "one":
+            workflow.submit(release, path, work_a, who, 1)
+        else:
+            second = path
+    fired = []
+
+    def rival(name):
+        """While A is about to publish v2, "two" arrives and B merges everything and wins."""
+        if name == store.base_name(2) and not fired:
+            fired.append(1)
+            release.before_upload = None
+            workflow.submit(release, second, work_b, "two", 1)
+            workflow.merge(release, work_b, force=True)
+
+    release.before_upload = rival
+    workflow.merge(release, work_a, force=True)  # A loses the race at its commit point
+    release.before_upload = None
+    assets = release.assets()
+    assert not store.contributions(assets)  # both consumed, exactly once
+    (tmp_path / "w").mkdir()
+    meta = workflow._base_meta(release, assets, 2, tmp_path / "w")
+    assert meta["contributors"] == {"one": 40, "two": 40}
+    assert sorted(meta["consumed"]) and len(meta["consumed"]) == 2
+    assert [n for n in assets if n.startswith("base-v0002.") and n.endswith(".json")] == [
+        f"base-v0002.{assets[store.base_name(2)]['label']}.json"]  # A's meta is gone, B's stays
+    assert _final_iteration(release, tmp_path / "w", 2, tmp_path) == 80
+
+
+def test_corrupt_uploads_are_set_aside(tmp_path):
+    release, base = _start(tmp_path)
+    work = tmp_path / "work"
+    good = tmp_path / "good.ckpt"
+    trained_checkpoint(good, 2, resume=base)
+    workflow.submit(release, good, work, "good", 1)
+    put(release, "contrib-v0001-junk-20261208T000000Z.ckpt.xz", b"not an xz file")
+    notdict = tmp_path / "list.ckpt"
+    notdict.write_bytes(pickle.dumps([1, 2, 3]))
+    store.pack(notdict, tmp_path / "list.xz")
+    put(release, "contrib-v0001-list-20261208T000001Z.ckpt.xz", (tmp_path / "list.xz").read_bytes())
+    nan = tmp_path / "nan.ckpt"
+    state = merge_tool.load_raw(good)
+    key = next(iter(state["nodes"]))
+    state["nodes"][key] = ([float("nan")] * len(state["nodes"][key][0]), state["nodes"][key][1])
+    nan.write_bytes(pickle.dumps(state))
+    store.pack(nan, tmp_path / "nan.xz")
+    put(release, "contrib-v0001-nan-20261208T000002Z.ckpt.xz", (tmp_path / "nan.xz").read_bytes())
+
+    workflow.merge(release, work, force=True)
+    names = set(release.assets())
+    assert {f"rejected-contrib-v0001-{w}-2026120{'8T00000'}{i}Z.ckpt.xz" for i, w in enumerate(("junk", "list", "nan"))} <= names
+    assert store.bases(release.assets()) == [1, 2]
+    assert _final_iteration(release, work, 2, tmp_path) == 80

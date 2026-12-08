@@ -71,6 +71,8 @@ Releases were chosen over git history (a 50 MB file per round would bloat the re
 
 ## Training dashboard on the web
 `scripts/monitor.py` writes `runs/dashboard.html` (hover over any point to see its value).
-`python cotrain.py dashboard --every 10` publishes that page to GitHub Pages every 10 minutes at
-https://jervismo714.github.io/poker/multiway-cfr/dashboard/ . It only writes that one file on the
-`gh-pages` branch (one small commit per publish, never a force-push) and is view-only.
+`python cotrain.py dashboard --every 60` copies that page into the repository as
+`multiway-cfr/dashboard/index.html`, where GitHub Pages already serves it:
+https://jervismo714.github.io/poker/multiway-cfr/dashboard/ . Each publish is one small normal commit
+to `main` (no force-push, no other file touched), which is why an hour or more between publishes is
+recommended. It is view-only. If `main` becomes protected the command says so.
