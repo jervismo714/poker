@@ -38,6 +38,8 @@ SUIT_GLYPHS = {"♣": "c", "♦": "d", "♥": "h", "♠": "s"}
 # Chip-amount digits (pot, bet, stacks): upright, bold, often condensed.
 DIGIT_GLYPHS = {str(n): str(n) for n in range(10)}
 DIGIT_WIDTHS = (1.0, 0.85, 0.7)
+# Chip-label glyphs ("2BB" beside a bet): digits plus a capital B, all drawn at one size.
+LABEL_GLYPHS = {**DIGIT_GLYPHS, "B": "B"}
 # Action-button words, to tell a "Check" button from "Call", "Fold" and friends. Words are wide, so they
 # use a wider grid than single glyphs.
 WORD_GRID_W, WORD_GRID_H = 32, 10
@@ -100,6 +102,7 @@ def main() -> None:
             "ranks": templates(RANK_GLYPHS, find_fonts(RANK_FONTS, dirs)),
             "suits": templates(SUIT_GLYPHS, find_fonts(SUIT_FONTS, dirs)),
             "digits": templates(DIGIT_GLYPHS, find_fonts(RANK_FONTS, dirs), DIGIT_WIDTHS, (0,)),
+            "label": templates(LABEL_GLYPHS, find_fonts(RANK_FONTS, dirs), DIGIT_WIDTHS, (0,)),
             "words": templates(WORDS, find_fonts(RANK_FONTS, dirs), DIGIT_WIDTHS, (0,), (WORD_GRID_W, WORD_GRID_H))}
     body = json.dumps(data, separators=(",", ":"))
     OUT.write_text(
@@ -110,7 +113,7 @@ def main() -> None:
         f"}})(typeof self !== 'undefined' ? self : this, {body});\n"
     )
     print(f"wrote {OUT} ({len(data['ranks'])} rank, {len(data['suits'])} suit, "
-          f"{len(data['digits'])} digit, {len(data['words'])} word templates)")
+          f"{len(data['digits'])} digit, {len(data['words'])} word, {len(data['label'])} label templates)")
 
 
 if __name__ == "__main__":
