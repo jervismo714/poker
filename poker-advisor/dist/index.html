@@ -18,8 +18,9 @@ button{font:inherit;color:var(--text);cursor:pointer;touch-action:manipulation}
 button:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .slots{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .sep{width:8px}
-.slot{width:52px;height:72px;border-radius:9px;border:2px dashed var(--line);background:transparent;color:var(--dim);font-size:24px;font-weight:700;padding:0}
+.slot{width:56px;height:78px;border-radius:9px;border:2px dashed var(--line);background:transparent;color:var(--dim);font-size:24px;font-weight:700;padding:0}
 .slot.filled{border-style:solid;background:#f4f6f8}
+.slot{cursor:pointer}.slot.editing{outline:4px solid var(--accent);outline-offset:2px}
 .suit-c,.suit-s{color:#111}.suit-d,.suit-h{color:#d52b2b}
 .slot{display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}
 .slot .r{font-size:24px}.slot .s{font-size:32px}
@@ -191,7 +192,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       <li>It ignores position postflop, stack-to-pot ratio beyond all-in cases, and player history. Treat it as a second opinion, not an oracle.</li>
     </ul>
   </details>
-<footer id="built" data-built="2026-12-08T21:43Z"></footer>
+<footer id="built" data-built="2026-12-08T22:12Z"></footer>
 </main>
 <div class="sheet hidden" id="pad" role="dialog" aria-modal="true" aria-label="Number pad"><div class="padCard">
   <div class="padLabel" id="padLabel"></div><div class="padValue" id="padValue" role="status" aria-live="polite"></div>
@@ -1896,13 +1897,19 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   const cardHtml = (c) => { const t = C.cardName(c); return `<span class="r suit-${t[1]}">${t[0] === 'T' ? '10' : t[0]}</span><span class="s suit-${t[1]}">${SUIT_SYM[t[1]]}</span>`; };
   const used = () => [...state.hole, ...state.board].filter((c) => c !== null);
 
+  const SUIT_WORD = { c: 'clubs', d: 'diamonds', h: 'hearts', s: 'spades' };
+  const cardWords = (c) => { const t = C.cardName(c); return `${t[0] === 'T' ? '10' : t[0]} of ${SUIT_WORD[t[1]]}`; };
+  let edit = null; // the slot being changed by hand: {zone: 'hole' | 'board', i, rank, suit}
+
   function renderSlots() {
     for (const [zone, el, cards] of [['hole', $('holeSlots'), state.hole], ['board', $('boardSlots'), state.board]]) {
       el.innerHTML = '';
       cards.forEach((c, i) => {
         if (zone === 'board' && (i === 3 || i === 4)) { const s = document.createElement('span'); s.className = 'sep'; if (i === 3) el.appendChild(s); }
         const b = document.createElement('button');
-        b.className = 'slot' + (c !== null ? ' filled' : '');
+        b.className = 'slot' + (c !== null ? ' filled' : '') + (edit && edit.zone === zone && edit.i === i ? ' editing' : '');
+        b.dataset.zone = zone; b.dataset.i = i;
+        b.setAttribute('aria-label', `${zone === 'hole' ? 'Your card' : 'Board card'} ${i + 1}: ${c !== null ? cardWords(c) : 'empty'}. Tap to ${c !== null ? 'change' : 'set'} it`);
         b.innerHTML = c !== null ? cardHtml(c) : '';
         if (c !== null) b.style.color = '#111';
         el.appendChild(b);
@@ -2004,14 +2011,17 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   }
   $('padKeys').onclick = (e) => { if (e.target.dataset.k) padKey(e.target.dataset.k); };
   $('pad').onclick = (e) => { if (e.target === $('pad')) padClose(); };
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('pad').classList.contains('hidden')) padClose(); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (!$('pad').classList.contains('hidden')) padClose(); else if (edit) closeEditor();
+  });
   document.addEventListener('click', (e) => { if (e.target.matches('input[type=number]')) padOpen(e.target); });
 
   // The button moves one seat left each hand, so our seat moves one position earlier (BTN -> CO ... UTG -> BB -> SB -> BTN).
   $('newHand').onclick = () => {
     const seats = C.positionNames(clampInt(state.players, 2, 10)).length;
     state.posIndex = (state.posIndex + seats - 1) % seats;
-    state.facing = 'none'; state.toCall = 0; state.seatUnsure = false; save();
+    state.facing = 'none'; state.toCall = 0; state.seatUnsure = false; edit = null; scan = null; save();
     state.hole = [null, null]; state.board = [null, null, null, null, null];
     $('scanUI').classList.add('hidden');
     renderSlots(); syncInputs(); update();
@@ -2109,7 +2119,9 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       cards: [...(holeFound ? hole : [blank(), blank()]), ...board].map(({rank, suit, duplicate}) => ({rank, suit, duplicate})),
       nHole: 2,
       holeFound,
+      applied: false,
     };
+    edit = null; renderSlots();
     if (!cardsToReview().length) { applyScan(); return; }
     renderScanPicker();
   }
@@ -2176,9 +2188,9 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     const picker = (c, i) =>
       `<div class="scanCard${review.has(i) ? ' needsReview' : ''}" data-i="${i}">` +
       `<div class="scanSuits">${['c', 'd', 'h', 's'].map((s) =>
-        `<button class="suit-${s}${c.suit === s ? ' on' : ''}" data-s="${s}" data-ci="${i}">${SUIT_SYM[s]}</button>`).join('')}</div>` +
+        `<button class="suit-${s}${c.suit === s ? ' on' : ''}" data-s="${s}" data-ci="${i}" aria-label="${SUIT_WORD[s]}" aria-pressed="${c.suit === s}">${SUIT_SYM[s]}</button>`).join('')}</div>` +
       `<div class="scanRanks">${SCAN_RANKS.map((r) =>
-        `<button class="${c.rank === r ? 'on' : ''}" data-r="${r}" data-ci="${i}">${r}</button>`).join('')}</div></div>`;
+        `<button class="${c.rank === r ? 'on' : ''}" data-r="${r}" data-ci="${i}" aria-pressed="${c.rank === r}">${r}</button>`).join('')}</div></div>`;
     const section = (title, from, to) => from === to ? '' :
       `<div class="scanTitle">${title}</div><div class="scanCards">${scan.cards.slice(from, to).map((c, j) => picker(c, from + j)).join('')}</div>`;
     const dupes = scan.cards.some((c) => c.duplicate);
@@ -2187,19 +2199,19 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       : 'All cards read. Tap any card to change it.';
     const nBoard = scan.cards.length - scan.nHole;
     ui.innerHTML = (scan.amounts ? `<div class="scanAmounts">Read from the table: ${scan.amounts}</div>` : '') +
-      `<div class="scanTitle" id="scanStatus">${status}</div>` +
+      `<div class="scanTitle" id="scanStatus" role="status" aria-live="polite">${status}</div>` +
       section(scan.holeFound ? 'Your cards' : 'Your cards (not found on the screenshot: pick them)', 0, scan.nHole) +
       section(`Board (${nBoard} found)`, scan.nHole, scan.cards.length) +
       `<div class="row"><button class="reset" id="scanCancel">Cancel</button><button class="big" id="scanApply"${review.size ? ' disabled' : ''}>Apply</button></div>`;
     ui.onclick = (e) => {
       const t = e.target;
-      if (t.id === 'scanCancel') { ui.classList.add('hidden'); return; }
+      if (t.id === 'scanCancel') { ui.classList.add('hidden'); scan = null; return; }
       if (t.id === 'scanApply') { applyScan(); return; }
       if (t.dataset.ci === undefined) return;
       const card = scan.cards[+t.dataset.ci];
       if (t.dataset.s) card.suit = t.dataset.s; else card.rank = t.dataset.r;
       card.duplicate = false;
-      t.parentElement.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === t));
+      t.parentElement.querySelectorAll('button').forEach((b) => { b.classList.toggle('on', b === t); b.setAttribute('aria-pressed', b === t); });
       const left = new Set(cardsToReview());
       ui.querySelectorAll('.scanCard').forEach((el) => el.classList.toggle('needsReview', left.has(+el.dataset.i)));
       $('scanStatus').textContent = left.size
@@ -2210,12 +2222,105 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   }
 
   function applyScan() {
+    edit = null; scan.applied = true;
     const toCard = (c) => RANK_INDEX[c.rank] * 4 + SUIT_INDEX[c.suit];
     state.hole = scan.cards.slice(0, scan.nHole).map(toCard);
     state.board = [null, null, null, null, null];
     scan.cards.slice(scan.nHole).forEach((c, i) => { state.board[i] = toCard(c); });
     scanSummary();
     renderSlots(); update();
+  }
+
+  // ---- tap a card to change it: opens that card's picker, applies as soon as rank and suit are both set
+  const CARD_RANK_CHARS = '23456789TJQKA';
+  const slotName = (zone, i) => (zone === 'hole' ? `Your card ${i + 1}` : `Board card ${i + 1} (${i < 3 ? 'flop' : i === 3 ? 'turn' : 'river'})`);
+
+  function editCard(zone, i) {
+    const cards = zone === 'hole' ? state.hole : state.board;
+    if (zone === 'board') i = Math.min(i, boardCount()); // board cards are added in order
+    const c = cards[i];
+    const name = c !== null ? C.cardName(c) : '';
+    edit = { zone, i, rank: name[0] || null, suit: name[1] || null };
+    renderSlots(); renderCardEditor();
+  }
+
+  const slotCard = () => (edit.zone === 'hole' ? state.hole : state.board)[edit.i];
+
+  /** Marks the picker's suit and rank buttons that match the edit state (for sighted and screen-reader users). */
+  function markEditor() {
+    $('scanUI').querySelectorAll('[data-s]').forEach((b) => { const on = b.dataset.s === edit.suit; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+    $('scanUI').querySelectorAll('[data-r]').forEach((b) => { const on = b.dataset.r === edit.rank; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  }
+
+  /** "Remove card" is offered for the last board card only. */
+  function markRemove() {
+    const clear = $('editClear');
+    if (clear) clear.classList.toggle('hidden', !(edit.i === boardCount() - 1 && state.board[edit.i] !== null));
+  }
+
+  const setEditStatus = (text) => { $('editStatus').textContent = text; };
+
+  /** Opens the picker once; later choices only update it in place so keyboard focus stays where it is. */
+  function renderCardEditor() {
+    const ui = $('scanUI');
+    ui.classList.remove('hidden');
+    const {zone, i} = edit;
+    ui.innerHTML = `<div class="scanTitle" id="editStatus" role="status" aria-live="polite" tabindex="-1">${slotName(zone, i)}</div>` +
+      `<div class="scanCards"><div class="scanCard">` +
+      `<div class="scanSuits">${['c', 'd', 'h', 's'].map((x) =>
+        `<button class="suit-${x}" data-s="${x}" aria-label="${SUIT_WORD[x]}">${SUIT_SYM[x]}</button>`).join('')}</div>` +
+      `<div class="scanRanks">${SCAN_RANKS.map((r) => `<button data-r="${r}">${rankLabel(r)}</button>`).join('')}</div></div></div>` +
+      `<div class="row">${zone === 'board' ? '<button class="reset hidden" id="editClear">Remove card</button>' : ''}<button class="big" id="editDone">Done</button></div>`;
+    markEditor(); markRemove();
+    ui.onclick = (e) => {
+      const t = e.target;
+      if (t.id === 'editDone') { closeEditor(); return; }
+      if (t.id === 'editClear') { state.board[i] = null; closeEditor(); renderSlots(); update(); return; }
+      if (t.dataset.s) edit.suit = t.dataset.s; else if (t.dataset.r) edit.rank = t.dataset.r; else return;
+      markEditor();
+      if (!edit.rank || !edit.suit) return;
+      const card = CARD_RANK_CHARS.indexOf(edit.rank) * 4 + SUIT_INDEX[edit.suit];
+      const cards = zone === 'hole' ? state.hole : state.board;
+      if (used().some((u) => u === card && u !== cards[i])) {
+        const keep = cards[i] === null ? null : C.cardName(cards[i]);
+        edit.rank = keep && keep[0]; edit.suit = keep && keep[1]; // the picker shows what the card really is
+        markEditor();
+        setEditStatus('That card is already in play. Pick another.');
+        return;
+      }
+      cards[i] = card;
+      renderSlots(); update(); markRemove(); setEditStatus(`${slotName(zone, i)} set to ${cardWords(card)}.`);
+    };
+    $('editStatus').focus({preventScroll: true});
+  }
+
+  function closeEditor() {
+    const {zone, i} = edit;
+    edit = null; renderSlots();
+    document.querySelector(`#${zone}Slots .slot[data-i="${i}"]`)?.focus({preventScroll: true});
+    if (scan && scan.applied && !state.hole.includes(null)) {
+      // Keep the scan summary in step with the hand changes.
+      scan.cards = [...state.hole, ...state.board.filter((c) => c !== null)].map((c) => ({rank: CARD_RANK_CHARS[c >> 2], suit: 'cdhs'[c & 3]}));
+      scan.nHole = 2; scan.holeFound = true;
+      scanSummary();
+    } else $('scanUI').classList.add('hidden');
+  }
+
+  /** A scan that was read but not applied yet (cards need review): its own picker handles the card. */
+  function editPendingScanCard(zone, i) {
+    const at = zone === 'hole' ? i : scan.nHole + i;
+    renderScanPicker();
+    const card = $('scanUI').querySelector(`.scanCard[data-i="${at}"]`) || $('scanUI');
+    card.scrollIntoView({block: 'nearest'});
+    card.querySelector('button')?.focus({preventScroll: true});
+  }
+
+  for (const zone of ['holeSlots', 'boardSlots']) {
+    $(zone).onclick = (e) => {
+      const b = e.target.closest('.slot');
+      if (!b) return;
+      if (scan && !scan.applied) editPendingScanCard(b.dataset.zone, +b.dataset.i); else editCard(b.dataset.zone, +b.dataset.i);
+    };
   }
 
   renderSlots(); syncInputs(); update();
