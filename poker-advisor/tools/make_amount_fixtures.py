@@ -55,7 +55,24 @@ def button_screen(word: str | None, font_path: str) -> Image.Image:
     return img
 
 
+def stray_mark_screen() -> Image.Image:
+    """"1<mark>5 BB" with an oversized comma (and then a tall bar) between the digits: not a separator."""
+    img = Image.new("RGB", (WIDTH, BAND * 2), FELT)
+    draw = ImageDraw.Draw(img)
+    big, small, huge = (ImageFont.truetype(FONTS[0], n) for n in (44, 34, 90))
+    for row, (mark, font, dy) in enumerate([(",", huge, -34), ("|", big, 0)]):
+        y = row * BAND + 20
+        draw.text((30, y), "1", font=big, fill=GOLD)
+        x = 30 + draw.textlength("1", font=big)
+        draw.text((x, y + dy), mark, font=font, fill=GOLD)
+        x += draw.textlength(mark, font=font)
+        draw.text((x, y), "5", font=big, fill=GOLD)
+        draw.text((x + draw.textlength("5", font=big) + 12, y + 8), "BB", font=small, fill=GOLD)
+    return img
+
+
 def main() -> None:
+    stray_mark_screen().save(FIXTURES / "amounts-stray-mark.png")
     for name, word, font in [("check", "Check", FONTS[0]), ("check-inter", "Check", FONTS[1]),
                              ("call-grey", "Call", FONTS[0]), ("fold-only", "Fold", FONTS[1]), ("blank", None, FONTS[0])]:
         button_screen(word, font).save(FIXTURES / f"button-{name}.png")

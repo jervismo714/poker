@@ -93,3 +93,10 @@ for (const [label, make] of [
     for (const o of got.others) assert.deepStrictEqual(o, BB(97));
   });
 }
+
+test('an unrecognised mark between two digits makes the number unread, never joined ("1,5" is not 15)', () => {
+  const img = fixture('amounts-stray-mark.png');
+  for (let row = 0; row < 2; row++) {
+    assert.strictEqual(A.readRegion(img, {x0: 0, y0: row * 90, x1: img.width, y1: row * 90 + 90}, A.gold), null, `row ${row}`);
+  }
+});

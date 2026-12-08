@@ -151,14 +151,18 @@
     const baseline = Math.max(...digits.map((c) => c.y1));
     const rest = comps.filter((c) => height(c) < 0.88 * tall);
     const rightEdge = digits[digits.length - 1].x1;
-    // A separator is a small mark sitting on the baseline (a comma's tail may hang below it).
-    const separatorBetween = (a, b) => rest.some((c) => height(c) < 0.4 * tall && width(c) < 0.3 * tall &&
-      c.y1 >= baseline - 0.1 * tall && c.y1 <= baseline + 0.3 * tall && c.x0 >= a.x1 - 1 && c.x1 <= b.x0 + 1);
+    // Between two digits there is nothing, or exactly one separator: a small mark sitting on the baseline
+    // (a comma's tail may hang below it). Any other mark means the line is not understood: never join around it.
+    const isSeparator = (c) => height(c) < 0.55 * tall && width(c) < 0.35 * tall &&
+      c.y1 >= baseline - 0.1 * tall && c.y1 <= baseline + 0.3 * tall;
+    const gapMarks = (a, b) => rest.filter((c) => c.x0 >= a.x1 - 1 && c.x1 <= b.x0 + 1);
     const groups = [''];
     for (let i = 0; i < digits.length; i++) {
       const d = readDigit(digits[i], cw).label;
       if (d === null) return null;
-      if (i && separatorBetween(digits[i - 1], digits[i])) groups.push('');
+      const marks = i ? gapMarks(digits[i - 1], digits[i]) : [];
+      if (marks.length > 1 || (marks.length === 1 && !isSeparator(marks[0]))) return null;
+      if (marks.length) groups.push('');
       groups[groups.length - 1] += d;
     }
     const value = parseAmount(groups);
