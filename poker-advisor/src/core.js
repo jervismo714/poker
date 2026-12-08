@@ -316,8 +316,6 @@
   /**
    * facing: 'none' | 'limp' | 'raise' | 'threebet'
    * raiseTo is the largest bet on the table in chips (raise or re-raise).
-   * Optional `posted` (chips already in this street) and `pot` override the
-   * estimates made from position and the action summary.
    */
   function preflopAdvice(inp) {
     const { hole, players, posIndex, bb, stack, facing, profile = 'normal' } = inp;
@@ -332,7 +330,7 @@
     const isBB = pos === 'BB', isSB = pos === 'SB' || pos === 'SB/BTN';
     const late = !isBB && !isSB && behind <= 3;
     const stackBB = stack / bb;
-    const posted = inp.posted ?? (isBB ? bb : isSB ? bb / 2 : 0);
+    const posted = isBB ? bb : isSB ? bb / 2 : 0;
     const why = [`${cls.label} is in the top ${pctText(cls.pct)} of starting hands (Chen-score ordering).`];
     const out = (action, amount, headline) => ({ street: 'preflop', action, amount, headline, why, handClass: cls.label, pct: cls.pct });
     const raiseOrJam = (size) => (size >= stack * 0.45 ? out('ALL-IN', stack, `All-in for ${Math.round(stack)}`) : out('RAISE', Math.round(size), `Raise to ${Math.round(size)}`));
@@ -367,7 +365,7 @@
 
     const R = raiseTo / bb;
     const callCost = Math.min(stack, raiseTo - posted);
-    const pot = inp.pot ?? 1.5 * bb + raiseTo * (1 + callers) + limpers * bb;
+    const pot = 1.5 * bb + raiseTo * (1 + callers) + limpers * bb;
     const needed = callCost / (pot + callCost);
     why.push(`Calling ${Math.round(callCost)} into about ${Math.round(pot)} needs ${(needed * 100).toFixed(0)}% equity.`);
 
@@ -482,174 +480,9 @@
     return out('CHECK', 'Check', edge < 0.1 ? 'Not enough equity to bet; take a free card or showdown.' : 'Medium strength: check and call a small bet.');
   }
 
-  // ------------------------------------------------------------- hand history
-  //
-  // A hand is a setup plus a list of actions; replaying the list gives pot,
-  // stacks, street and who is next. Seats index positionNames(players), so
-  // seat players-2 is the small blind and players-1 the big blind.
-  // Action: { type: 'fold' | 'check' | 'call' | 'bet' | 'raise' | 'allin', to }
-  // where `to` is the player's total bet on the current street.
-
-  const STREETS = ['preflop', 'flop', 'turn', 'river'];
-  const BOARD_SIZE = [0, 3, 4, 5];
-
-  function actingOrder(players, street) {
-    const seats = Array.from({ length: players }, (_, i) => i);
-    if (street === 0) return seats;      // UTG first, big blind last
-    if (players === 2) return [1, 0];    // heads-up: big blind acts first postflop
-    return [...seats.slice(players - 2), ...seats.slice(0, players - 2)]; // SB, BB, UTG .. BTN
-  }
-
-  const seatsWhere = (h, pred) => h.stack.map((_, s) => s).filter(pred);
-  const potOf = (h) => h.invested.reduce((a, b) => a + b, 0);
-
-  function openRound(h) {
-    const live = seatsWhere(h, (s) => !h.folded[s] && h.stack[s] > 0);
-    h.needs = new Set(live.length >= 2 ? live : live.filter((s) => h.committed[s] < h.currentBet));
-    h.last = null;
-  }
-
-  /** Close finished betting rounds; detect a fold-win or showdown. */
-  function settle(h) {
-    const inHand = seatsWhere(h, (s) => !h.folded[s]);
-    if (inHand.length === 1) {
-      h.needs.clear();
-      h.result = { winner: inHand[0], showdown: false, pot: potOf(h) };
-      return;
-    }
-    while (h.needs.size === 0) {
-      if (h.street === 3) { h.result = { winner: null, showdown: true, pot: potOf(h) }; return; }
-      h.street++;
-      h.committed.fill(0);
-      h.currentBet = 0;
-      h.minRaise = h.bb;
-      openRound(h);
-    }
-  }
-
-  function newHand({ players, bb, stacks }) {
-    const h = {
-      players, bb, street: 0,
-      stack: Array.isArray(stacks) ? [...stacks] : new Array(players).fill(stacks),
-      committed: new Array(players).fill(0),
-      invested: new Array(players).fill(0),
-      folded: new Array(players).fill(false),
-      currentBet: bb, minRaise: bb, raises: [0, 0, 0, 0],
-      needs: new Set(), last: null, log: [], result: null,
-    };
-    for (const [seat, blind] of [[players - 2, bb / 2], [players - 1, bb]]) {
-      const x = Math.min(blind, h.stack[seat]);
-      h.stack[seat] -= x; h.committed[seat] += x; h.invested[seat] += x;
-    }
-    openRound(h);
-    settle(h);
-    return h;
-  }
-
-  function nextToAct(h) {
-    if (h.result) return null;
-    const order = actingOrder(h.players, h.street);
-    const start = h.last === null ? 0 : order.indexOf(h.last) + 1;
-    for (let i = 0; i < order.length; i++) {
-      const s = order[(start + i) % order.length];
-      if (h.needs.has(s)) return s;
-    }
-    return null;
-  }
-
-  function legalActions(h) {
-    const seat = nextToAct(h);
-    if (seat === null) return null;
-    const owe = h.currentBet - h.committed[seat];
-    const max = h.committed[seat] + h.stack[seat];
-    const othersLive = seatsWhere(h, (s) => s !== seat && !h.folded[s] && h.stack[s] > 0).length > 0;
-    return {
-      seat,
-      owe: Math.min(owe, h.stack[seat]),
-      canCheck: owe === 0,
-      canRaise: max > h.currentBet && othersLive,
-      minRaiseTo: Math.min(h.currentBet + h.minRaise, max),
-      maxRaiseTo: max,
-    };
-  }
-
-  /** Apply one action to the next player to act (mutates h). Throws on illegal actions. */
-  function act(h, action) {
-    const legal = legalActions(h);
-    if (!legal) throw new Error('The hand is over');
-    if (action.seat !== undefined && action.seat !== legal.seat) throw new Error(`Seat ${legal.seat} is next to act`);
-    const { seat } = legal;
-    let { type, to } = action;
-    if (type === 'allin') [type, to] = legal.canRaise ? ['raise', legal.maxRaiseTo] : ['call', undefined];
-    const put = (x) => { h.stack[seat] -= x; h.committed[seat] += x; h.invested[seat] += x; };
-    const entry = { street: h.street, seat, type, to: 0, amount: 0, allIn: false };
-
-    if (type === 'fold') {
-      h.folded[seat] = true;
-    } else if (type === 'check') {
-      if (!legal.canCheck) throw new Error('Cannot check facing a bet');
-    } else if (type === 'call') {
-      if (legal.canCheck) throw new Error('Nothing to call');
-      put(legal.owe);
-      entry.amount = legal.owe;
-    } else if (type === 'bet' || type === 'raise') {
-      if (!legal.canRaise) throw new Error('Raising is not possible here');
-      if (!Number.isFinite(to)) throw new Error('A bet needs an amount');
-      to = Math.min(to, legal.maxRaiseTo);
-      if (to < legal.minRaiseTo) throw new Error(`Minimum is ${legal.minRaiseTo}`);
-      entry.type = h.currentBet === 0 ? 'bet' : 'raise';
-      if (to - h.currentBet >= h.minRaise) h.minRaise = to - h.currentBet;
-      entry.amount = to - h.committed[seat];
-      put(entry.amount);
-      h.currentBet = to;
-      h.raises[h.street]++;
-      h.needs = new Set(seatsWhere(h, (s) => s !== seat && !h.folded[s] && h.stack[s] > 0));
-    } else {
-      throw new Error(`Unknown action: ${type}`);
-    }
-
-    h.needs.delete(seat);
-    entry.to = h.committed[seat];
-    entry.allIn = type !== 'fold' && h.stack[seat] === 0;
-    h.last = seat;
-    h.log.push(entry);
-    settle(h);
-    return h;
-  }
-
-  const replayHand = (setup, actions) => actions.reduce(act, newHand(setup));
-
-  /** Inputs for preflopAdvice / postflopAdvice describing the spot `seat` faces. */
-  function spotFor(h, seat) {
-    const pot = potOf(h);
-    const opponents = seatsWhere(h, (s) => s !== seat && !h.folded[s]).length;
-    if (h.street > 0) {
-      return {
-        street: h.street, pot, opponents,
-        toCall: Math.min(h.currentBet - h.committed[seat], h.stack[seat]),
-        stack: h.stack[seat],
-        preflopRaised: h.raises[0] > 0,
-      };
-    }
-    const pre = h.log.filter((a) => a.street === 0);
-    const first = pre.findIndex((a) => a.type === 'raise');
-    const calls = (list) => list.filter((a) => a.type === 'call' && a.seat !== seat).length;
-    const raises = h.raises[0];
-    return {
-      street: 0, pot, opponents,
-      facing: raises === 0 ? (calls(pre) ? 'limp' : 'none') : raises === 1 ? 'raise' : 'threebet',
-      limpers: calls(first < 0 ? pre : pre.slice(0, first)),
-      callers: first < 0 ? 0 : calls(pre.slice(first + 1)),
-      raiseTo: h.currentBet,
-      posted: h.committed[seat],
-      stack: h.stack[seat] + h.committed[seat],
-    };
-  }
-
   return {
     parseCard, parseCards, cardName, evaluate, categoryOf, CATEGORY_NAMES,
     CLASSES, classOf, buildRange, equity, deadMask, mulberry32, describeHand, hasDraw,
     PROFILES, OPEN_PCT, positionNames, preflopAdvice, preflopEquityNotes, postflopAdvice, RANKS, SUITS,
-    STREETS, BOARD_SIZE, newHand, act, replayHand, nextToAct, legalActions, spotFor, potOf,
   };
 });
