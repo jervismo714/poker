@@ -93,6 +93,94 @@ test('postflop value, air and pot odds', () => {
   assert.ok(['RAISE', 'ALL-IN'].includes(nuts.action));
 });
 
+// ------------------------------------------------------------ hand history
+
+const F = { type: 'fold' }, X = { type: 'check' }, CALL = { type: 'call' };
+const R = (to) => ({ type: 'raise', to });
+const B = (to) => ({ type: 'bet', to });
+const play = (players, actions, stacks = 10000) => C.replayHand({ players, bb: 100, stacks }, actions);
+
+test('blinds, preflop order and moving to the flop', () => {
+  const h = play(6, []); // UTG HJ CO BTN SB BB
+  assert.equal(C.potOf(h), 150);
+  assert.equal(C.nextToAct(h), 0);
+  const flop = play(6, [F, F, R(250), F, F, CALL]); // CO opens, BB calls
+  assert.equal(flop.street, 1);
+  assert.equal(C.potOf(flop), 550);
+  assert.equal(C.nextToAct(flop), 5); // BB acts first, SB folded
+  assert.equal(flop.stack[2], 9750);
+});
+
+test('big blind gets the option after limps', () => {
+  const h = play(3, [CALL, CALL]); // BTN limps, SB completes
+  assert.equal(h.street, 0);
+  assert.equal(C.nextToAct(h), 2);
+  assert.equal(C.legalActions(h).canCheck, true);
+  C.act(h, X);
+  assert.equal(h.street, 1);
+  assert.equal(C.nextToAct(h), 1); // SB first postflop
+});
+
+test('heads-up order flips after the flop', () => {
+  const h = play(2, [CALL, X]);
+  assert.equal(h.street, 1);
+  assert.equal(C.nextToAct(h), 1); // BB first postflop
+  C.act(h, B(100));
+  assert.equal(C.nextToAct(h), 0);
+});
+
+test('illegal actions are rejected', () => {
+  assert.throws(() => play(6, [X]), /check/);
+  assert.throws(() => play(6, [R(150)]), /Minimum is 200/);
+  assert.throws(() => play(6, [R(300), R(400)]), /Minimum is 500/);
+  assert.throws(() => C.act(play(6, []), { seat: 3, type: 'fold' }), /next to act/);
+});
+
+test('hand ends on folds or runs out when all-in', () => {
+  const won = play(3, [R(300), F, F]);
+  assert.deepEqual([won.result.winner, won.result.pot], [0, 450]);
+  assert.equal(C.nextToAct(won), null);
+
+  const shove = play(2, [{ type: 'allin' }, CALL], 1000);
+  assert.equal(shove.result.showdown, true);
+  assert.equal(C.potOf(shove), 2000);
+  assert.equal(shove.log[0].allIn, true);
+});
+
+test('short all-in does not need a full raise', () => {
+  const h = C.replayHand({ players: 3, bb: 100, stacks: [10000, 250, 10000] }, [R(300)]);
+  C.act(h, { type: 'allin' }); // SB has 250 total: calls short
+  assert.equal(h.log[1].type, 'call');
+  assert.equal(h.log[1].allIn, true);
+  assert.equal(C.nextToAct(h), 2);
+});
+
+test('spot summary feeds the advisors', () => {
+  // 9-max: UTG raises, UTG+1 calls, folds to hero on the button (seat 6).
+  const h = play(9, [R(300), CALL, F, F, F, F]);
+  const spot = C.spotFor(h, 6);
+  assert.equal(spot.facing, 'raise');
+  assert.equal(spot.callers, 1);
+  assert.equal(spot.raiseTo, 300);
+  assert.equal(spot.pot, 750);
+  const advice = C.preflopAdvice({ hole: C.parseCards('As Ah'), players: 9, posIndex: 6, bb: 100, ...spot });
+  assert.equal(advice.action, 'RAISE');
+
+  const limped = C.spotFor(play(9, [CALL, CALL, F, F, F, F]), 6);
+  assert.deepEqual([limped.facing, limped.limpers], ['limp', 2]);
+
+  // Hero opened and faces a re-raise: cost reflects chips already in.
+  const threeBet = play(9, [F, F, F, F, F, F, R(250), R(900)]);
+  const s3 = C.spotFor(threeBet, 8);
+  assert.equal(s3.facing, 'threebet');
+  const s3hero = C.spotFor(play(9, [F, F, F, F, F, F, R(250), R(900), F]), 6);
+  assert.equal(s3hero.posted, 250);
+
+  const flop = play(6, [F, F, R(250), F, F, CALL, B(300)]);
+  const post = C.spotFor(flop, 2);
+  assert.deepEqual([post.street, post.toCall, post.pot, post.opponents, post.preflopRaised], [1, 300, 850, 1, true]);
+});
+
 test('hand descriptions', () => {
   const d = (h, b) => C.describeHand(C.parseCards(h), C.parseCards(b));
   assert.equal(d('Ah Kd', 'As 7c 2d'), 'Top pair');
