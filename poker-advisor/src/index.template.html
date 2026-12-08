@@ -62,14 +62,14 @@ details{font-size:14px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
 .scanTitle{font-size:14px;color:var(--dim);margin-bottom:10px}
 .scanCards{display:flex;gap:10px;flex-wrap:wrap}
 .scanCard{display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px;border-radius:10px;background:var(--field)}
-.scanSuit{font-size:28px;font-weight:700;line-height:1}
-.scanSuit.suit-s{color:var(--dim)}
 .scanRanks{display:grid;grid-template-columns:repeat(5,1fr);gap:3px}
 .scanRanks button{width:32px;height:32px;border-radius:6px;border:2px solid var(--line);background:transparent;color:var(--text);font-size:14px;font-weight:700;padding:0}
 .scanRanks button.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
 .scanSuits{display:flex;gap:4px;margin-bottom:4px}
 .scanSuits button{width:36px;height:36px;border-radius:6px;border:2px solid var(--line);background:transparent;font-size:20px;font-weight:700;padding:0}
 .scanSuits button.on{background:var(--accent);border-color:var(--accent)}
+.scanCard.needsReview{outline:2px solid #d52b2b}
+.linkBtn{background:none;border:0;padding:0;color:var(--accent);font:inherit;text-decoration:underline;cursor:pointer}
 .scanSuits button.suit-c,.scanSuits button.suit-s{color:var(--text)}
 .scanSuits button.suit-d,.scanSuits button.suit-h{color:#d52b2b}
 #posHint{color:var(--accent);text-transform:none;letter-spacing:0;font-size:14px;margin-left:6px}
@@ -244,6 +244,7 @@ details{font-size:14px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
     state.posIndex = (state.posIndex + seats - 1) % seats;
     state.facing = 'none'; state.toCall = 0; save();
     state.hole = [null, null]; state.board = [null, null, null, null, null];
+    $('scanUI').classList.add('hidden');
     renderSlots(); syncInputs(); update();
   };
 
@@ -308,83 +309,96 @@ details{font-size:14px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
       scanCtx.drawImage(img, 0, 0);
       URL.revokeObjectURL(img.src);
       const {hole, board} = PokerScanner.scan(scanCtx.getImageData(0, 0, img.width, img.height));
-      if (board.length >= 3 || hole.length === 2) showScanResults(board, hole);
+      if (board.length >= 3 || hole.length === 2) showScan(hole, board);
       else { $('hint').textContent = 'Could not find cards. Try a clearer screenshot with your hand and the board visible.'; $('hint').classList.remove('hidden'); }
     };
     img.src = URL.createObjectURL(file);
   }
 
-  function showScanResults(boardCards, holeCards) {
-    const ui = $('scanUI');
-    ui._cards = [...holeCards, ...boardCards];
-    ui._nHole = holeCards.length;
-    ui._ranks = ui._cards.map(c => c.rank);
-    ui._suits = ui._cards.map(c => c.suit);
-    const complete = (i) => ui._ranks[i] !== null && ui._suits[i] !== null;
-    if (ui._cards.every((_, i) => complete(i))) { applyScan(); return; }
-    ui.classList.remove('hidden');
-    const RANKS = 'A K Q J T 9 8 7 6 5 4 3 2'.split(' ');
-    const picker = (c, i) =>
-      `<div class="scanSuits">${['c','d','h','s'].map(s =>
-        `<button class="suit-${s}${c.suit === s ? ' on' : ''}" data-s="${s}" data-ci="${i}">${SUIT_SYM[s]}</button>`).join('')}</div>` +
-      `<div class="scanRanks">${RANKS.map(r =>
-        `<button class="${c.rank === r ? 'on' : ''}" data-r="${r}" data-ci="${i}">${r}</button>`).join('')}</div>`;
-    const readCard = (c) =>
-      `<div class="scanSuit suit-${c.suit}">${c.rank === 'T' ? '10' : c.rank}${SUIT_SYM[c.suit]}</div>`;
-    const section = (title, cards, offset) => {
-      if (!cards.length) return '';
-      const unread = cards.filter((_, j) => !complete(offset + j)).length;
-      const note = unread ? ` Tap suit & rank for the ${unread === 1 ? 'card' : unread + ' cards'} I couldn't read:` : '';
-      return `<div class="scanTitle">${title} (${cards.length} found).${note}</div>` +
-        `<div class="scanCards">${cards.map((c, j) => {
-          const i = offset + j;
-          return `<div class="scanCard" data-i="${i}">${complete(i) ? readCard(c) : picker(c, i)}</div>`;
-        }).join('')}</div>`;
+  // A scan starts a new hand. Fully read scans apply straight away with a "Fix" link; otherwise every
+  // card opens in a picker (read values preselected) and only the cards that need a look are counted.
+  const SCAN_RANKS = 'A K Q J T 9 8 7 6 5 4 3 2'.split(' ');
+  const RANK_INDEX = Object.fromEntries('23456789TJQKA'.split('').map((r, i) => [r, i]));
+  const SUIT_INDEX = {c: 0, d: 1, h: 2, s: 3};
+  let scan = null; // {cards: [{rank, suit, duplicate}], nHole, holeFound}
+
+  const scanKey = (c) => (c.rank && c.suit ? c.rank + c.suit : null);
+  const rankLabel = (r) => (r === 'T' ? '10' : r);
+
+  /** Indexes of cards with a missing rank or suit, or that match another card. */
+  function cardsToReview() {
+    const keys = scan.cards.map(scanKey);
+    return scan.cards.map((_, i) => i).filter((i) => !keys[i] || keys.indexOf(keys[i]) !== i || keys.lastIndexOf(keys[i]) !== i);
+  }
+
+  function showScan(hole, board) {
+    const holeFound = hole.length === 2;
+    const blank = () => ({rank: null, suit: null});
+    scan = {
+      cards: [...(holeFound ? hole : [blank(), blank()]), ...board].map(({rank, suit, duplicate}) => ({rank, suit, duplicate})),
+      nHole: 2,
+      holeFound,
     };
-    ui.innerHTML = section('Your cards', holeCards, 0) + section('Board cards', boardCards, holeCards.length) +
-      `<div class="row"><button class="reset" id="scanCancel">Cancel</button><button class="big" id="scanApply" disabled>Apply</button></div>`;
+    if (!cardsToReview().length) { applyScan(); return; }
+    renderScanPicker();
+  }
+
+  function scanSummary() {
+    const label = (c) => `<span class="suit-${c.suit}">${rankLabel(c.rank)}${SUIT_SYM[c.suit]}</span>`;
+    const board = scan.cards.slice(scan.nHole);
+    const ui = $('scanUI');
+    ui.classList.remove('hidden');
+    ui.innerHTML = `<div class="scanTitle">Scanned ${scan.cards.slice(0, scan.nHole).map(label).join(' ')}` +
+      (board.length ? ` · board ${board.map(label).join(' ')} (${board.length} cards)` : ' · no board') +
+      `. <button class="linkBtn" id="scanFix">Fix a card</button></div>`;
+    ui.onclick = (e) => { if (e.target.id === 'scanFix') renderScanPicker(); };
+  }
+
+  function renderScanPicker() {
+    const ui = $('scanUI');
+    ui.classList.remove('hidden');
+    const review = new Set(cardsToReview());
+    const picker = (c, i) =>
+      `<div class="scanCard${review.has(i) ? ' needsReview' : ''}" data-i="${i}">` +
+      `<div class="scanSuits">${['c', 'd', 'h', 's'].map((s) =>
+        `<button class="suit-${s}${c.suit === s ? ' on' : ''}" data-s="${s}" data-ci="${i}">${SUIT_SYM[s]}</button>`).join('')}</div>` +
+      `<div class="scanRanks">${SCAN_RANKS.map((r) =>
+        `<button class="${c.rank === r ? 'on' : ''}" data-r="${r}" data-ci="${i}">${r}</button>`).join('')}</div></div>`;
+    const section = (title, from, to) => from === to ? '' :
+      `<div class="scanTitle">${title}</div><div class="scanCards">${scan.cards.slice(from, to).map((c, j) => picker(c, from + j)).join('')}</div>`;
+    const dupes = scan.cards.some((c) => c.duplicate);
+    const status = review.size
+      ? `${review.size} card${review.size > 1 ? 's need' : ' needs'} review (outlined)${dupes ? '; two cards read as the same card' : ''}.`
+      : 'All cards read. Tap any card to change it.';
+    const nBoard = scan.cards.length - scan.nHole;
+    ui.innerHTML = `<div class="scanTitle" id="scanStatus">${status}</div>` +
+      section(scan.holeFound ? 'Your cards' : 'Your cards (not found on the screenshot: pick them)', 0, scan.nHole) +
+      section(`Board (${nBoard} found)`, scan.nHole, scan.cards.length) +
+      `<div class="row"><button class="reset" id="scanCancel">Cancel</button><button class="big" id="scanApply"${review.size ? ' disabled' : ''}>Apply</button></div>`;
     ui.onclick = (e) => {
-      if (e.target.id === 'scanCancel') { ui.classList.add('hidden'); return; }
-      if (e.target.id === 'scanApply') { applyScan(); return; }
-      const ci = e.target.dataset.ci;
-      if (ci === undefined) return;
-      const group = e.target.dataset.s ? '.scanSuits' : '.scanRanks';
-      ui.querySelectorAll(`.scanCard[data-i="${ci}"] ${group} button`).forEach(b => b.classList.remove('on'));
-      e.target.classList.add('on');
-      if (e.target.dataset.s) ui._suits[+ci] = e.target.dataset.s;
-      else ui._ranks[+ci] = e.target.dataset.r;
-      $('scanApply').disabled = ui._cards.some((_, i) => !complete(i));
+      const t = e.target;
+      if (t.id === 'scanCancel') { ui.classList.add('hidden'); return; }
+      if (t.id === 'scanApply') { applyScan(); return; }
+      if (t.dataset.ci === undefined) return;
+      const card = scan.cards[+t.dataset.ci];
+      if (t.dataset.s) card.suit = t.dataset.s; else card.rank = t.dataset.r;
+      card.duplicate = false;
+      t.parentElement.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === t));
+      const left = new Set(cardsToReview());
+      ui.querySelectorAll('.scanCard').forEach((el) => el.classList.toggle('needsReview', left.has(+el.dataset.i)));
+      $('scanStatus').textContent = left.size
+        ? `${left.size} card${left.size > 1 ? 's need' : ' needs'} review (outlined).`
+        : 'All cards set. Press Apply.';
+      $('scanApply').disabled = left.size > 0;
     };
   }
 
   function applyScan() {
-    const ui = $('scanUI');
-    const RM = {'2':0,'3':1,'4':2,'5':3,'6':4,'7':5,'8':6,'9':7,T:8,J:9,Q:10,K:11,A:12};
-    const SM = {c:0,d:1,h:2,s:3};
-    const nHole = ui._nHole;
-    const nBoard = ui._cards.length - nHole;
-    const decode = (i) => {
-      const rank = RM[ui._ranks[i]];
-      const suit = SM[ui._suits[i]];
-      return rank === undefined || suit === undefined ? null : rank * 4 + suit;
-    };
-    if (nHole) state.hole = [null, null];
-    if (nBoard) state.board = [null, null, null, null, null];
-    const taken = new Set();
-    if (!nHole) state.hole.forEach(c => { if (c !== null) taken.add(c); });
-    for (let i = 0; i < nHole && i < 2; i++) {
-      const card = decode(i);
-      if (card === null || taken.has(card)) continue;
-      state.hole[i] = card;
-      taken.add(card);
-    }
-    for (let i = 0; i < nBoard && i < 5; i++) {
-      const card = decode(nHole + i);
-      if (card === null || taken.has(card)) continue;
-      state.board[i] = card;
-      taken.add(card);
-    }
-    ui.classList.add('hidden');
+    const toCard = (c) => RANK_INDEX[c.rank] * 4 + SUIT_INDEX[c.suit];
+    state.hole = scan.cards.slice(0, scan.nHole).map(toCard);
+    state.board = [null, null, null, null, null];
+    scan.cards.slice(scan.nHole).forEach((c, i) => { state.board[i] = toCard(c); });
+    scanSummary();
     renderSlots(); update();
   }
 

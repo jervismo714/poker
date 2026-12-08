@@ -19,8 +19,14 @@
 
   const RANK_MIN_SCORE = 0.75;
   const RANK_MIN_MARGIN = 0.08;
-  const SUIT_MIN_SCORE = 0.5;
+  const SUIT_MIN_SCORE = 0.75;
+  const SUIT_MIN_MARGIN = 0.06;
+  // Suits each ink colour can be. Shape must agree, so a skin with navy spades or teal clubs reads
+  // as unknown rather than as the wrong suit.
+  const COLOUR_SUITS = {green: ['c'], blue: ['d'], red: ['h', 'd'], black: ['s', 'c']};
 
+  // Card face vs ink. Anti-aliased edge pixels fall in neither class, which keeps glyphs from
+  // touching the card edge and stops felt from bleeding into glyph components.
   const isWhite = (d, i) => d[i] > 190 && d[i + 1] > 190 && d[i + 2] > 190;
 
   function isInk(d, i) {
@@ -63,27 +69,37 @@
     return best.length >= minN ? best : [];
   }
 
-  /** Vertical extent of the white card through the middle of a run. */
-  function cardBox(img, run) {
-    const {height: h, width: w, data} = img;
+  /**
+   * Card top and left edge for a run. The top is found by climbing the run's middle column through
+   * white, skipping gaps shorter than a fifth of the card width (glyphs, pips), so white UI further
+   * up is not joined on. The left edge is the start of the white span just under the top edge, where
+   * no glyph interrupts it; it may not pass the previous card's run (overlapping hole cards).
+   */
+  function cardBox(img, run, leftLimit) {
+    const {width: w, data} = img;
+    const white = (x, y) => isWhite(data, (y * w + x) * 4);
     const cx = run.x + (run.w >> 1);
-    const reach = Math.round(h * 0.15);
-    let top = -1, bottom = -1;
-    for (let y = Math.max(0, run.y - reach); y < Math.min(h, run.y + reach); y++) {
-      if (!isWhite(data, (y * w + cx) * 4)) continue;
-      if (top < 0) top = y;
-      bottom = y;
+    const maxGap = Math.max(2, Math.round(run.w * 0.2));
+    let top = run.y;
+    for (let y = run.y - 1, gap = 0; y >= 0 && gap <= maxGap; y--) {
+      if (white(cx, y)) { top = y; gap = 0; } else gap++;
     }
-    if (top < 0) {
-      const ch = Math.round(run.w * 1.4);
-      return {x: run.x, y: run.y - (ch >> 1), w: run.w, h: ch};
+    let left = run.x;
+    const probeY = Math.min(img.height - 1, top + Math.max(1, Math.round(run.w * 0.06)));
+    if (white(cx, probeY)) {
+      left = cx;
+      while (left - 1 > leftLimit && white(left - 1, probeY)) left--;
+      left = Math.min(left, run.x);
     }
-    return {x: run.x, y: top, w: run.w, h: bottom - top + 1};
+    return {x: left, y: top, w: run.x + run.w - left};
   }
 
   // --- Glyph segmentation --------------------------------------------------
 
-  /** Connected ink components inside a crop; components touching the crop border are dropped (felt, card edges, big pips). */
+  /**
+   * Connected ink components inside a crop. Components touching the crop border are dropped:
+   * felt, card edges and the big centre pip.
+   */
   function inkComponents(img, x0, y0, x1, y1) {
     const {width: w, data} = img;
     const cw = x1 - x0, ch = y1 - y0;
@@ -130,7 +146,10 @@
     };
   }
 
-  /** Splits the corner into the rank glyph (topmost, plus side-by-side parts such as the "1" of "10") and the suit pip under it. */
+  /**
+   * Splits the corner into the rank glyph (topmost, plus side-by-side parts such as the "1" of
+   * "10") and the suit pip under it.
+   */
   function cornerGlyphs(comps, cardW) {
     const minPixels = Math.max(6, (cardW * 0.025) ** 2);
     const big = comps.filter((c) => c.n >= minPixels).sort((a, b) => a.y0 - b.y0);
@@ -143,12 +162,15 @@
     const rank = mergeGlyph(rankParts);
     const pip = big.find((c) => !rankParts.includes(c) && c.y0 > rank.y1 - 2 &&
       overlap(c.x0, c.x1, rank.x0 - cardW * 0.05, rank.x1 + cardW * 0.05) > 0);
-    return {rank, pip: pip ? mergeGlyph([pip]) : null};
+    return {rank, pip: pip || null};
   }
 
   // --- Classification ------------------------------------------------------
 
-  /** Glyph mask cropped to its bounding box and area-averaged onto the template grid (see tools/make_scan_templates.py). */
+  /**
+   * Glyph mask cropped to its bounding box and area-averaged onto the template grid
+   * (see tools/make_scan_templates.py).
+   */
   function normalizeGlyph(glyph, cw) {
     const {gridW: GW, gridH: GH} = TEMPLATES;
     const gw = glyph.x1 - glyph.x0 + 1, gh = glyph.y1 - glyph.y0 + 1;
@@ -215,7 +237,7 @@
         const i = ((y0 + Math.floor(p / cw)) * w + x0 + p % cw) * 4;
         const r = data[i], gr = data[i + 1], b = data[i + 2];
         const mx = Math.max(r, gr, b);
-        if (mx - Math.min(r, gr, b) < 0.35 * mx || mx < 60) counts.black++;
+        if (mx - Math.min(r, gr, b) < 0.35 * mx || mx < 100) counts.black++;
         else if (r === mx) counts.red++;
         else if (gr === mx) counts.green++;
         else counts.blue++;
@@ -224,12 +246,15 @@
     return Object.entries(counts).sort((a, b) => b[1] - a[1])[0][0];
   }
 
+  /** Corner-pip shape decides the suit; the ink colour only says which suits are possible. */
   function readSuit(colour, pip, cw) {
-    if (colour === 'green') return 'c';
-    if (colour === 'blue') return 'd';
     if (!pip) return null;
-    const [[label, score]] = matchGlyph(normalizeGlyph(pip, cw), 'suits', colour === 'red' ? ['h', 'd'] : ['s', 'c']);
-    return score >= SUIT_MIN_SCORE ? label : null;
+    const ranked = matchGlyph(normalizeGlyph(pip, cw), 'suits');
+    const [best, score] = ranked[0];
+    const allowed = COLOUR_SUITS[colour];
+    if (!allowed.includes(best) || score < SUIT_MIN_SCORE) return null;
+    const rival = ranked.find(([label]) => label !== best && allowed.includes(label));
+    return rival && score - rival[1] < SUIT_MIN_MARGIN ? null : best;
   }
 
   function readCard(img, box) {
@@ -247,15 +272,32 @@
   // --- Entry point ---------------------------------------------------------
 
   function readCards(img, fromFrac, toFrac, minN, maxN) {
-    return findCardRuns(img, fromFrac, toFrac, minN, maxN).map((run) => readCard(img, cardBox(img, run)));
+    return findCardRuns(img, fromFrac, toFrac, minN, maxN)
+      .map((run, i, runs) => readCard(img, cardBox(img, run, i ? runs[i - 1].x + runs[i - 1].w : -1)));
   }
 
-  /** Reads `{hole, board}` card lists from a table screenshot (portrait mobile layout: board mid-screen, hero's hand lower down). */
+  /** Two cards read as the same card cannot both be right: mark both unread and flag them. */
+  function flagDuplicates(cards) {
+    const seen = new Map();
+    for (const card of cards) {
+      if (!card.rank || !card.suit) continue;
+      const key = card.rank + card.suit;
+      if (seen.has(key)) for (const c of [seen.get(key), card]) c.duplicate = true;
+      else seen.set(key, card);
+    }
+    for (const card of cards) if (card.duplicate) card.rank = card.suit = null;
+    return cards;
+  }
+
+  /**
+   * Reads `{hole, board}` card lists from a table screenshot. Assumes a portrait mobile layout:
+   * board in the middle of the screen, the hero's hand lower down.
+   */
   function scan(img) {
-    return {
-      hole: readCards(img, 0.65, 0.9, 2, 2),
-      board: readCards(img, 0.3, 0.65, 3, 5),
-    };
+    const hole = readCards(img, 0.65, 0.9, 2, 2);
+    const board = readCards(img, 0.3, 0.65, 3, 5);
+    flagDuplicates([...hole, ...board]);
+    return {hole, board};
   }
 
   return {scan, readCard};
