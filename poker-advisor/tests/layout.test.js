@@ -23,7 +23,7 @@ const tapTargets = () => [...document.querySelectorAll('button, input:not([type=
   .filter((el) => el.tagName !== 'LABEL' || el.querySelector('input[type=checkbox]'))
   .filter((el) => !(el.tagName === 'INPUT' && el.type === 'checkbox'))
   .filter((el) => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden')
-  .map((el) => { const r = el.getBoundingClientRect(); return {name: `${el.tagName.toLowerCase()}#${el.id || ''}.${el.className || ''} "${(el.textContent || el.value || '').trim().slice(0, 20)}"`, w: r.width, h: r.height}; });
+  .map((el) => { el.scrollIntoView({block: 'center'}); const r = el.getBoundingClientRect(); return {name: `${el.tagName.toLowerCase()}#${el.id || ''}.${el.className || ''} "${(el.textContent || el.value || '').trim().slice(0, 20)}"`, w: r.width, h: r.height}; });
 
 async function withPage(viewport, fn) {
   const browser = await playwright.chromium.launch({executablePath: chrome, args: ['--no-sandbox']});
@@ -217,7 +217,7 @@ test('a scan shows the opponent seat; tapping it lets you set what they did', {s
     const seat = '#seatMap .seat:not(.hero)';
     assert.strictEqual((await page.$$(seat)).length, 1);
     assert.match(await page.textContent(seat), /Bet \/ raise 2/);
-    assert.ok(await page.$eval(seat, (el) => { const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }), 'nothing (the hero seat) covers the opponent button');
+    assert.ok(await page.$eval(seat, (el) => { el.scrollIntoView({block: 'center'}); const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }), 'nothing (the hero seat) covers the opponent button');
     await page.tap(seat);
     await page.waitForSelector('#seatSheet:not(.hidden)');
     const small = (await page.evaluate(tapTargets)).filter((t) => (t.w < MIN || t.h < MIN) && /seat/i.test(t.name));
