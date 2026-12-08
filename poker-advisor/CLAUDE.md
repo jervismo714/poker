@@ -4,3 +4,4 @@ JS core (`src/core.js`, UMD, no deps) + screenshot scanner (`src/scanner.js`, te
 - Opponent ranges are assumptions (`PROFILES`, `OPEN_PCT`); keep them labelled as such in the UI.
 - Owner prefers clean, non-tutorial code. Never wire this to real-money sites.
 - `src/amounts.js` reads pot, call amount and stacks (gold/cyan figures, digit templates) from screenshots; the page counts in big blinds by default (`bb = 1`) and tapping any number box opens an on-screen pad. `tools/make_amount_fixtures.py` renders `tests/fixtures/amounts-synthetic.png`.
+- `src/trained.js` must stay equal to `multiway_cfr.game` / `abstraction`; after changing either side, regenerate `tests/fixtures/trained-*` with `tools/make_trained_vectors.py` and run both test suites. `dist/blueprint.mwb.gz` is the one trained artifact committed on purpose (the page fetches it).

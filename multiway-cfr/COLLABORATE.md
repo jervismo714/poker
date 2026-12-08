@@ -1,5 +1,7 @@
 # Training together on two computers
 
+> Easier route: `python cotrain.py` does all of this through GitHub, see `cotrain/README.md`. The manual steps below still work.
+
 Each machine trains on its own, starting from the **same shared checkpoint**, then the
 results are merged so neither side's work is lost. The checkpoint format is unchanged
 (two optional extra keys that older code ignores), so a training run that is already

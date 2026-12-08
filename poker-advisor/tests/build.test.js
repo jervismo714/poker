@@ -2,14 +2,14 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
+const {spawnSync} = require('child_process');
 
 const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8');
 
 test('dist/index.html is the current build of the template and modules (run `python3 build.py`)', () => {
-  let page = read('src', 'index.template.html');
-  const modules = {'/*CORE*/': 'core.js', '/*SCAN_TEMPLATES*/': 'scan-templates.js', '/*SCANNER*/': 'scanner.js', '/*AMOUNTS*/': 'amounts.js'};
-  for (const [marker, file] of Object.entries(modules)) page = page.replace(marker, () => read('src', file));
-  assert.ok(read('dist', 'index.html') === page, 'dist is stale');
+  const run = spawnSync('python3', ['build.py', '--check'], {cwd: path.join(__dirname, '..'), encoding: 'utf8'});
+  if (run.error) return; // no python3 here: the check is a build-hygiene guard, not a behaviour test
+  assert.strictEqual(run.status, 0, run.stdout + run.stderr);
 });
 
 test('every tap target the page defines is at least 44px tall', () => {

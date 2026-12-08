@@ -19,7 +19,7 @@ External-sampling MCCFR: Leduc (sanity check), then abstracted heads-up NLHE (20
 ### `poker-advisor/` (JavaScript) – full-table decision helper
 Raise/call/fold advice for 2-10 players: position-based preflop ranges, Monte Carlo equity vs estimated opponent ranges, pot odds, sizing. Logic in `src/core.js`, UI in `src/index.template.html`, `python3 build.py` writes the self-contained `dist/index.html` (published as a private artifact). Opponent ranges are rule-of-thumb assumptions (`PROFILES` / `OPEN_PCT` in core.js), not solved.
 Run: `node --test tests/core.test.js`, `python3 build.py`.
-A variant driven by the trained multiway blueprint is in draft, awaiting review; not live.
+Has a "Trained bot" panel (3-handed, 100bb) driven by `dist/blueprint.mwb.gz`, exported with `python -m multiway_cfr.export`; see its README. The file records the abstraction signature and the page refuses a mismatch.
 The folder also contains a collaborator's hand-history model and screenshot scanner; keep it as is unless asked, and never sync this folder wholesale over main (that once overwrote their work).
 
 ### `multiway-cfr/` (Python) – 3-6 player MCCFR
@@ -31,5 +31,5 @@ Engine (`game.py`, 100bb equal stacks, raise caps 3/2, all-in when SPR <= 2), ab
 
 ## Conventions
 - Python preferred: clean, typed, not tutorial-style. Keep functions small; tests with pytest.
-- `*.pkl` and `*.ckpt` are gitignored; never commit trained artifacts, venvs, results or secrets.
+- `*.pkl` and `*.ckpt` are gitignored; never commit trained artifacts, venvs, results or secrets. The one exception is `poker-advisor/dist/blueprint.mwb.gz` (the page fetches it).
 - Cloud sandboxes can't create repos or reach slumbot.com; push work via branches/PRs, run Slumbot from the Mac.

@@ -1,0 +1,78 @@
+# Co-training: two computers, one bot
+
+Everyone trains the same shared bot for a while, then uploads what they learned. The uploads are
+combined into a new shared version, and the next round starts from that. The files travel through
+GitHub (as "release" files, so they do not clutter the code), so nobody needs a shared drive.
+
+You need: **Python 3.10 or newer**, **git**, and a GitHub login that can access this repository
+(Jervis invites collaborators under Settings > Collaborators). No `pip install` is needed.
+
+## Your everyday command
+
+```
+git clone https://github.com/jervismo714/poker
+cd poker/multiway-cfr
+python cotrain.py
+```
+That downloads the latest shared bot, trains for 2 hours (`python cotrain.py --minutes 60` for a different length),
+uploads the result and, if the computer has enough memory, merges. The first run may open a
+browser or ask you to log in to GitHub. Leave the computer plugged in; it is kept awake while it runs.
+If you stop it with Ctrl+C, run the same command again and it continues.
+
+Other commands: `python cotrain.py status` (versions and who contributed how much),
+`python cotrain.py merge`, `python cotrain.py strategy` (download the playable bot).
+
+## Jervis (Mac)
+- First time only, to start the shared bot from the current training:
+  `python3 cotrain.py init runs/blueprint3.ckpt`
+- When the overnight run has finished: `python3 cotrain.py submit runs/blueprint3.ckpt`
+  (adds that night's work), then `python3 cotrain.py` as usual.
+- macOS's built-in `python3` may be too old; `brew install python@3.12` if `python3 --version`
+  shows less than 3.10.
+
+## Friend (Windows)
+1. Install Python from python.org (tick "Add python.exe to PATH") and Git from git-scm.com.
+2. In PowerShell run the three commands above, with `python cotrain.py`.
+
+Native Windows uses **one** processor core, because the trainer needs a Linux feature. For all
+cores, use WSL2 instead (a Linux inside Windows, see `../COLLABORATE.md`) and run the same
+commands there. If git cannot log in inside WSL, set the `GITHUB_TOKEN` variable (the message tells how).
+
+## Memory
+Training needs roughly 3.5 GB of free memory per million learned situations (about 9 GB now, and
+it grows). The command checks first and says so if the computer is too small. Merging needs about
+2.5 GB per million (a GitHub Action runner has 16 GB on a public repository, so it stops fitting at
+roughly 5 million situations; the job then fails with a message and a bigger computer must run `merge`).
+Small computers skip the automatic merge.
+
+## Merging
+Contributions wait on GitHub until merged. Any of these does it:
+- the end of `python cotrain.py` on a computer with enough memory,
+- `python cotrain.py merge` by hand,
+- the GitHub Action `cotrain-merge` (every 3 hours, or "Run workflow" in the Actions tab).
+
+Work trained on an older shared version is still added to the newest one. Merging refuses
+(and says why) if the game rules or card grouping differ between computers, so keep everyone on
+the same code version (`git pull`). A contribution that cannot be merged is renamed `rejected-...`
+or `orphan-...` (visible in `status`) so it never blocks the others; `merge --dry-run` shows the plan
+without changing anything.
+
+## How it works (for reviewers)
+Files are assets of the GitHub release tagged `cotrain-data`: `base-vNNNN.ckpt.xz` (shared state,
+about 50 MB), `contrib-vNNNN-<who>-<time>.ckpt.xz` (one per round) and a small `.json` next to each.
+Training is the existing `multiway_cfr.train` run from the downloaded base; merging reuses
+`multiway_cfr.merge` (`base + sum of each contribution's change`, with its safeguards). The two newest
+bases are kept so a late contribution can be rebased. The files are public if the repository is.
+Contribution files carry a random id (kept in `.cotrain/id`) rather than your name; `--name` sets a label.
+Checkpoints are read with an unpickler that refuses to load any code, and downloads are checked
+against GitHub's SHA-256.
+Releases were chosen over git history (a 50 MB file per round would bloat the repo) and Git LFS
+(small free quota).
+
+## Training dashboard on the web
+`scripts/monitor.py` writes `runs/dashboard.html` (hover over any point to see its value).
+`python cotrain.py dashboard --every 60` copies that page into the repository as
+`multiway-cfr/dashboard/index.html`, where GitHub Pages already serves it:
+https://jervismo714.github.io/poker/multiway-cfr/dashboard/ . Each publish is one small normal commit
+to `main` (no force-push, no other file touched), which is why an hour or more between publishes is
+recommended. It is view-only. If `main` becomes protected the command says so.

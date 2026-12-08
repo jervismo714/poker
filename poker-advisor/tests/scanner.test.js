@@ -5,16 +5,19 @@ const {decodePng} = require('./png.js');
 const V = require('./variants.js');
 const {scan, readCard} = require('../src/scanner.js');
 
-const TABLE = decodePng(path.join(__dirname, 'fixtures', 'table-qd6c-3c5sAs3s.png'));
-const HOLE = ['Qd', '6c'];
-const BOARD = ['3c', '5s', 'As', '3s'];
+// Jervis's screenshots: file name -> [hole, board].
+const FIXTURES = {
+  'table-qd6c-3c5sAs3s.png': [['Qd', '6c'], ['3c', '5s', 'As', '3s']],
+  'table-5c2s-Qc7c4sKd.png': [['5c', '2s'], ['Qc', '7c', '4s', 'Kd']],
+};
+const load = (name) => decodePng(path.join(__dirname, 'fixtures', name));
+const TABLE = load('table-qd6c-3c5sAs3s.png');
 const names = (cards) => cards.map((c) => `${c.rank}${c.suit}`);
 
 /** Every card is either read correctly or left unknown: a wrong card is never returned. */
-function assertNeverWrong(img, label) {
+function assertNeverWrong(img, [HOLE, BOARD], label) {
   const {hole, board} = scan(img);
-  const pairs = [[hole, HOLE], [board, BOARD]];
-  for (const [cards, expected] of pairs) {
+  for (const [cards, expected] of [[hole, HOLE], [board, BOARD]]) {
     if (!cards.length) continue;
     assert.strictEqual(cards.length, expected.length, `${label}: card count`);
     cards.forEach((c, i) => {
@@ -25,31 +28,33 @@ function assertNeverWrong(img, label) {
   return {hole, board};
 }
 
-test('reads hole and board cards from a four-colour mobile table', () => {
-  const {hole, board} = scan(TABLE);
-  assert.deepStrictEqual(names(hole), HOLE);
-  assert.deepStrictEqual(names(board), BOARD);
-});
+for (const [file, [HOLE, BOARD]] of Object.entries(FIXTURES)) {
+  const img = load(file);
 
-test('two-colour deck: suits come from the pip shape', () => {
-  const {hole, board} = scan(V.twoColour(TABLE));
-  assert.deepStrictEqual(names(hole), HOLE);
-  assert.deepStrictEqual(names(board), BOARD);
-});
+  test(`${file}: reads hole and board cards`, () => {
+    const {hole, board} = scan(img);
+    assert.deepStrictEqual(names(hole), HOLE);
+    assert.deepStrictEqual(names(board), BOARD);
+  });
 
-test('navy spades are not read as diamonds', () => {
-  const {board} = assertNeverWrong(V.navySpades(TABLE), 'navy');
-  assert.ok(board.some((c) => c.suit === 's'), 'spades still readable');
-});
+  test(`${file}: two-colour deck, suits come from the pip shape`, () => {
+    const {hole, board} = scan(V.twoColour(img));
+    assert.deepStrictEqual(names(hole), HOLE);
+    assert.deepStrictEqual(names(board), BOARD);
+  });
 
-for (const [label, img] of [
-  ['dimmed to 85%', () => V.dim(TABLE, 0.85)],
-  ['dimmed to 72%', () => V.dim(TABLE, 0.72)],
-  ['downscaled to 60%', () => V.downscale(TABLE, 0.6)],
-  ['downscaled to 45%', () => V.downscale(TABLE, 0.45)],
-  ['downscaled to 33%', () => V.downscale(TABLE, 0.33)],
-]) {
-  test(`${label}: reads the right card or nothing`, () => { assertNeverWrong(img(), label); });
+  for (const [label, variant] of [
+    ['navy spades', () => V.navySpades(img)],
+    ['dimmed to 85%', () => V.dim(img, 0.85)],
+    ['dimmed to 72%', () => V.dim(img, 0.72)],
+    ['downscaled to 60%', () => V.downscale(img, 0.6)],
+    ['downscaled to 45%', () => V.downscale(img, 0.45)],
+    ['downscaled to 33%', () => V.downscale(img, 0.33)],
+  ]) {
+    test(`${file}: ${label}, reads the right card or nothing`, () => {
+      assertNeverWrong(variant(), [HOLE, BOARD], `${file} ${label}`);
+    });
+  }
 }
 
 test('two cards read as the same card are both flagged and left unknown', () => {

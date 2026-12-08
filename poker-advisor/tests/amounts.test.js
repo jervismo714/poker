@@ -29,22 +29,49 @@ test('decimal amounts: 6.5 BB pasted onto the call button', () => {
   assert.deepStrictEqual(readTable(patched).toCall, BB(6.5));
 });
 
+/** Reads every 90px band of a synthetic fixture: two fonts, each repeating `expected`. */
+function readBands(name, expected) {
+  const img = fixture(name);
+  return [...expected, ...expected].map((_, i) => A.readRegion(img, {x0: 0, y0: i * 90, x1: img.width, y1: i * 90 + 90}, A.gold));
+}
+
 test('digits 0 and 1 and the decimal point, in typefaces the templates were not built from', () => {
-  const img = fixture('amounts-synthetic.png');
-  const expected = [10.5, 100, 0.5, 70.5, 10.5, 100, 0.5, 70.5];
-  expected.forEach((value, i) => {
-    const box = {x0: 0, y0: i * 90, x1: img.width, y1: i * 90 + 90};
-    assert.deepStrictEqual(A.readRegion(img, box, A.gold), BB(value), `band ${i}`);
-  });
+  const expected = [10.5, 100, 0.5, 70.5];
+  const got = readBands('amounts-synthetic.png', [...expected, 1000, 1000, 6.5]);
+  [...expected, 1000, 1000, 6.5, ...expected, 1000, 1000, 6.5].forEach((value, i) => assert.deepStrictEqual(got[i], BB(value), `band ${i}`));
 });
 
-test('a table without a call amount reads as a check (call 0)', () => {
+test('1.000 and 1,000 are a thousand, 6,5 is six and a half', () => {
+  const [, , , , dot, comma, decimalComma] = readBands('amounts-synthetic.png', [0, 0, 0, 0, 0, 0, 0]);
+  assert.deepStrictEqual([dot, comma, decimalComma], [BB(1000), BB(1000), BB(6.5)]);
+});
+
+test('touching digits are cut apart: "100" is not read as 1', () => {
+  const expected = [100, 10, 25, 110, 1001];
+  const got = readBands('amounts-tight.png', expected);
+  // First typeface: every line reads exactly. Second: right or unsure, never a different number.
+  expected.forEach((value, i) => assert.deepStrictEqual(got[i], BB(value), `band ${i}`));
+  expected.forEach((value, i) => { if (got[i + 5]) assert.deepStrictEqual(got[i + 5], BB(value), `band ${i + 5}`); });
+});
+
+test('"Check" on the call button is a positive no-bet signal; a missing figure alone is not', () => {
+  const toCall = (name) => A.read(fixture(`button-${name}.png`)).toCall;
+  assert.deepStrictEqual(toCall('check'), BB(0));
+  assert.deepStrictEqual(toCall('check-inter'), BB(0));
+  for (const name of ['call-grey', 'fold-only', 'blank']) assert.strictEqual(toCall(name), null, name);
+});
+
+test('a table whose call figure is erased is unknown, not a check', () => {
   const img = fixture(TABLES[0]);
-  const {box} = scan(img).board[0];
-  // Paint over the call button's figure with its own background colour.
   const blank = V.copyBlock(img, 380, 2330, 300, 100, 520, 2410);
-  const {toCall} = A.read(blank, {board: [{box}]});
-  assert.ok(toCall === null || toCall.value === 0, 'never a wrong amount');
+  assert.strictEqual(A.read(blank, scan(blank)).toCall, null);
+});
+
+test('without hole cards the hero is unknown and no stack is counted as an opponent by mistake', () => {
+  const img = fixture(TABLES[0]);
+  const got = A.read(img, {board: scan(img).board});
+  assert.strictEqual(got.hero, null);
+  assert.deepStrictEqual(got.others, [BB(99), BB(97)]); // the page ignores these without a hero stack
 });
 
 test('a screenshot with no table reads nothing', () => {

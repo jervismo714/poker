@@ -18,9 +18,12 @@
 
   const DIGIT_MIN_SCORE = 0.8;
   const DIGIT_MIN_MARGIN = 0.05;
+  const WORD_MIN_SCORE = 0.65;
+  const WORD_MIN_MARGIN = 0.15; // words differ a lot, so a wide margin is cheap
   const MAX_DIGITS = 7;
 
   const gold = (r, g, b) => r > 200 && g > 150 && b < 140 && r - b > 90;
+  const white = (r, g, b) => r > 200 && g > 200 && b > 200;
   const cyan = (r, g, b) => b > 170 && g > 150 && r < 120 && b - r > 80;
 
   // --- Glyph segmentation --------------------------------------------------
@@ -65,10 +68,76 @@
 
   // --- Reading one number --------------------------------------------------
 
+  /** `{label, score}`; label is null when the match is not confident enough. */
   function readDigit(comp, cw) {
     const [[label, score], [, second] = [null, 0]] =
       Scanner.matchGlyph(Scanner.normalizeGlyph(comp, cw), 'digits');
-    return score >= DIGIT_MIN_SCORE && score - second >= DIGIT_MIN_MARGIN ? label : null;
+    return {label: score >= DIGIT_MIN_SCORE && score - second >= DIGIT_MIN_MARGIN ? label : null, score};
+  }
+
+  /** Cuts a blob into k parts at the thinnest ink columns near equal spacing. */
+  function cutInto(comp, cw, k, digitWidth) {
+    const w = width(comp);
+    const cols = new Array(w).fill(0);
+    for (const p of comp.pixels) cols[(p % cw) - comp.x0]++;
+    const slack = Math.max(1, Math.round(digitWidth * 0.25));
+    const cuts = [0];
+    for (let i = 1; i < k; i++) {
+      const mid = Math.round((i * w) / k);
+      let best = mid;
+      for (let x = Math.max(1, mid - slack); x <= Math.min(w - 1, mid + slack); x++) if (cols[x] < cols[best]) best = x;
+      cuts.push(best);
+    }
+    cuts.push(w);
+    return cuts.slice(1).map((end, i) => {
+      const pixels = comp.pixels.filter((p) => { const x = (p % cw) - comp.x0; return x >= cuts[i] && x < end; });
+      const ys = pixels.map((p) => Math.floor(p / cw));
+      return {x0: comp.x0 + cuts[i], x1: comp.x0 + end - 1, y0: Math.min(...ys), y1: Math.max(...ys), pixels};
+    });
+  }
+
+  /**
+   * Splits a blob of touching digits ("00" in a blurry "100"). The digit count is not guessed from the
+   * width: every plausible count is tried and the cut whose parts all match digit templates best wins.
+   */
+  function splitTouching(comp, cw, tall) {
+    const w = width(comp);
+    let best = null;
+    for (let k = Math.max(2, Math.round(w / (0.8 * tall))); k <= Math.min(MAX_DIGITS, Math.round(w / (0.4 * tall))); k++) {
+      const parts = cutInto(comp, cw, k, w / k);
+      const reads = parts.map((c) => readDigit(c, cw));
+      if (reads.some((r) => r.label === null)) continue;
+      const score = reads.reduce((sum, r) => sum + r.score, 0) / k;
+      if (!best || score > best.score) best = {parts, score};
+    }
+    return best && best.parts;
+  }
+
+  /** Digit components left to right, touching digits cut apart; null when a wide blob cannot be cut. */
+  function digitComponents(comps, cw, tall) {
+    const out = [];
+    for (const c of comps.filter((c) => height(c) >= 0.88 * tall).sort((a, b) => a.x0 - b.x0)) {
+      if (width(c) <= 0.9 * tall) { out.push(c); continue; }
+      const parts = splitTouching(c, cw, tall);
+      if (!parts) return null;
+      out.push(...parts);
+    }
+    return out;
+  }
+
+  /**
+   * Digits and separators -> number. A "." or "," followed by exactly three digits after a non-zero integer
+   * part is a thousands separator ("1.000" is a thousand, never one); followed by one or two digits (or
+   * after a leading zero) it is a decimal point. Anything else is unsure: null.
+   */
+  function parseAmount(groups) {
+    if (groups.length === 1) return Number(groups[0]);
+    const [head, ...tail] = groups;
+    const grouped = tail.every((g) => g.length === 3);
+    if (grouped && head !== '0' && head.length <= 3) return Number(groups.join(''));
+    if (tail.length === 1 && tail[0].length <= 2) return Number(`${head}.${tail[0]}`);
+    if (tail.length === 1 && head === '0' && tail[0].length <= 4) return Number(`${head}.${tail[0]}`);
+    return null;
   }
 
   /**
@@ -77,23 +146,25 @@
    */
   function readNumber(comps, cw) {
     const tall = Math.max(...comps.map(height));
-    const digits = comps.filter((c) => height(c) >= 0.88 * tall && width(c) <= 1.1 * tall)
-      .sort((a, b) => a.x0 - b.x0);
-    if (!digits.length || digits.length > MAX_DIGITS || tall < 8) return null;
+    const digits = digitComponents(comps, cw, tall);
+    if (!digits || !digits.length || digits.length > MAX_DIGITS || tall < 8) return null;
     const baseline = Math.max(...digits.map((c) => c.y1));
-    const rest = comps.filter((c) => !digits.includes(c));
+    const rest = comps.filter((c) => height(c) < 0.88 * tall);
     const rightEdge = digits[digits.length - 1].x1;
-    const dotBetween = (a, b) => rest.some((c) => height(c) < 0.3 * tall && width(c) < 0.3 * tall &&
-      c.y1 >= baseline - 0.1 * tall && c.x0 >= a.x1 - 1 && c.x1 <= b.x0 + 1);
-    let text = '';
+    // A separator is a small mark sitting on the baseline (a comma's tail may hang below it).
+    const separatorBetween = (a, b) => rest.some((c) => height(c) < 0.4 * tall && width(c) < 0.3 * tall &&
+      c.y1 >= baseline - 0.1 * tall && c.y1 <= baseline + 0.3 * tall && c.x0 >= a.x1 - 1 && c.x1 <= b.x0 + 1);
+    const groups = [''];
     for (let i = 0; i < digits.length; i++) {
-      const d = readDigit(digits[i], cw);
+      const d = readDigit(digits[i], cw).label;
       if (d === null) return null;
-      if (i && dotBetween(digits[i - 1], digits[i])) text += '.';
-      text += d;
+      if (i && separatorBetween(digits[i - 1], digits[i])) groups.push('');
+      groups[groups.length - 1] += d;
     }
-    const unit = rest.some((c) => c.x0 > rightEdge && height(c) >= 0.45 * tall && height(c) <= 0.9 * tall) ? 'BB' : 'chips';
-    return {value: Number(text), unit};
+    const value = parseAmount(groups);
+    if (value === null) return null;
+    const unit = rest.some((c) => c.x0 > rightEdge && height(c) >= 0.45 * tall) ? 'BB' : 'chips';
+    return {value, unit};
   }
 
   const clampBox = (img, x0, y0, x1, y1) => ({
@@ -122,12 +193,34 @@
     return readRegion(img, clampBox(img, w * 0.25, y0, w * 0.75, y1), gold);
   }
 
-  /** Call button: the gold figure in the middle of the bottom action row. */
+  /** The white label on the call button, matched against action words: 'Check', 'Call', ... or null. */
+  function readButtonWord(img, box) {
+    const {comps, cw} = colourComponents(img, box, white);
+    const glyphs = comps.filter((c) => c.pixels.length >= 4);
+    if (glyphs.length < 3) return null;
+    const word = {
+      x0: Math.min(...glyphs.map((c) => c.x0)), x1: Math.max(...glyphs.map((c) => c.x1)),
+      y0: Math.min(...glyphs.map((c) => c.y0)), y1: Math.max(...glyphs.map((c) => c.y1)),
+      pixels: glyphs.flatMap((c) => c.pixels),
+    };
+    const aspect = width(word) / height(word);
+    if (aspect < 2 || aspect > 8 || height(word) < img.height * 0.008) return null;
+    const [[label, score], [, second] = [null, 0]] =
+      Scanner.matchGlyph(Scanner.normalizeWord(word, cw), 'words');
+    return score >= WORD_MIN_SCORE && score - second >= WORD_MIN_MARGIN ? label : null;
+  }
+
+  /**
+   * Call button: the gold figure in the middle of the bottom action row. "No bet" needs a positive
+   * signal, the word "Check" on the button; a missing figure alone (not your turn, an unfamiliar layout)
+   * leaves the amount unknown.
+   */
   function readToCall(img) {
     const {width: w, height: h} = img;
     const box = clampBox(img, w * 0.34, h * 0.885, w * 0.64, h * 0.975);
     const {comps} = colourComponents(img, box, gold);
-    return {read: readRegion(img, box, gold), anyInk: comps.some((c) => c.pixels.length >= 4)};
+    const anyGold = comps.some((c) => c.pixels.length >= 4);
+    return {read: readRegion(img, box, gold), isCheck: !anyGold && readButtonWord(img, box) === 'Check'};
   }
 
   /** Test for a stack line {x, y} sitting under the hero's hole cards (one card width of slack on each side). */
@@ -167,7 +260,7 @@
 
   /**
    * `{pot, toCall, hero, others}` from a table screenshot and the scanner's `{hole, board}` card lists
-   * (the board's first card locates the pot, the hole cards locate the hero's stack). `toCall` is 0 when the call button shows no figure at all but the pot was read (a "Check" button).
+   * (the board's first card locates the pot, the hole cards locate the hero's stack). `toCall` is 0 only when the call button is positively labelled "Check".
    */
   function read(img, {hole, board} = {}) {
     const pot = readPot(img, board && board[0] ? board[0].box : null);
@@ -175,7 +268,7 @@
     const stacks = readStacks(img, hole);
     return {
       pot,
-      toCall: call.read || (pot && !call.anyInk ? {value: 0, unit: pot.unit} : null),
+      toCall: call.read || (call.isCheck ? {value: 0, unit: pot ? pot.unit : 'BB'} : null),
       hero: stacks.hero,
       others: stacks.others,
     };

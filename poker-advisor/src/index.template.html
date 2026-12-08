@@ -6,8 +6,8 @@
 <meta name="claude:search" content="A mobile-friendly Texas Hold'em decision helper. Pick your hole cards and the board, enter position, stacks, pot and the bet to call, and it recommends raise, call or fold using preflop position ranges and Monte Carlo equity against estimated opponent ranges. Works for 2 to 10 players. Similar to a poker odds calculator or equity calculator.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>
-:root{--bg:#0b1d18;--card:#12302a;--line:#3d6b5b;--text:#eef5f1;--dim:#c9ddd3;--accent:#f2c14e;--on-accent:#1b1400;--good:#63e6a0;--bad:#ff8585;--warn:#ffd36b;--field:#0b211b;--sheet:#0d2620}
-@media (prefers-color-scheme: light){:root{--bg:#e6efe9;--card:#fff;--line:#9db8ab;--text:#10261d;--dim:#40574c;--accent:#0f6b4f;--on-accent:#fff;--good:#0f7a43;--bad:#b42222;--warn:#8a5a00;--field:#f3f8f5;--sheet:#fff}}
+:root{--bg:#0b1d18;--card:#12302a;--line:#3d6b5b;--text:#eef5f1;--dim:#c9ddd3;--accent:#f2c14e;--on-accent:#1b1400;--good:#63e6a0;--bad:#ff8585;--warn:#ffd36b;--field:#0b211b;--sheet:#0d2620;--suit-red:#ff8f8f}
+@media (prefers-color-scheme: light){:root{--bg:#e6efe9;--card:#fff;--line:#9db8ab;--text:#10261d;--dim:#40574c;--accent:#0f6b4f;--on-accent:#fff;--good:#0f7a43;--bad:#b42222;--warn:#8a5a00;--field:#f3f8f5;--sheet:#fff;--suit-red:#b42222}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg) radial-gradient(ellipse 120% 60% at 50% -10%,color-mix(in srgb,var(--accent) 14%,transparent),transparent 70%) no-repeat;min-height:100vh;color:var(--text);font:18px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:max(12px,env(safe-area-inset-top)) 12px max(24px,env(safe-area-inset-bottom))}
 main{max-width:560px;margin:0 auto;display:grid;gap:14px}
@@ -61,20 +61,20 @@ details{font-size:16px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
 .hidden{display:none!important}
 #scanUI{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
 .scanTitle{font-size:16px;color:var(--text);margin-bottom:10px;line-height:1.6}
-.scanTitle .suit-c,.scanTitle .suit-s{color:var(--text)}.scanTitle .suit-d,.scanTitle .suit-h{color:#ff7b7b}.scanTitle b{white-space:nowrap}
+.scanTitle .suit-c,.scanTitle .suit-s{color:var(--text)}.scanTitle .suit-d,.scanTitle .suit-h{color:var(--suit-red)}.scanTitle b{white-space:nowrap}
 .scanCards{display:grid;gap:12px}
 .scanCard{display:grid;gap:8px;padding:10px;border-radius:12px;background:var(--field)}
-.scanRanks{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.scanRanks{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
 .scanRanks button{min-height:50px;border-radius:10px;border:2px solid var(--line);background:transparent;color:var(--text);font-size:20px;font-weight:700;padding:0}
 .scanRanks button.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
 .scanSuits{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .scanSuits button{min-height:56px;border-radius:10px;border:2px solid var(--line);background:transparent;font-size:28px;font-weight:700;padding:0}
 .scanSuits button.on{background:var(--accent);border-color:var(--accent)}
-.scanCard.needsReview{outline:3px solid #ff7b7b}
+.scanCard.needsReview{outline:3px solid var(--suit-red)}
 .linkBtn{background:var(--field);border:2px solid var(--accent);border-radius:12px;min-height:52px;padding:0 18px;color:var(--accent);font:inherit;font-weight:700;cursor:pointer;margin-top:8px}
 .scanSuits button.suit-c,.scanSuits button.suit-s{color:var(--text)}
-.scanSuits button.suit-d,.scanSuits button.suit-h{color:#ff7b7b}
-.scanSuits button.on.suit-d,.scanSuits button.on.suit-h{color:#8f1111}.scanSuits button.on.suit-c,.scanSuits button.on.suit-s{color:var(--on-accent)}
+.scanSuits button.suit-d,.scanSuits button.suit-h{color:var(--suit-red)}
+.scanSuits button.on.suit-c,.scanSuits button.on.suit-s,.scanSuits button.on.suit-d,.scanSuits button.on.suit-h{color:var(--on-accent)}
 #posHint{color:var(--accent);text-transform:none;letter-spacing:0;font-size:16px;margin-left:6px}
 .pillRow{margin-bottom:10px}
 .stepper input{cursor:pointer}
@@ -86,7 +86,17 @@ details{font-size:16px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
 .padKeys{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:8px}
 .padKeys button{min-height:68px;border-radius:14px;border:2px solid var(--line);background:var(--field);font-size:30px;font-weight:700}
 .padKeys button:active{background:var(--accent);color:var(--on-accent)}
+.padCard{max-height:100dvh;overflow-y:auto}
+.stamp{color:var(--dim);font-size:15px;margin:-4px 0 8px}
+footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
+@media (max-height:520px){.padValue{font-size:30px;min-height:40px}.padKeys button{min-height:44px;font-size:22px}.padKeys button.done{font-size:18px}}
 .padKeys button.done{grid-column:1/-1;background:var(--accent);color:var(--on-accent);border:0;font-size:22px}
+.tbLine{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0;min-height:30px}
+.tbLine span{background:var(--field);border-radius:14px;padding:3px 10px;font-size:14px}
+.tbLine span.street{background:transparent;color:var(--dim)}
+.tbOpt{display:grid;grid-template-columns:96px 1fr 44px;gap:8px;align-items:center;margin:6px 0;font-size:15px}
+.tbOpt .bar{margin:0}.tbOpt.pick b{color:var(--good)}
+.tbNote{font-size:13px;color:var(--dim);margin-top:8px}
 </style>
 </head>
 <body>
@@ -156,6 +166,21 @@ details{font-size:16px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
     </div>
   </section>
 
+  <section id="trainedSec">
+    <h2>Trained bot <span id="tbMeta"></span></h2>
+    <div id="tbStamp" class="stamp" data-time="/*BOT_TIME*/" data-iterations="/*BOT_ITERATIONS*/"></div>
+    <div id="tbMsg" class="tbNote"></div>
+    <div id="tbBody" class="hidden">
+      <div class="tbNote">Tap each action as it happens, nearest size if the real bet is between sizes.</div>
+      <div class="tbLine" id="tbLine"></div>
+      <div id="tbTurn"></div>
+      <div class="chips" id="tbActions"></div>
+      <div id="tbAdvice"></div>
+      <div class="row"><button class="reset" id="tbUndo">Undo</button><button class="reset" id="tbClear">Clear line</button></div>
+    </div>
+    <div class="tbNote">Mix learned by self-play for 3 players at 100bb. It is not exploit-tuned and the card and bet sizes are coarse. Falls back to the rules-based advice above when a spot is missing.</div>
+  </section>
+
   <details>
     <summary>Assumptions and limits</summary>
     <ul>
@@ -166,9 +191,10 @@ details{font-size:16px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
       <li>It ignores position postflop, stack-to-pot ratio beyond all-in cases, and player history. Treat it as a second opinion, not an oracle.</li>
     </ul>
   </details>
+<footer id="built" data-built="/*BUILD_TIME*/"></footer>
 </main>
-<div class="sheet hidden" id="pad" role="dialog" aria-modal="true"><div class="padCard">
-  <div class="padLabel" id="padLabel"></div><div class="padValue" id="padValue"></div>
+<div class="sheet hidden" id="pad" role="dialog" aria-modal="true" aria-label="Number pad"><div class="padCard">
+  <div class="padLabel" id="padLabel"></div><div class="padValue" id="padValue" role="status" aria-live="polite"></div>
   <div class="padKeys" id="padKeys"></div>
 </div></div>
 
@@ -181,6 +207,95 @@ details{font-size:16px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
 /*AMOUNTS*/
 </script>
 <script>
+/*TRAINED*/
+</script>
+<script>
+(function () {
+  const C = PokerCore, T = PokerTrained;
+  /** "Dec 8, 22:07 CET": a moment in the reader's own time zone. */
+  const localTime = (d) => d.toLocaleString([], {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short'});
+  const stampEl = document.getElementById('tbStamp');
+  if (/^\d+$/.test(stampEl.dataset.time)) {
+    const its = /^\d+$/.test(stampEl.dataset.iterations) ? ` · ${new Intl.NumberFormat('en', {notation: 'compact', maximumFractionDigits: 2}).format(+stampEl.dataset.iterations)} iterations` : '';
+    stampEl.textContent = `Bot last updated ${localTime(new Date(+stampEl.dataset.time * 1000))}${its}`;
+  }
+  const builtEl = document.getElementById('built');
+  if (/^\d{4}-/.test(builtEl.dataset.built)) builtEl.textContent = `Page updated ${localTime(new Date(builtEl.dataset.built))}`;
+  const $ = (id) => document.getElementById(id);
+  const SEATS = ['BTN', 'SB', 'BB'];
+  const bb = (chips, cfg) => +(chips / cfg.big_blind).toFixed(2);
+  let blueprint = null, abstraction = null, loading = null, failed = null;
+  let line = '', last = null, retried = false, seatKey = null;
+
+  function load() {
+    if (loading) return;
+    loading = T.loadBlueprint('blueprint.mwb.gz?v=/*BLUEPRINT_VERSION*/').then((bp) => {
+      blueprint = bp;
+      abstraction = T.makeAbstraction(bp.header, C.evaluate);
+      $('tbMeta').textContent = bp.header.signed === false ? '(abstraction unverified)' : '';
+    }).catch((e) => { failed = `Could not load the trained bot: ${e.message}.`; })
+      .then(() => { loading = null; if (last) refresh(last); });
+  }
+
+  function legal(game) { try { return T.describeActions(game); } catch (e) { return []; } }
+
+  function renderLine(cfg) {
+    let game = new T.Game(cfg), html = '';
+    for (const a of line) {
+      const opt = legal(game).find((o) => o.label === a);
+      if (!opt) break;
+      const before = game.street;
+      html += `<span>${SEATS[game.toMove]} ${opt.name.toLowerCase()}${opt.to ? ' ' + bb(opt.to, cfg) + 'bb' : ''}</span>`;
+      game = game.apply(a);
+      if (!game.done && game.street !== before) html += `<span class="street">${['', 'flop', 'turn', 'river'][game.street]}</span>`;
+    }
+    $('tbLine').innerHTML = html || '<span class="street">no action yet (blinds 0.5 / 1bb)</span>';
+    return game;
+  }
+
+  function renderAdvice(game, state, cfg) {
+    const hole = state.hole.filter((c) => c !== null);
+    const board = state.board.filter((c) => c !== null);
+    $('tbAdvice').innerHTML = '';
+    if (game.done) { $('tbTurn').textContent = 'Hand over.'; return; }
+    $('tbTurn').innerHTML = `Action on <b>${SEATS[game.toMove]}</b>${game.toMove === state.posIndex ? ' (you)' : ''}`;
+    if (game.toMove !== state.posIndex) return;
+    if (hole.length < 2) { $('tbAdvice').innerHTML = '<div class="tbNote">Enter your cards to see the trained bot\'s mix.</div>'; return; }
+    const res = T.advise({ blueprint, abstraction, line, seat: state.posIndex, hole, board });
+    if (res.fallback) { $('tbAdvice').innerHTML = `<div class="tbNote">${res.fallback} Use the rules-based advice above.</div>`; return; }
+    $('tbAdvice').innerHTML = res.options.map((o) => {
+      const size = o.to ? ` ${bb(o.to, cfg)}bb` : '';
+      return `<div class="tbOpt${o === res.pick ? ' pick' : ''}"><b>${o.name}${size}</b>` +
+        `<div class="bar"><i style="width:${o.prob * 100}%"></i></div><span>${Math.round(o.prob * 100)}%</span></div>`;
+    }).join('') + '<div class="tbNote">The bot picks at random using these odds, so the highlighted action is only the most likely one.</div>';
+  }
+
+  function refresh(state) {
+    last = state;
+    const key = `${state.players}:${state.posIndex}`;
+    if (seatKey !== null && key !== seatKey) line = '';
+    seatKey = key;
+    const why = T.applicability({ players: +state.players, bb: state.bb, stack: state.stack }, blueprint ? blueprint.header.cfg.players : 3);
+    $('tbMsg').textContent = why || (failed || (blueprint ? '' : 'Loading the trained bot (3 MB)…'));
+    $('tbBody').classList.toggle('hidden', !!why || !blueprint);
+    if (why) return;
+    if (failed) { if (retried) return; retried = true; failed = null; }
+    if (!blueprint) return load();
+    const cfg = blueprint.header.cfg;
+    const game = renderLine(cfg);
+    renderAdvice(game, state, cfg);
+    $('tbActions').innerHTML = game.done ? '' : legal(game).map((o) =>
+      `<button data-a="${o.label}">${o.name}${o.to ? ' ' + bb(o.to, cfg) + 'bb' : ''}</button>`).join('');
+  }
+
+  $('tbActions').onclick = (e) => { if (e.target.dataset.a) { line += e.target.dataset.a; refresh(last); } };
+  $('tbUndo').onclick = () => { line = line.slice(0, -1); refresh(last); };
+  $('tbClear').onclick = () => { line = ''; refresh(last); };
+  $('newHand').addEventListener('click', () => { line = ''; });
+  window.TrainedPanel = { refresh };
+})();
+</script>
+<script>
 (function () {
   const C = PokerCore;
   const $ = (id) => document.getElementById(id);
@@ -190,7 +305,7 @@ details{font-size:16px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
   const BB_SIZES = [2, 10, 20, 50, 100, 200, 500, 1000];
   let state = { ...DEFAULTS, hole: [null, null], board: [null, null, null, null, null] };
   try { const saved = JSON.parse(localStorage.getItem('advisor-settings') || '{}'); if (saved.unit) Object.assign(state, saved); } catch (e) {}
-  state.hole = [null, null]; state.board = [null, null, null, null, null];
+  state.hole = [null, null]; state.board = [null, null, null, null, null]; state.seatUnsure = false;
   let timer = null, token = 0;
 
   const save = () => { try { const { hole, board, ...rest } = state; localStorage.setItem('advisor-settings', JSON.stringify(rest)); } catch (e) {} };
@@ -223,7 +338,7 @@ details{font-size:16px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
     const names = C.positionNames(clampInt(state.players, 2, 10));
     state.posIndex = Math.min(state.posIndex, names.length - 1);
     $('position').innerHTML = names.map((n, i) => `<button data-v="${i}" class="${i === state.posIndex ? 'on' : ''}">${n}</button>`).join('');
-    $('posHint').textContent = names.length > 2 ? `(${names.length - 1 - state.posIndex} to act after you)` : '';
+    $('posHint').textContent = state.seatUnsure ? '(pick your seat again: the player count changed)' : names.length > 2 ? `(${names.length - 1 - state.posIndex} to act after you)` : '';
     for (const g of ['profile', 'facing']) for (const b of $(g).children) b.classList.toggle('on', b.dataset.v === state[g]);
     $('limpersL').classList.toggle('hidden', state.facing !== 'limp');
     $('raiseL').classList.toggle('hidden', state.facing !== 'raise' && state.facing !== 'threebet');
@@ -241,7 +356,7 @@ details{font-size:16px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
   const boardCount = () => state.board.filter((c) => c !== null).length;
 
   for (const k of NUM) $(k).addEventListener('input', () => { state[k] = +$(k).value; if (k === 'players') { syncInputs(); } save(); update(); });
-  $('position').onclick = (e) => { if (e.target.dataset.v) { state.posIndex = +e.target.dataset.v; save(); update(); } };
+  $('position').onclick = (e) => { if (e.target.dataset.v) { state.posIndex = +e.target.dataset.v; state.seatUnsure = false; save(); update(); } };
   $('raised').onchange = () => { state.raised = $('raised').checked; save(); update(); };
   $('potIncl').onchange = () => { state.potIncl = $('potIncl').checked; save(); update(); };
   $('unit').onclick = (e) => { if (e.target.dataset.v) { setUnit(e.target.dataset.v); save(); update(); } };
@@ -275,8 +390,9 @@ details{font-size:16px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
   }
   // ---- on-screen number pad: tapping any number box opens it (no phone keyboard pushing the page around)
   const pad = { input: null, text: '', fresh: true };
+  const PAD_NAMES = {'.': 'decimal point', '⌫': 'delete'};
   const PAD_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', '⌫'];
-  $('padKeys').innerHTML = PAD_KEYS.map((k) => `<button type="button" data-k="${k}">${k}</button>`).join('') + '<button type="button" class="done" data-k="done">Done</button>';
+  $('padKeys').innerHTML = PAD_KEYS.map((k) => `<button type="button" data-k="${k}"${PAD_NAMES[k] ? ` aria-label="${PAD_NAMES[k]}"` : ''}>${k}</button>`).join('') + '<button type="button" class="done" data-k="done">Done</button>';
   function padOpen(input) {
     pad.input = input; pad.text = String(+input.value || 0); pad.fresh = true;
     const label = input.closest('label, .field');
@@ -284,9 +400,14 @@ details{font-size:16px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
     $('padValue').textContent = pad.text;
     $('padKeys').querySelector('[data-k="."]').disabled = input.max !== '' && +input.max <= 10;
     $('pad').classList.remove('hidden');
+    $('padKeys').querySelector('.done').focus();
+  }
+  function padClose() {
+    $('pad').classList.add('hidden');
+    if (pad.input) pad.input.focus({preventScroll: true});
   }
   function padKey(k) {
-    if (k === 'done') { $('pad').classList.add('hidden'); return; }
+    if (k === 'done') { padClose(); return; }
     if (k === '⌫') pad.text = pad.text.length > 1 ? pad.text.slice(0, -1) : '0';
     else if (pad.fresh) pad.text = k === '.' ? '0.' : k;
     else if (k !== '.' || !pad.text.includes('.')) pad.text = pad.text === '0' && k !== '.' ? k : pad.text + k;
@@ -298,14 +419,15 @@ details{font-size:16px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
     input.value = state[input.id]; save(); update();
   }
   $('padKeys').onclick = (e) => { if (e.target.dataset.k) padKey(e.target.dataset.k); };
-  $('pad').onclick = (e) => { if (e.target === $('pad')) $('pad').classList.add('hidden'); };
+  $('pad').onclick = (e) => { if (e.target === $('pad')) padClose(); };
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('pad').classList.contains('hidden')) padClose(); });
   document.addEventListener('click', (e) => { if (e.target.matches('input[type=number]')) padOpen(e.target); });
 
   // The button moves one seat left each hand, so our seat moves one position earlier (BTN -> CO ... UTG -> BB -> SB -> BTN).
   $('newHand').onclick = () => {
     const seats = C.positionNames(clampInt(state.players, 2, 10)).length;
     state.posIndex = (state.posIndex + seats - 1) % seats;
-    state.facing = 'none'; state.toCall = 0; save();
+    state.facing = 'none'; state.toCall = 0; state.seatUnsure = false; save();
     state.hole = [null, null]; state.board = [null, null, null, null, null];
     $('scanUI').classList.add('hidden');
     renderSlots(); syncInputs(); update();
@@ -314,6 +436,7 @@ details{font-size:16px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
   // ---- advice
   function update() {
     syncInputs();
+    if (window.TrainedPanel) TrainedPanel.refresh(state);
     clearTimeout(timer);
     const n = boardCount();
     const board = state.board.filter((c) => c !== null);
@@ -407,28 +530,47 @@ details{font-size:16px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
     renderScanPicker();
   }
 
-  // Pre-fills pot, bet to call, stack and player count from what the screenshot shows. Amounts printed
-  // in big blinds switch the page to big-blind counting. Preflop, only the stack is applied: whether the
-  // call button is a raise or just the blind depends on who acted, which the screenshot does not say.
+  // Pre-fills pot, bet to call, stack and player count from what the screenshot shows. Only amounts
+  // printed in big blinds are used (a bare number could be any chip size). Preflop, only the stack is
+  // applied: whether the call button is a raise or just the blind depends on who acted. The player
+  // count needs the hero's own stack, else the hero would be counted as an opponent.
   function applyAmounts(a, postflop) {
-    const inBB = [a.pot, a.toCall, a.hero].some((x) => x && x.unit === 'BB');
-    const usable = (x) => x && (x.unit === 'BB') === inBB ? x.value : null;
-    const [pot, toCall, hero] = [usable(a.pot), usable(a.toCall), usable(a.hero)];
+    scan.amounts = '';
+    const read = [a.pot, a.toCall, a.hero].filter(Boolean);
+    const inBB = read.some((x) => x.unit === 'BB');
+    if (!read.length && !a.others.length) return;
+    if (!inBB) {
+      scan.amounts = `Found numbers without a "BB" marker (${read.map((x) => x.value).join(', ')}), so I left the amounts alone.`;
+      return refreshScanUI();
+    }
+    const value = (x) => (x && x.unit === 'BB' ? x.value : null);
+    const [pot, toCall, hero] = [value(a.pot), value(a.toCall), value(a.hero)];
     const found = [];
-    if (pot === null && toCall === null && hero === null && !a.others.length) { scan.amounts = ''; return; }
-    if (inBB) setUnit('bb'); else if (state.unit === 'bb') setUnit('chips');
-    const unit = inBB ? 'BB' : '';
-    if (hero !== null) { state.stack = hero; found.push(`stack ${hero}${unit}`); }
-    if (postflop && pot !== null) { state.pot = pot; state.potIncl = true; found.push(`pot ${pot}${unit}`); }
-    if (postflop && toCall !== null) { state.toCall = toCall; found.push(toCall ? `call ${toCall}${unit}` : 'no bet'); }
-    if (a.others.length) {
-      state.players = Math.min(Math.max(a.others.length + 1, 2), 10);
-      if (state.players === 2) state.opps = 1;
+    setUnit('bb');
+    if (hero !== null) { state.stack = hero; found.push(`stack ${hero}BB`); }
+    if (postflop && pot !== null) { state.pot = pot; state.potIncl = true; found.push(`pot ${pot}BB`); }
+    if (postflop && toCall !== null) { state.toCall = toCall; found.push(toCall ? `call ${toCall}BB` : 'no bet (Check)'); }
+    if (hero !== null && a.others.length) {
+      setPlayers(Math.min(Math.max(a.others.length + 1, 2), 10));
       found.push(`${state.players} players`);
     }
     scan.amounts = found.join(' · ');
     save(); update();
-    if (cardsToReview().length) renderScanPicker(); else scanSummary();
+    refreshScanUI();
+  }
+
+  const refreshScanUI = () => { if (cardsToReview().length) renderScanPicker(); else scanSummary(); };
+
+  /** Changes the player count and keeps the seat if it still exists; otherwise the page asks you to pick it again. */
+  function setPlayers(n) {
+    if (n === state.players) return;
+    const before = C.positionNames(clampInt(state.players, 2, 10))[state.posIndex];
+    state.players = n;
+    if (n === 2) state.opps = 1;
+    const names = C.positionNames(n);
+    const same = names.indexOf(before);
+    if (same >= 0) state.posIndex = same;
+    else { state.seatUnsure = true; state.posIndex = Math.min(state.posIndex, names.length - 1); }
   }
 
   function scanSummary() {

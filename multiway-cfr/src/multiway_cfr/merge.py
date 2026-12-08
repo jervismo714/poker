@@ -25,6 +25,8 @@ import math
 import pickle
 from pathlib import Path
 
+from . import safe_pickle
+
 _TOL = 1e-6
 
 
@@ -41,12 +43,33 @@ def _plain(value):
     return value
 
 
+_LIMIT = 1e15  # no real regret or strategy sum comes near this
+
+
+def validate(state, name: str) -> None:
+    """Reject malformed or non-finite checkpoints before they can reach a shared table."""
+    if not isinstance(state, dict) or not isinstance(state.get("nodes"), dict) \
+            or not isinstance(state.get("cfg"), dict) or not isinstance(state.get("iteration"), int):
+        raise MergeError(f"{name} is not a training checkpoint (wrong structure)")
+    for key, node in state["nodes"].items():
+        ok = isinstance(key, str) and isinstance(node, (list, tuple)) and len(node) == 2
+        if ok:
+            reg, strat = node
+            ok = (isinstance(reg, list) and isinstance(strat, list) and len(reg) == len(strat) > 0
+                  and all(isinstance(v, (int, float)) and abs(v) < _LIMIT for v in (*reg, *strat)))
+        if not ok:
+            raise MergeError(f"{name}: infoset {key!r} is malformed or holds a non-finite or absurd value")
+
+
 def load_raw(path: Path) -> dict:
-    state = pickle.loads(Path(path).read_bytes())
+    state = safe_pickle.loads(Path(path).read_bytes())
+    if not isinstance(state, dict):
+        raise MergeError(f"{path} is not a training checkpoint")
     missing = {"cfg", "iteration", "nodes"} - set(state)
     if missing:
         raise MergeError(f"{path} is not a training checkpoint (missing {sorted(missing)}); "
                          "strategy .pkl files cannot be merged, use the .ckpt files")
+    validate(state, str(path))
     return state
 
 
@@ -106,11 +129,15 @@ def _reject_duplicates(paths: list[Path]) -> None:
         raise MergeError("the same checkpoint file was given more than once")
 
 
-def merge_with_base(base: dict, paths: list[Path]) -> dict:
-    """base + sum over checkpoints of (checkpoint - base). Inputs are loaded one at a time."""
+def add_increments(merged: dict, base: dict, paths: list[Path]) -> list[int]:
+    """Add ``checkpoint - base`` for every checkpoint into ``merged`` (in place).
+
+    ``merged`` starts as some table (normally a copy of ``base``) and need not equal
+    ``base``: that is how work trained from an older shared checkpoint is carried onto
+    a newer one. Inputs are loaded one at a time. Returns each input's iteration gain.
+    """
     _reject_duplicates(paths)
     base_nodes = base["nodes"]
-    merged = {k: (list(r), list(s)) for k, (r, s) in base_nodes.items()}
     increments, seen = [], {}
     for path in paths:
         name = str(path)
@@ -122,11 +149,16 @@ def merge_with_base(base: dict, paths: list[Path]) -> dict:
             raise MergeError(f"{name} has identical contents to {seen[fp]}: its work would be counted twice")
         seen[fp] = name
         increments.append(state["iteration"] - base["iteration"])
+        for key, (reg, strat) in state["nodes"].items():  # check everything before changing anything
+            sizes = {len(reg), len(strat)}
+            for other in (base_nodes.get(key), merged.get(key)):
+                if other is not None:
+                    sizes.add(len(other[0]))
+            if len(sizes) != 1:
+                raise MergeError(f"{name}: infoset {key!r} has a different action count than the base")
         for key, (reg, strat) in state["nodes"].items():
             old = base_nodes.get(key)
             old_reg, old_strat = old if old is not None else (_zeros(len(reg)), _zeros(len(reg)))
-            if len(old_reg) != len(reg) or len(reg) != len(strat):
-                raise MergeError(f"{name}: infoset {key!r} has a different action count than the base")
             target = merged.get(key)
             if target is None:
                 target = merged[key] = (_zeros(len(reg)), _zeros(len(reg)))
@@ -135,10 +167,21 @@ def merge_with_base(base: dict, paths: list[Path]) -> dict:
                 tr[i] += reg[i] - old_reg[i]
                 ts[i] += strat[i] - old_strat[i]
         del state
-    for reg, _ in merged.values():
+    return increments
+
+
+def floor_regrets(nodes: dict) -> None:
+    for reg, _ in nodes.values():
         for i, r in enumerate(reg):
             if r < 0.0:
                 reg[i] = 0.0
+
+
+def merge_with_base(base: dict, paths: list[Path]) -> dict:
+    """base + sum over checkpoints of (checkpoint - base). Inputs are loaded one at a time."""
+    merged = {k: (list(r), list(s)) for k, (r, s) in base["nodes"].items()}
+    increments = add_increments(merged, base, paths)
+    floor_regrets(merged)
     # Linear averaging weights hands by iteration number; parallel work advances it once.
     return {"cfg": base["cfg"], "iteration": base["iteration"] + max(increments, default=0),
             "nodes": merged, **_abstraction_field(base)}
