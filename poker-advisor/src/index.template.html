@@ -88,6 +88,14 @@ details{font-size:16px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
 .padKeys button{min-height:68px;border-radius:14px;border:2px solid var(--line);background:var(--field);font-size:30px;font-weight:700}
 .padKeys button:active{background:var(--accent);color:var(--on-accent)}
 .padCard{max-height:100dvh;overflow-y:auto}
+.cardCard{display:flex;flex-direction:column;overflow:hidden}
+.cardGrid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px;overflow-y:auto;min-height:0;-webkit-overflow-scrolling:touch}
+.cardGrid button{min-height:56px;border-radius:10px;border:2px solid var(--line);background:transparent;font-size:24px;font-weight:700;padding:0}
+.cardGrid button.suit-c,.cardGrid button.suit-s{color:var(--text)}
+.cardGrid button.suit-d,.cardGrid button.suit-h{color:var(--suit-red)}
+.cardGrid button.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.cardGrid button:disabled{opacity:.25}
+.cardCard .row{flex:none}
 .seatMap{position:relative;width:100%;aspect-ratio:5/4;border-radius:50% / 40%;background:radial-gradient(ellipse at 50% 50%,#1f6b3a 0%,#154d2a 70%);border:3px solid var(--line);margin:4px 0 10px}
 .seat{position:absolute;transform:translate(-50%,-50%);width:31%;min-width:108px;padding:4px;border:2px solid var(--line);border-radius:12px;background:var(--field);display:grid;gap:4px;color:var(--text)}
 .seat img{width:100%;display:block;border-radius:8px}
@@ -209,6 +217,11 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   </details>
 <footer id="built" data-built="/*BUILD_TIME*/"></footer>
 </main>
+<div class="sheet hidden" id="cardSheet" role="dialog" aria-modal="true" aria-label="Pick a card"><div class="padCard cardCard">
+  <div class="padLabel" id="editStatus" role="status" aria-live="polite" tabindex="-1"></div>
+  <div class="cardGrid" id="cardGrid"></div>
+  <div class="row"><button class="reset hidden" id="editClear">Remove card</button><button class="big" id="editDone">Done</button></div>
+</div></div>
 <div class="sheet hidden" id="seatSheet" role="dialog" aria-modal="true" aria-label="What did this player do?"><div class="padCard">
   <img id="seatSheetImg" alt="" style="width:60%;max-width:240px;border-radius:8px;display:block;margin:0 auto 6px">
   <div class="padLabel" id="seatSheetStatus" role="status" aria-live="polite">What did this player do?</div>
@@ -341,7 +354,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
 
   const SUIT_WORD = { c: 'clubs', d: 'diamonds', h: 'hearts', s: 'spades' };
   const cardWords = (c) => { const t = C.cardName(c); return `${t[0] === 'T' ? '10' : t[0]} of ${SUIT_WORD[t[1]]}`; };
-  let edit = null; // the slot being changed by hand: {zone: 'hole' | 'board', i, rank, suit}
+  let edit = null; // the slot being changed by hand: {zone: 'hole' | 'board', i}
 
   /** The cards the slots show: the pending scan's read cards (blank where unread) until it is applied, else the hand. */
   function shownCards() {
@@ -472,7 +485,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   $('newHand').onclick = () => {
     const seats = C.positionNames(clampInt(state.players, 2, 10)).length;
     state.posIndex = (state.posIndex + seats - 1) % seats;
-    state.facing = 'none'; state.toCall = 0; state.seatUnsure = false; edit = null; scan = null; seatState = null; renderSeats(); save();
+    state.facing = 'none'; state.toCall = 0; state.seatUnsure = false; edit = null; $('cardSheet').classList.add('hidden'); scan = null; seatState = null; renderSeats(); save();
     state.hole = [null, null]; state.board = [null, null, null, null, null];
     $('scanUI').classList.add('hidden');
     renderSlots(); syncInputs(); update();
@@ -580,7 +593,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       amounts: read ? read.note : '',
       skipped: Boolean(read && read.skipped),
     };
-    edit = null; renderSlots();
+    edit = null; $('cardSheet').classList.add('hidden'); renderSlots();
     if (seatOpen !== null) closeSeatSheet();
     renderSeats(); // hides the old hand's seats while this scan waits
     if (!cardsToReview().length) { applyScan(); return; }
@@ -681,7 +694,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   }
 
   function applyScan() {
-    edit = null; scan.applied = true;
+    edit = null; $('cardSheet').classList.add('hidden'); scan.applied = true;
     const toCard = (c) => RANK_INDEX[c.rank] * 4 + SUIT_INDEX[c.suit];
     state.hole = scan.cards.slice(0, scan.nHole).map(toCard);
     state.board = [null, null, null, null, null];
@@ -699,65 +712,64 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   function editCard(zone, i) {
     const cards = zone === 'hole' ? state.hole : state.board;
     if (zone === 'board') i = Math.min(i, boardCount()); // board cards are added in order
-    const c = cards[i];
-    const name = c !== null ? C.cardName(c) : '';
-    edit = { zone, i, rank: name[0] || null, suit: name[1] || null };
+    edit = { zone, i };
     renderSlots(); renderCardEditor();
   }
 
   const slotCard = () => (edit.zone === 'hole' ? state.hole : state.board)[edit.i];
 
-  /** Marks the picker's suit and rank buttons that match the edit state (for sighted and screen-reader users). */
-  function markEditor() {
-    $('scanUI').querySelectorAll('[data-s]').forEach((b) => { const on = b.dataset.s === edit.suit; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
-    $('scanUI').querySelectorAll('[data-r]').forEach((b) => { const on = b.dataset.r === edit.rank; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
-  }
-
   /** "Remove card" is offered for the last board card only. */
   function markRemove() {
-    const clear = $('editClear');
-    if (clear) clear.classList.toggle('hidden', !(edit.i === boardCount() - 1 && state.board[edit.i] !== null));
+    $('editClear').classList.toggle('hidden', !(edit.zone === 'board' && edit.i === boardCount() - 1 && state.board[edit.i] !== null));
   }
 
-  const setEditStatus = (text) => { $('editStatus').textContent = text; };
+  /** The slot to open after one was filled: the next empty hole card, then the flop (new hand only), then the rest of the flop. */
+  function nextSlot(zone, i) {
+    const hole = state.hole.indexOf(null);
+    if (hole >= 0) return { zone: 'hole', i: hole };
+    if (zone === 'hole' && boardCount() === 0) return { zone: 'board', i: 0 };
+    if (zone === 'board' && i < 2 && state.board[i + 1] === null) return { zone: 'board', i: i + 1 };
+    return null;
+  }
 
-  /** Opens the picker once; later choices only update it in place so keyboard focus stays where it is. */
-  function renderCardEditor() {
-    const ui = $('scanUI');
-    ui.classList.remove('hidden');
+  /** One tap on a card of the 52-card grid sets the slot, then moves on to the next empty slot (or closes). */
+  function pickCard(card) {
     const {zone, i} = edit;
-    ui.innerHTML = `<div class="scanTitle" id="editStatus" role="status" aria-live="polite" tabindex="-1">${slotName(zone, i)}</div>` +
-      `<div class="scanCards"><div class="scanCard">` +
-      `<div class="scanSuits">${['c', 'd', 'h', 's'].map((x) =>
-        `<button class="suit-${x}" data-s="${x}" aria-label="${SUIT_WORD[x]}">${SUIT_SYM[x]}</button>`).join('')}</div>` +
-      `<div class="scanRanks">${SCAN_RANKS.map((r) => `<button data-r="${r}">${rankLabel(r)}</button>`).join('')}</div></div></div>` +
-      `<div class="row">${zone === 'board' ? '<button class="reset hidden" id="editClear">Remove card</button>' : ''}<button class="big" id="editDone">Done</button></div>`;
-    markEditor(); markRemove();
-    ui.onclick = (e) => {
-      const t = e.target;
-      if (t.id === 'editDone') { closeEditor(); return; }
-      if (t.id === 'editClear') { state.board[i] = null; renderSlots(); update(); closeEditor(); return; }
-      if (t.dataset.s) edit.suit = t.dataset.s; else if (t.dataset.r) edit.rank = t.dataset.r; else return;
-      markEditor();
-      if (!edit.rank || !edit.suit) return;
-      const card = CARD_RANK_CHARS.indexOf(edit.rank) * 4 + SUIT_INDEX[edit.suit];
-      const cards = zone === 'hole' ? state.hole : state.board;
-      if (used().some((u) => u === card && u !== cards[i])) {
-        const keep = cards[i] === null ? null : C.cardName(cards[i]);
-        edit.rank = keep && keep[0]; edit.suit = keep && keep[1]; // the picker shows what the card really is
-        markEditor();
-        setEditStatus('That card is already in play. Pick another.');
-        return;
-      }
-      cards[i] = card;
-      renderSlots(); update(); markRemove(); setEditStatus(`${slotName(zone, i)} set to ${cardWords(card)}.`);
-    };
-    $('editStatus').focus({preventScroll: true});
+    (zone === 'hole' ? state.hole : state.board)[i] = card;
+    update();
+    const next = nextSlot(zone, i);
+    if (!next) { closeEditor(); return; }
+    edit = next;
+    renderSlots(); renderCardEditor();
   }
+
+  /** The grid: ranks A..2 down, suits across; cards already in play (but not this slot's own) are disabled. */
+  function renderCardEditor() {
+    const {zone, i} = edit, own = slotCard(), taken = new Set(used());
+    const cells = [];
+    for (let r = 12; r >= 0; r--) {
+      for (const suit of ['c', 'd', 'h', 's']) {
+        const card = r * 4 + SUIT_INDEX[suit];
+        cells.push(`<button type="button" class="suit-${suit}${card === own ? ' on' : ''}" data-card="${card}" aria-pressed="${card === own}" aria-label="${cardWords(card)}"` +
+          `${taken.has(card) && card !== own ? ' disabled' : ''}>${rankLabel(CARD_RANK_CHARS[r])}${SUIT_SYM[suit]}</button>`);
+      }
+    }
+    $('cardGrid').innerHTML = cells.join('');
+    $('editStatus').textContent = `${slotName(zone, i)}${own !== null ? `: now ${cardWords(own)}` : ''}. Tap a card.`;
+    $('cardSheet').classList.remove('hidden');
+    $('cardGrid').scrollTop = 0;
+    markRemove();
+  }
+
+  $('cardGrid').onclick = (e) => { const b = e.target.closest('[data-card]'); if (b && edit && !b.disabled) pickCard(+b.dataset.card); };
+  $('editDone').onclick = () => { if (edit) closeEditor(); };
+  $('editClear').onclick = () => { if (!edit) return; state.board[edit.i] = null; renderSlots(); update(); closeEditor(); };
+  $('cardSheet').onclick = (e) => { if (e.target === $('cardSheet') && edit) closeEditor(); };
 
   function closeEditor() {
     const {zone, i} = edit;
     edit = null; renderSlots();
+    $('cardSheet').classList.add('hidden');
     document.querySelector(`#${zone}Slots .slot[data-i="${i}"]`)?.focus({preventScroll: true});
     if (scan && scan.applied && !state.hole.includes(null)) {
       // Keep the scan summary in step with the hand changes.

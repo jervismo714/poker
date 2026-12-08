@@ -78,34 +78,55 @@ test('a scan fills pot, call and stack in big blinds and shows when the bot was 
   });
 });
 
-test('tapping a card opens its picker and a change applies at once; duplicates are refused', {skip}, async () => {
+test('tapping a card opens the 52-card grid; one tap sets it; used cards are disabled; targets are big', {skip}, async () => {
   await withPage({width: 390, height: 844}, async (page) => {
     await page.setInputFiles('#scanFile', SCREENSHOT); // hand Qd 6c, board 3c 5s As 3s
     await page.waitForSelector('#scanFix');
     const slot = (zone, i) => `#${zone}Slots .slot[data-i="${i}"]`;
     const text = (sel) => page.evaluate((s) => document.querySelector(s).textContent.replace(/\s+/g, ''), sel);
+    const cell = (name) => `#cardGrid [aria-label="${name}"]`;
     await page.tap(slot('hole', 0));
-    await page.tap('#scanUI [data-s=h]');
-    await page.tap('#scanUI [data-r=K]');
-    assert.strictEqual(await text(slot('hole', 0)), 'K♥', 'hole card changed on the second tap');
-    await page.tap('#scanUI [data-s=c]'); // K♣ is free; switching suit applies again
-    assert.strictEqual(await text(slot('hole', 0)), 'K♣');
-    await page.tap('#scanUI [data-r="6"]'); // 6♣ is the other hole card
-    assert.strictEqual(await text(slot('hole', 0)), 'K♣', 'duplicate refused');
-    assert.match(await page.textContent('#editStatus'), /already in play/);
-    assert.deepStrictEqual(await page.evaluate(() => [...document.querySelectorAll('#scanUI [aria-pressed=true]')].map((b) => b.dataset.s || b.dataset.r)), ['c', 'K'], 'picker shows the card as it really is after a refusal');
-    assert.strictEqual(await page.evaluate(() => document.activeElement.dataset.r), '6', 'focus stays on the tapped button');
-    await page.tap(slot('board', 4)); // empty river slot: add a card
-    await page.tap('#scanUI [data-s=d]');
-    await page.tap('#scanUI [data-r="9"]');
+    assert.strictEqual(await page.locator('#cardGrid button').count(), 52);
+    assert.strictEqual(await page.locator('#cardGrid button:disabled').count(), 5, 'the 5 other cards in play are disabled (own card stays tappable)');
+    const heights = await page.$$eval('#cardGrid button', (bs) => bs.map((b) => Math.round(b.getBoundingClientRect().height)));
+    assert.ok(Math.min(...heights) >= 54, `grid cells are at least 54px tall: ${Math.min(...heights)}`);
+    await page.tap(cell('K of hearts'));
+    assert.strictEqual(await text(slot('hole', 0)), 'K♥', 'one tap sets the card');
+    assert.ok(await page.$eval('#cardSheet', (e) => e.classList.contains('hidden')), 'and closes the picker (hand was complete)');
+    await page.tap(slot('board', 4)); // empty river slot
+    await page.tap(cell('9 of diamonds'));
     assert.strictEqual(await text(slot('board', 4)), '9♦');
+    await page.tap(slot('board', 4));
     await page.tap('#editClear');
     assert.strictEqual(await text(slot('board', 4)), '', 'river removed again');
-    await page.tap(slot('hole', 1));
-    await page.tap('#editDone');
-    assert.match(await page.textContent('#scanUI'), /K♣/, 'scan summary follows the change');
-    const bad = (await page.evaluate(tapTargets)).filter((t) => t.w < MIN || t.h < MIN);
-    assert.deepStrictEqual(bad, [], 'tap targets');
+  });
+});
+
+test('the grid moves on to the next empty slot after each pick: hole, hole, flop, flop, flop, then stops', {skip}, async () => {
+  await withPage({width: 390, height: 844}, async (page) => {
+    const status = () => page.textContent('#editStatus');
+    await page.tap('#holeSlots .slot[data-i="0"]');
+    await page.tap('#cardGrid [aria-label="A of spades"]');
+    assert.match(await status(), /Your card 2/);
+    await page.tap('#cardGrid [aria-label="K of spades"]');
+    assert.match(await status(), /Board card 1/);
+    assert.strictEqual(await page.locator('#cardGrid button:disabled').count(), 2, 'the two hole cards are disabled');
+    await page.tap('#cardGrid [aria-label="2 of clubs"]');
+    await page.tap('#cardGrid [aria-label="3 of clubs"]');
+    assert.match(await status(), /Board card 3/);
+    await page.tap('#cardGrid [aria-label="4 of clubs"]');
+    assert.ok(await page.$eval('#cardSheet', (e) => e.classList.contains('hidden')), 'closes after the flop, the turn is not forced');
+    assert.deepStrictEqual(await page.evaluate(() => [...document.querySelectorAll('.slot.filled')].map((s) => s.textContent.replace(/\s+/g, ''))), ['A♠', 'K♠', '2♣', '3♣', '4♣']);
+  });
+});
+
+test('editing one hole card of a finished hand does not open other slots; Escape closes the grid', {skip}, async () => {
+  await withPage({width: 390, height: 844}, async (page) => {
+    await page.setInputFiles('#scanFile', SCREENSHOT);
+    await page.waitForSelector('#scanFix');
+    await page.tap('#holeSlots .slot[data-i="1"]');
+    await page.keyboard.press('Escape');
+    assert.ok(await page.$eval('#cardSheet', (e) => e.classList.contains('hidden')));
   });
 });
 
@@ -216,7 +237,6 @@ test('"Bet or raise to…" opens the amount, stepping it updates the seat and th
     await page.tap('#seatActs >> text=Fold');
     await page.tap(seat);
     await page.tap('#seatActs >> text=Bet or raise to');
-    await page.tap('#seatAmt ~ *, #seatAmtL button >> nth=1').catch(() => {});
     await page.fill('#seatAmt', '6');
     await page.dispatchEvent('#seatAmt', 'input');
     assert.match(await page.textContent('#seatSheetStatus'), /Bet \/ raise 6/);

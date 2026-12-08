@@ -63,3 +63,8 @@ test('with the hole cards unread the lowest seat is still the hero, not an oppon
   const seats = K.readSeats(fixture(TABLES[1]), {hole: []});
   assert.deepStrictEqual(seats.map((s) => [s.hero, s.stack]), [[true, 99], [false, 97]]);
 });
+
+test('an opponent in the upper table is not mistaken for the hero when the hero\'s own seat is unread', () => {
+  const seats = K.readSeats(fixture('table-board-only.png'), {hole: []});
+  assert.ok(seats.length >= 1 && seats.every((s) => !s.hero), JSON.stringify(seats.map((s) => [s.hero, s.y])));
+});
