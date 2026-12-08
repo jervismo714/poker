@@ -179,7 +179,7 @@ test('while a scan waits for Apply the old advice is hidden and the amounts are 
     assert.match(await page.textContent('#hint'), /Press Apply/);
     assert.match(await page.textContent('.scanAmounts'), /Will fill when you press Apply: pot 4BB · call 2BB/);
     await page.tap('#boardSlots .slot[data-i="4"]');
-    assert.match(await page.textContent('#scanStatus'), /Apply first to add the turn or river/);
+    assert.match(await page.textContent('#scanStatus'), /Apply first, then tap this slot to add the turn or river/);
     await page.tap('#scanCancel');
     await page.waitForFunction(() => !document.getElementById('result').classList.contains('hidden'));
     assert.ok(!(await resultHidden()), 'advice for the applied hand is back');
