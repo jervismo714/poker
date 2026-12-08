@@ -1,0 +1,27 @@
+name: advisor-tests
+
+# Runs the poker-advisor test suite (scanner fixtures included). It runs on every pull request, not
+# only those touching poker-advisor/, so it can be made a required check on main without blocking
+# unrelated PRs (a required check that never starts blocks them). It takes well under a minute.
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths: ["poker-advisor/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  advisor-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: poker-advisor
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: node --test tests/*.test.js

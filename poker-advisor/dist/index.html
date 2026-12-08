@@ -192,7 +192,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       <li>It ignores position postflop, stack-to-pot ratio beyond all-in cases, and player history. Treat it as a second opinion, not an oracle.</li>
     </ul>
   </details>
-<footer id="built" data-built="2026-12-08T22:25Z"></footer>
+<footer id="built" data-built="2026-12-08T22:29Z"></footer>
 </main>
 <div class="sheet hidden" id="pad" role="dialog" aria-modal="true" aria-label="Number pad"><div class="padCard">
   <div class="padLabel" id="padLabel"></div><div class="padValue" id="padValue" role="status" aria-live="polite"></div>
@@ -883,8 +883,15 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
 })(typeof self !== 'undefined' ? self : this, function (TEMPLATES) {
   'use strict';
 
-  const RANK_MIN_SCORE = 0.75;
-  const RANK_MIN_MARGIN = 0.08;
+  // A rank is accepted on a strong match, or on a weaker match far ahead of every other rank (a
+  // typeface unlike the templates, such as ClubGG's slanted "10": score 0.63, lead 0.35, 46 px tall).
+  // The weak rule only applies to large, solid glyphs: on small glyphs (low-res or downscaled
+  // screenshots) and hairline or fragment glyphs, wrong matches led by up to 0.4 in a 27-font probe.
+  // Below 8 px nothing is read. Thresholds and probe: SCANNER.md.
+  const RANK_ACCEPT = [
+    {score: 0.75, margin: 0.08, minPx: 8, minAspect: 0, minFill: 0},
+    {score: 0.5, margin: 0.2, minPx: 20, minAspect: 0.3, minFill: 0.25},
+  ];
   const SUIT_MIN_SCORE = 0.75;
   const SUIT_MIN_MARGIN = 0.06;
   // Suits each ink colour can be. Shape must agree, so a skin with navy spades or teal clubs reads
@@ -1047,7 +1054,12 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     const rank = mergeGlyph(rankParts);
     const pip = big.find((c) => !rankParts.includes(c) && c.y0 > rank.y1 - 2 &&
       overlap(c.x0, c.x1, rank.x0 - cardW * 0.05, rank.x1 + cardW * 0.05) > 0);
-    return {rank, pip: pip || null};
+    if (!pip) return {rank, pip: null};
+    // A thin club stem can come apart from the pip after anti-aliasing: take back any small piece
+    // that sits inside the pip's columns and touches or nearly touches it from below.
+    const stems = comps.filter((c) => c !== pip && !rankParts.includes(c) && c.n < pip.n &&
+      c.x0 >= pip.x0 && c.x1 <= pip.x1 && c.y0 >= pip.y0 && c.y0 - pip.y1 <= cardW * 0.04);
+    return {rank, pip: stems.length ? mergeGlyph([pip, ...stems]) : pip};
   }
 
   // --- Classification ------------------------------------------------------
@@ -1110,7 +1122,11 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
 
   function readRank(glyph, cw) {
     const [[label, score], [, second] = [null, 0]] = matchGlyph(normalizeGlyph(glyph, cw), 'ranks');
-    return score >= RANK_MIN_SCORE && score - second >= RANK_MIN_MARGIN ? label : null;
+    const height = glyph.y1 - glyph.y0 + 1, width = glyph.x1 - glyph.x0 + 1;
+    const fill = glyph.pixels.length / (height * width);
+    const ok = (t) => score >= t.score && score - second >= t.margin &&
+      height >= t.minPx && width >= t.minAspect * height && fill >= t.minFill;
+    return RANK_ACCEPT.some(ok) ? label : null;
   }
 
   /** Dominant ink colour of the corner glyphs: 'green' | 'blue' | 'red' | 'black'. */
