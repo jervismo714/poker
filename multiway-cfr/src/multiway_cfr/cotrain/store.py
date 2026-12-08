@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 BASE_RE = re.compile(r"^base-v(\d+)\.ckpt\.xz$")
-CONTRIB_RE = re.compile(r"^contrib-v(\d+)-([A-Za-z0-9_]+)-(\d{8}T\d{6}Z)\.ckpt\.xz$")
+CONTRIB_RE = re.compile(r"^contrib-v(\d+)-([A-Za-z0-9_]+)-(\d{8}T\d{6}Z(?:-[0-9a-f]{6})?)\.ckpt\.xz$")
 STRATEGY = "strategy-latest.pkl.xz"
 
 
@@ -23,9 +23,10 @@ def meta_name(asset_name: str) -> str:
     return asset_name.removesuffix(".ckpt.xz") + ".json"
 
 
-def contrib_name(version: int, who: str, now: datetime | None = None) -> str:
+def contrib_name(version: int, who: str, token: str = "", now: datetime | None = None) -> str:
+    """``token`` makes the name unique per round, so a name that exists means *this* round is up."""
     stamp = (now or datetime.now(timezone.utc)).strftime("%Y%m%dT%H%M%SZ")
-    return f"contrib-v{version:04d}-{who}-{stamp}.ckpt.xz"
+    return f"contrib-v{version:04d}-{who}-{stamp}{'-' + token if token else ''}.ckpt.xz"
 
 
 def clean_name(raw: str) -> str:

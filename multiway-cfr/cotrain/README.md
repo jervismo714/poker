@@ -14,7 +14,7 @@ git clone https://github.com/jervismo714/poker
 cd poker/multiway-cfr
 python cotrain.py
 ```
-That downloads the latest shared bot, trains for 2 hours (`--minutes 60` for a different length),
+That downloads the latest shared bot, trains for 2 hours (`python cotrain.py --minutes 60` for a different length),
 uploads the result and, if the computer has enough memory, merges. The first run may open a
 browser or ask you to log in to GitHub. Leave the computer plugged in; it is kept awake while it runs.
 If you stop it with Ctrl+C, run the same command again and it continues.
@@ -41,7 +41,9 @@ commands there. If git cannot log in inside WSL, set the `GITHUB_TOKEN` variable
 ## Memory
 Training needs roughly 3.5 GB of free memory per million learned situations (about 9 GB now, and
 it grows). The command checks first and says so if the computer is too small. Merging needs about
-2.5 GB per million; small computers skip it automatically.
+2.5 GB per million (a GitHub Action runner has 16 GB on a public repository, so it stops fitting at
+roughly 5 million situations; the job then fails with a message and a bigger computer must run `merge`).
+Small computers skip the automatic merge.
 
 ## Merging
 Contributions wait on GitHub until merged. Any of these does it:
@@ -51,7 +53,9 @@ Contributions wait on GitHub until merged. Any of these does it:
 
 Work trained on an older shared version is still added to the newest one. Merging refuses
 (and says why) if the game rules or card grouping differ between computers, so keep everyone on
-the same code version (`git pull`).
+the same code version (`git pull`). A contribution that cannot be merged is renamed `rejected-...`
+or `orphan-...` (visible in `status`) so it never blocks the others; `merge --dry-run` shows the plan
+without changing anything.
 
 ## How it works (for reviewers)
 Files are assets of the GitHub release tagged `cotrain-data`: `base-vNNNN.ckpt.xz` (shared state,
@@ -59,9 +63,14 @@ about 50 MB), `contrib-vNNNN-<who>-<time>.ckpt.xz` (one per round) and a small `
 Training is the existing `multiway_cfr.train` run from the downloaded base; merging reuses
 `multiway_cfr.merge` (`base + sum of each contribution's change`, with its safeguards). The two newest
 bases are kept so a late contribution can be rebased. The files are public if the repository is.
+Contribution files carry a random id (kept in `.cotrain/id`) rather than your name; `--name` sets a label.
+Checkpoints are read with an unpickler that refuses to load any code, and downloads are checked
+against GitHub's SHA-256.
 Releases were chosen over git history (a 50 MB file per round would bloat the repo) and Git LFS
 (small free quota).
 
 ## Training dashboard on the web
-`python cotrain.py dashboard --every 10` (on the computer that makes `runs/dashboard.html`) publishes
-that page to GitHub Pages at https://jervismo714.github.io/poker/ every 10 minutes. It is view-only.
+`scripts/monitor.py` writes `runs/dashboard.html` (hover over any point to see its value).
+`python cotrain.py dashboard --every 10` publishes that page to GitHub Pages every 10 minutes at
+https://jervismo714.github.io/poker/multiway-cfr/dashboard/ . It only writes that one file on the
+`gh-pages` branch (one small commit per publish, never a force-push) and is view-only.

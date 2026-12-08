@@ -25,6 +25,8 @@ import math
 import pickle
 from pathlib import Path
 
+from . import safe_pickle
+
 _TOL = 1e-6
 
 
@@ -42,7 +44,7 @@ def _plain(value):
 
 
 def load_raw(path: Path) -> dict:
-    state = pickle.loads(Path(path).read_bytes())
+    state = safe_pickle.loads(Path(path).read_bytes())
     missing = {"cfg", "iteration", "nodes"} - set(state)
     if missing:
         raise MergeError(f"{path} is not a training checkpoint (missing {sorted(missing)}); "
@@ -126,17 +128,20 @@ def add_increments(merged: dict, base: dict, paths: list[Path]) -> list[int]:
             raise MergeError(f"{name} has identical contents to {seen[fp]}: its work would be counted twice")
         seen[fp] = name
         increments.append(state["iteration"] - base["iteration"])
+        for key, (reg, strat) in state["nodes"].items():  # check everything before changing anything
+            sizes = {len(reg), len(strat)}
+            for other in (base_nodes.get(key), merged.get(key)):
+                if other is not None:
+                    sizes.add(len(other[0]))
+            if len(sizes) != 1:
+                raise MergeError(f"{name}: infoset {key!r} has a different action count than the base")
         for key, (reg, strat) in state["nodes"].items():
             old = base_nodes.get(key)
             old_reg, old_strat = old if old is not None else (_zeros(len(reg)), _zeros(len(reg)))
-            if len(old_reg) != len(reg) or len(reg) != len(strat):
-                raise MergeError(f"{name}: infoset {key!r} has a different action count than the base")
             target = merged.get(key)
             if target is None:
                 target = merged[key] = (_zeros(len(reg)), _zeros(len(reg)))
             tr, ts = target
-            if len(tr) != len(reg):
-                raise MergeError(f"{name}: infoset {key!r} has a different action count than the target")
             for i in range(len(reg)):
                 tr[i] += reg[i] - old_reg[i]
                 ts[i] += strat[i] - old_strat[i]

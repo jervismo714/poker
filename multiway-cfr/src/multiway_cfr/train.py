@@ -20,7 +20,7 @@ import time
 from dataclasses import asdict
 from pathlib import Path
 
-from . import abstraction
+from . import abstraction, safe_pickle
 from .game import Config, initial_state
 from .mccfr import MCCFR, Node
 from .merge import fingerprint
@@ -91,7 +91,7 @@ def save_checkpoint(solver: MCCFR, cfg: Config, path: Path, base_fp: str | None 
 
 
 def read_checkpoint(path: Path) -> dict:
-    return pickle.loads(path.read_bytes())
+    return safe_pickle.loads(path.read_bytes())
 
 
 def _config(raw: dict) -> Config:
@@ -112,7 +112,7 @@ def save_strategy(solver: MCCFR, cfg: Config, path: Path) -> None:
 
 
 def load_strategy(path: Path) -> tuple[dict[str, list[float]], Config]:
-    state = pickle.loads(path.read_bytes())
+    state = safe_pickle.loads(path.read_bytes())
     return state["strategy"], _config(state["cfg"])
 
 

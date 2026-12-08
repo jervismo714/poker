@@ -1,7 +1,8 @@
 """Publish the training dashboard as a static page on GitHub Pages (branch ``gh-pages``).
 
-The branch only ever holds the latest page, as one commit that is replaced on each publish,
-so it never grows. Git's own saved GitHub login is used for the push.
+Only ``multiway-cfr/dashboard/index.html`` is written; anything else already on the branch
+(for example another project's site) is left alone, and nothing is force-pushed. Git's own
+saved GitHub login is used for the push. Each publish adds one small commit.
 """
 
 from __future__ import annotations
@@ -17,32 +18,44 @@ from pathlib import Path
 from .github import API, GitHubError, Release
 
 BRANCH = "gh-pages"
+PAGE_PATH = Path("multiway-cfr/dashboard/index.html")
 
 
-def _git(cwd: Path, *args: str) -> None:
+def _git(cwd: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess:
     done = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
-    if done.returncode != 0:
+    if check and done.returncode != 0:
         raise GitHubError(f"git {args[0]} failed: {(done.stderr or done.stdout).strip()[:300]}")
+    return done
 
 
 def publish(page: Path, repo: str) -> None:
     if not page.exists():
         raise GitHubError(f"{page} does not exist yet; is training (and its dashboard) running?")
+    url = f"https://github.com/{repo}.git"
     with tempfile.TemporaryDirectory() as tmp_name:
-        tmp = Path(tmp_name)
-        shutil.copyfile(page, tmp / "index.html")
-        (tmp / ".nojekyll").write_text("")
-        _git(tmp, "init", "-q", "-b", BRANCH)
+        tmp = Path(tmp_name) / "pages"
+        cloned = subprocess.run(["git", "clone", "-q", "--depth", "1", "--branch", BRANCH, url, str(tmp)],
+                                capture_output=True, text=True)
+        if cloned.returncode != 0:  # no such branch yet: start it
+            tmp.mkdir()
+            _git(tmp, "init", "-q", "-b", BRANCH)
+            _git(tmp, "remote", "add", "origin", url)
+        target = tmp / PAGE_PATH
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(page, target)
+        (tmp / ".nojekyll").touch()
         _git(tmp, "add", "-A")
+        if _git(tmp, "diff", "--cached", "--quiet", check=False).returncode == 0:
+            return  # nothing changed
         _git(tmp, "-c", "user.name=cotrain", "-c", "user.email=cotrain@users.noreply.github.com",
              "commit", "-q", "-m", "Update training dashboard")
-        _git(tmp, "push", "-q", "--force", f"https://github.com/{repo}.git", f"HEAD:{BRANCH}")
+        _git(tmp, "push", "-q", "origin", f"HEAD:{BRANCH}")
 
 
 def enable_pages(release: Release, repo: str) -> str:
     """Turn on Pages for the branch (needs admin rights; harmless if already on)."""
     owner, name = repo.split("/")
-    url = f"https://{owner}.github.io/{name}/"
+    url = f"https://{owner}.github.io/{name}/{PAGE_PATH.parent.as_posix()}/"
     body = json.dumps({"source": {"branch": BRANCH, "path": "/"}}).encode()
     try:
         release._request("POST", f"{API}/repos/{repo}/pages", data=body,

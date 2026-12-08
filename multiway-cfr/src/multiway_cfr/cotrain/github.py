@@ -6,6 +6,7 @@ an environment variable, the ``gh`` login, or the login git already uses for Git
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import shutil
@@ -114,7 +115,7 @@ class Release:
                         "do not edit by hand."})
         return self._info
 
-    def assets(self) -> dict[str, dict]:
+    def _all_assets(self) -> dict[str, dict]:
         out: dict[str, dict] = {}
         page = 1
         while True:
@@ -125,19 +126,31 @@ class Release:
                 return out
             page += 1
 
+    def assets(self) -> dict[str, dict]:
+        """Finished uploads only (a cut-off upload leaves an unusable half-asset)."""
+        return {n: a for n, a in self._all_assets().items() if a.get("state", "uploaded") == "uploaded"}
+
     def download(self, asset: dict, dest: Path) -> None:
+        """Download and verify (size, and SHA-256 when GitHub reports one)."""
         tmp = dest.with_suffix(dest.suffix + ".part")
+        digest = hashlib.sha256()
         with self._request("GET", asset["url"], headers={"Accept": "application/octet-stream"}) as resp, \
                 tmp.open("wb") as out:
-            shutil.copyfileobj(resp, out, 1 << 20)
-        if tmp.stat().st_size != asset["size"]:
+            while chunk := resp.read(1 << 20):
+                digest.update(chunk)
+                out.write(chunk)
+        expected = (asset.get("digest") or "").removeprefix("sha256:")
+        if tmp.stat().st_size != asset["size"] or (expected and digest.hexdigest() != expected):
             tmp.unlink()
-            raise GitHubError(f"download of {asset['name']} was cut short; run the command again")
+            raise GitHubError(f"download of {asset['name']} is damaged or incomplete; run the command again")
         tmp.replace(dest)
 
     def upload(self, path: Path, name: str) -> None:
         """Upload ``path`` as ``name``. Raises ``AlreadyExists`` if that name is taken."""
         release_id = self.ensure(create=True)["id"]
+        leftover = self._all_assets().get(name)
+        if leftover is not None and leftover.get("state", "uploaded") != "uploaded":
+            self.delete(leftover)  # debris of an earlier cut-off upload
         url = f"{UPLOADS}/repos/{self.repo}/releases/{release_id}/assets?name={name}"
         try:
             with path.open("rb") as f:
@@ -147,6 +160,9 @@ class Release:
             if "422" in str(exc) and "already_exists" in str(exc):
                 raise AlreadyExists(name) from exc
             raise
+
+    def rename(self, asset: dict, new_name: str) -> None:
+        self._json("PATCH", asset["url"], {"name": new_name})
 
     def delete(self, asset: dict) -> None:
         self._request("DELETE", asset["url"]).close()
