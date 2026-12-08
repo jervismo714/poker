@@ -176,8 +176,8 @@ def score_card(rows: list[dict]) -> str:
         line.append(f"{cx:.1f},{y(s):.1f}")
         marks += (f'<path class="err" d="M{cx:.1f} {y(hi):.1f}V{y(lo):.1f}M{cx - 4:.1f} {y(hi):.1f}h8'
                   f'M{cx - 4:.1f} {y(lo):.1f}h8"/><circle class="end" cx="{cx:.1f}" cy="{y(s):.1f}" r="5">'
-                  f"<title>{r['iterations']:,} iterations: {s:.0f} (range {lo:.0f} to {hi:.0f}), "
-                  f"{time.strftime('%H:%M', time.localtime(r['at']))}</title></circle>")
+                  f"<title>Score {s:.0f} (range {lo:.0f} to {hi:.0f}) at "
+                  f"{time.strftime('%H:%M', time.localtime(r['at']))}, {r['iterations']:,} iterations</title></circle>")
     return (f'<section><h2>Strength score (0 to 100)</h2><div class="score">{score:.0f}'
             f"<small> range {low:.0f} to {high:.0f}</small></div><p>{explain}</p>"
             f'<svg viewBox="0 0 {w} {h}" role="img" aria-label="Strength score over iterations">{grid}'
@@ -200,7 +200,7 @@ p{color:var(--muted);margin:0 0 16px}
 .tile span,.tile small{display:block;color:var(--muted)}.tile strong{display:block;font-size:26px;margin:2px 0}
 section{margin-bottom:12px}.score{font-size:48px;font-weight:600}.score small{font-size:14px;font-weight:400;color:var(--muted)}svg{width:100%;height:auto}
 polyline{fill:none;stroke:var(--line);stroke-width:2;stroke-linejoin:round}
-.end{fill:var(--line);stroke:var(--card);stroke-width:2}.hit{fill:transparent;r:10px}.hit:hover{fill:var(--line)}
+.end{fill:var(--line);stroke:var(--card);stroke-width:2}.hit{fill:transparent;r:10px}.hit:hover{fill:var(--line)}.end{r:6px;cursor:pointer}.end:hover{r:9px}
 #tip{position:fixed;display:none;pointer-events:none;background:var(--ink);color:var(--bg);padding:6px 9px;border-radius:6px;font-size:13px;max-width:320px;z-index:9}
 .grid{stroke:var(--grid)}.zero{stroke:var(--muted);stroke-dasharray:4 3}.err{stroke:var(--line);stroke-width:1.5;fill:none}text{fill:var(--muted);font-size:11px}
 .bar{height:8px;border-radius:4px;background:var(--grid);margin-top:6px}.bar i{display:block;height:8px;border-radius:4px;background:var(--line)}
