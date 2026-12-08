@@ -17,8 +17,10 @@
 })(typeof self !== 'undefined' ? self : this, function (TEMPLATES) {
   'use strict';
 
-  const RANK_MIN_SCORE = 0.75;
-  const RANK_MIN_MARGIN = 0.08;
+  // A rank is accepted on a strong match, or on a weaker match that is far ahead of every other rank
+  // (typefaces unlike the templates, such as ClubGG's slanted "10", score ~0.6 but lead by ~0.35).
+  // Across fonts outside the template set, wrong top matches never led by more than ~0.1.
+  const RANK_ACCEPT = [{score: 0.75, margin: 0.08}, {score: 0.5, margin: 0.2}];
   const SUIT_MIN_SCORE = 0.75;
   const SUIT_MIN_MARGIN = 0.06;
   // Suits each ink colour can be. Shape must agree, so a skin with navy spades or teal clubs reads
@@ -181,7 +183,12 @@
     const rank = mergeGlyph(rankParts);
     const pip = big.find((c) => !rankParts.includes(c) && c.y0 > rank.y1 - 2 &&
       overlap(c.x0, c.x1, rank.x0 - cardW * 0.05, rank.x1 + cardW * 0.05) > 0);
-    return {rank, pip: pip || null};
+    if (!pip) return {rank, pip: null};
+    // A thin club stem can come apart from the pip after anti-aliasing: take back any small piece
+    // that sits inside the pip's columns and touches or nearly touches it from below.
+    const stems = comps.filter((c) => c !== pip && !rankParts.includes(c) && c.n < pip.n &&
+      c.x0 >= pip.x0 && c.x1 <= pip.x1 && c.y0 >= pip.y0 && c.y0 - pip.y1 <= cardW * 0.04);
+    return {rank, pip: stems.length ? mergeGlyph([pip, ...stems]) : pip};
   }
 
   // --- Classification ------------------------------------------------------
@@ -244,7 +251,7 @@
 
   function readRank(glyph, cw) {
     const [[label, score], [, second] = [null, 0]] = matchGlyph(normalizeGlyph(glyph, cw), 'ranks');
-    return score >= RANK_MIN_SCORE && score - second >= RANK_MIN_MARGIN ? label : null;
+    return RANK_ACCEPT.some((t) => score >= t.score && score - second >= t.margin) ? label : null;
   }
 
   /** Dominant ink colour of the corner glyphs: 'green' | 'blue' | 'red' | 'black'. */

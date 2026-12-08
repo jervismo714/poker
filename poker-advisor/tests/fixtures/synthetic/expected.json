@@ -1,0 +1,86 @@
+[
+ {
+  "file": "00-LiberationSans-BoldItalic-4colour.png",
+  "hole": [
+   "8c",
+   "Ac"
+  ],
+  "board": [
+   "8h",
+   "2h",
+   "6c",
+   "Tc",
+   "9s"
+  ]
+ },
+ {
+  "file": "01-LiberationSerif-Bold-2colour.png",
+  "hole": [
+   "4c",
+   "Jc"
+  ],
+  "board": [
+   "Ac",
+   "3c",
+   "6c",
+   "3s",
+   "9s"
+  ]
+ },
+ {
+  "file": "02-DejaVuSansMono-Bold-4colour.png",
+  "hole": [
+   "2s",
+   "3d"
+  ],
+  "board": [
+   "Ah",
+   "7s",
+   "4h",
+   "Qh",
+   "6s"
+  ]
+ },
+ {
+  "file": "03-FreeSansBoldOblique-2colour.png",
+  "hole": [
+   "5s",
+   "Jd"
+  ],
+  "board": [
+   "Th",
+   "4c",
+   "7s",
+   "Jh",
+   "9h"
+  ]
+ },
+ {
+  "file": "04-Caladea-Bold-4colour.png",
+  "hole": [
+   "5s",
+   "6s"
+  ],
+  "board": [
+   "3h",
+   "Kh",
+   "8d",
+   "9h",
+   "4d"
+  ]
+ },
+ {
+  "file": "05-DejaVuSerif-Bold-2colour.png",
+  "hole": [
+   "Js",
+   "6c"
+  ],
+  "board": [
+   "Ks",
+   "7h",
+   "Kc",
+   "Qd",
+   "Td"
+  ]
+ }
+]

@@ -1,0 +1,26 @@
+name: advisor-tests
+
+# Runs the poker-advisor test suite (scanner fixtures included) on every change to it.
+on:
+  pull_request:
+    paths: ["poker-advisor/**", ".github/workflows/advisor-tests.yml"]
+  push:
+    branches: [main]
+    paths: ["poker-advisor/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: poker-advisor
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: node --test tests/*.test.js

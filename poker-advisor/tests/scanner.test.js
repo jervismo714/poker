@@ -5,10 +5,13 @@ const {decodePng} = require('./png.js');
 const V = require('./variants.js');
 const {scan, readCard} = require('../src/scanner.js');
 
-// Jervis's screenshots: file name -> [hole, board].
+// Jervis's screenshots (ClubGG, iPhone, portrait): file name -> [hole, board]. Every real screenshot
+// that ever scanned wrong belongs here; see SCANNER.md for what the set should cover.
 const FIXTURES = {
   'table-qd6c-3c5sAs3s.png': [['Qd', '6c'], ['3c', '5s', 'As', '3s']],
   'table-5c2s-Qc7c4sKd.png': [['5c', '2s'], ['Qc', '7c', '4s', 'Kd']],
+  'clubgg-QsTd-preflop.png': [['Qs', 'Td'], []],
+  'clubgg-Ah9h-preflop.png': [['Ah', '9h'], []],
 };
 const load = (name) => decodePng(path.join(__dirname, 'fixtures', name));
 const TABLE = load('table-qd6c-3c5sAs3s.png');
@@ -56,6 +59,19 @@ for (const [file, [HOLE, BOARD]] of Object.entries(FIXTURES)) {
     });
   }
 }
+
+test('synthetic tables in typefaces outside the template set: never wrong, mostly read', () => {
+  const dir = path.join(__dirname, 'fixtures', 'synthetic');
+  let total = 0, read = 0;
+  for (const {file, hole, board} of require(path.join(dir, 'expected.json'))) {
+    const img = decodePng(path.join(dir, file));
+    assertNeverWrong(img, [hole, board], file);
+    const got = scan(img);
+    for (const c of [...got.hole, ...got.board]) { total++; if (c.rank && c.suit) read++; }
+  }
+  assert.strictEqual(total, 42);
+  assert.ok(read / total >= 0.9, `read ${read} of ${total} cards`);
+});
 
 test('two cards read as the same card are both flagged and left unknown', () => {
   const [first, , , last] = scan(TABLE).board.map((c) => c.box);
