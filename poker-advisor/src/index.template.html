@@ -347,7 +347,7 @@ details{font-size:14px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
     const maxScan = Math.round(h * 0.15);
     return best.map(r => {
       const reg = cardExtent(r.x, r.y, r.w, maxScan);
-      return {region: reg, suit: guessSuit(reg)};
+      return {region: reg, suit: guessSuit(reg), rank: guessRank(reg)};
     });
   }
 
@@ -356,19 +356,23 @@ details{font-size:14px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
     const y0 = Math.max(0, scanY - maxH);
     const y1 = Math.min(scanCvs.height, scanY + maxH);
     const col = scanCtx.getImageData(cx, y0, 1, y1 - y0).data;
-    let top = scanY - y0, bot = scanY - y0;
-    while (top > 0 && col[(top-1)*4] > 180 && col[(top-1)*4+1] > 180 && col[(top-1)*4+2] > 180) top--;
-    while (bot < col.length/4-1 && col[(bot+1)*4] > 180 && col[(bot+1)*4+1] > 180 && col[(bot+1)*4+2] > 180) bot++;
-    return {x, y: y0 + top, w: cardW, h: bot - top + 1};
+    let topWhite = -1, botWhite = -1;
+    for (let py = 0; py < (y1 - y0); py++) {
+      const idx = py * 4;
+      if (col[idx] > 180 && col[idx+1] > 180 && col[idx+2] > 180) {
+        if (topWhite < 0) topWhite = py;
+        botWhite = py;
+      }
+    }
+    if (topWhite < 0) {
+      const cardH = Math.round(cardW * 1.4);
+      return {x, y: scanY - Math.round(cardH / 2), w: cardW, h: cardH};
+    }
+    return {x, y: y0 + topWhite, w: cardW, h: botWhite - topWhite + 1};
   }
 
   function guessSuit(reg) {
-    const cx = Math.round(reg.x + reg.w * 0.2);
-    const cy = Math.round(reg.y + reg.h * 0.2);
-    const cw = Math.round(reg.w * 0.6);
-    const ch = Math.round(reg.h * 0.6);
-    if (cw < 2 || ch < 2) return null;
-    const data = scanCtx.getImageData(cx, cy, cw, ch).data;
+    const data = scanCtx.getImageData(reg.x, reg.y, reg.w, reg.h).data;
     let gc = 0, bc = 0, rc = 0, dc = 0;
     for (let i = 0; i < data.length; i += 4) {
       const r = data[i], g = data[i+1], b = data[i+2];
@@ -385,25 +389,68 @@ details{font-size:14px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
     return m < 2 ? null : 'cdhs'[c.indexOf(m)];
   }
 
+  function guessRank(reg) {
+    const data = scanCtx.getImageData(reg.x, reg.y, reg.w, reg.h).data;
+    const SLICES = 7;
+    const sliceH = Math.floor(reg.h / SLICES);
+    if (sliceH < 2) return null;
+    const profile = [];
+    for (let s = 0; s < SLICES; s++) {
+      let ink = 0, total = 0;
+      for (let py = s * sliceH; py < (s + 1) * sliceH; py++) {
+        for (let px = 0; px < reg.w; px++) {
+          const i = (py * reg.w + px) * 4;
+          const r = data[i], g = data[i+1], b = data[i+2];
+          total++;
+          if (r > 170 && g > 170 && b > 170) continue;
+          ink++;
+        }
+      }
+      profile.push(total > 0 ? ink / total : 0);
+    }
+    const totalInk = profile.reduce((a, v) => a + v, 0);
+    if (totalInk < 0.5) return null;
+    const topHalf = profile[0] + profile[1] + profile[2];
+    const botHalf = profile[4] + profile[5] + profile[6];
+    const topRatio = topHalf / (totalInk || 1);
+    const botRatio = botHalf / (totalInk || 1);
+    const midPeak = profile[3] / (Math.max(...profile) || 1);
+    const topPeak = Math.max(profile[0], profile[1]) / (Math.max(...profile) || 1);
+    const botPeak = Math.max(profile[5], profile[6]) / (Math.max(...profile) || 1);
+    const leftData = scanCtx.getImageData(reg.x, reg.y, Math.round(reg.w * 0.4), reg.h).data;
+    const rightData = scanCtx.getImageData(reg.x + Math.round(reg.w * 0.6), reg.y, Math.round(reg.w * 0.4), reg.h).data;
+    let leftInk = 0, rightInk = 0;
+    for (let i = 0; i < leftData.length; i += 4) { if (!(leftData[i]>170 && leftData[i+1]>170 && leftData[i+2]>170)) leftInk++; }
+    for (let i = 0; i < rightData.length; i += 4) { if (!(rightData[i]>170 && rightData[i+1]>170 && rightData[i+2]>170)) rightInk++; }
+    const leftRatio = leftInk / (leftInk + rightInk || 1);
+    return null;
+  }
+
   function showScanResults(boardCards, holeCards) {
     const ui = $('scanUI');
-    ui.classList.remove('hidden');
     ui._cards = [...holeCards, ...boardCards];
     ui._nHole = holeCards.length;
-    ui._ranks = ui._cards.map(() => null);
+    ui._ranks = ui._cards.map(c => c.rank);
     ui._suits = ui._cards.map(c => c.suit);
+    const allSuits = ui._suits.every(s => s !== null);
+    const allRanks = ui._ranks.every(r => r !== null);
+    if (allSuits && allRanks) { applyScan(); return; }
+    ui.classList.remove('hidden');
     const RANKS = 'A K Q J T 9 8 7 6 5 4 3 2'.split(' ');
     const section = (title, cards, offset) => cards.length === 0 ? '' :
-      `<div class="scanTitle">${title} (${cards.length} found). Tap suit & rank for each:</div>` +
+      `<div class="scanTitle">${title} (${cards.length} found).${allSuits ? ' Tap the rank:' : ' Tap suit & rank:'}</div>` +
       `<div class="scanCards">${cards.map((c, j) => {
         const i = offset + j;
-        return `<div class="scanCard" data-i="${i}">` +
+        const suitHtml = allSuits ? `<div class="scanSuit suit-${c.suit}">${SUIT_SYM[c.suit]}</div>` :
           `<div class="scanSuits">${['c','d','h','s'].map(s => {
-            const sym = SUIT_SYM[s];
             const cls = 'suit-' + s + (c.suit === s ? ' on' : '');
-            return `<button class="${cls}" data-s="${s}" data-ci="${i}">${sym}</button>`;
-          }).join('')}</div>` +
-          `<div class="scanRanks">${RANKS.map(r => `<button data-r="${r}" data-ci="${i}">${r}</button>`).join('')}</div></div>`;
+            return `<button class="${cls}" data-s="${s}" data-ci="${i}">${SUIT_SYM[s]}</button>`;
+          }).join('')}</div>`;
+        return `<div class="scanCard" data-i="${i}">${suitHtml}` +
+          `<div class="scanRanks">${RANKS.map(r => {
+            const on = c.rank === r ? ' on' : '';
+            return `<button data-r="${r}" data-ci="${i}"${on}>${r}</button>`;
+          }).join('')}</div></div>`;
       }).join('')}</div>`;
     ui.innerHTML = section('Your cards', holeCards, 0) + section('Board cards', boardCards, holeCards.length) +
       `<div class="row"><button class="reset" id="scanCancel">Cancel</button><button class="big" id="scanApply" disabled>Apply</button></div>`;
@@ -422,7 +469,9 @@ details{font-size:14px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
           e.target.classList.add('on');
           ui._ranks[+ci] = e.target.dataset.r;
         }
-        $('scanApply').disabled = ui._ranks.some(x => !x) || ui._suits.some(x => !x);
+        const ready = !ui._ranks.some(x => !x) && !ui._suits.some(x => !x);
+        if (ready) { applyScan(); return; }
+        $('scanApply').disabled = !ready;
       }
       if (e.target.id === 'scanApply') applyScan();
     };
