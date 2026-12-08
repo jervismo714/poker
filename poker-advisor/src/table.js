@@ -49,5 +49,46 @@
     return {opps: live.length, facing: bets.length > 1 ? 'threebet' : 'raise', raiseTo: top, callers: calls};
   }
 
-  return {ACTIONS, defaultActions, deriveInputs};
+  const half = (x) => Math.round(x * 2) / 2;
+
+  /**
+   * What the seat at `index` is sizing over, in big blinds: `bet` is the largest bet of the *other* seats
+   * (preflop at least the 1 BB big blind) and `pot` the pot without this seat's own chips, so a seat's
+   * own screenshot bet is never counted as the bet it is raising. Postflop `pot` is the page's pot (it
+   * includes the bets in front when `potIncl`); preflop the page's pot box is ignored (it is not kept
+   * current) and the pot is the blinds (1.5) plus every other bet above one big blind.
+   */
+  function sizingContext({postflop, seats, index, pot, potIncl}) {
+    const others = seats.filter((_, i) => i !== index).map((s) => s.bet || 0);
+    const bet = Math.max(0, ...others);
+    if (!postflop) return {bet: Math.max(1, bet), pot: 1.5 + others.filter((b) => b > 1).reduce((a, b) => a + b, 0)};
+    const own = seats[index].bet || 0;
+    return {bet, pot: potIncl ? pot - own : pot + others.reduce((a, b) => a + b, 0)};
+  }
+
+  /**
+   * Quick "bet or raise to" sizes in big blinds: `[{label, value}]`. `pot` is the pot without the sizing
+   * player's own chips (it includes `bet`, the bet being raised; 0 if none), `stack` the most that can go
+   * in (null: unknown). A fraction f of the pot is sized as a raise after calling: `bet + f * (pot + bet)`,
+   * so `pot` itself is a pot-sized raise. Preflop adds open sizes and 3x. Sizes are rounded to half a big
+   * blind; repeats, sizes above the stack and sizes below a legal minimum raise are left out; postflop
+   * all-in is always offered.
+   */
+  function betSizes({postflop, pot, bet = 0, stack = null}) {
+    const raise = (f) => bet + f * (pot + bet);
+    const sizes = postflop
+      ? [['⅓ pot', raise(1 / 3)], ['½ pot', raise(1 / 2)], ['⅔ pot', raise(2 / 3)], ['pot', raise(1)]]
+      : [['2 BB', 2], ['2.5 BB', 2.5], ['3 BB', 3], ['4 BB', 4], ['3x', 3 * bet], ['pot', raise(1)]];
+    const minTo = bet + Math.max(bet, 1);
+    const out = [], seen = new Set();
+    for (const [label, raw] of sizes) {
+      const value = half(raw);
+      if (value < minTo || seen.has(value) || (stack !== null && value > stack)) continue;
+      seen.add(value); out.push({label, value});
+    }
+    if (postflop && stack !== null && stack > 0 && !seen.has(stack)) out.push({label: 'all-in', value: stack});
+    return out;
+  }
+
+  return {ACTIONS, defaultActions, deriveInputs, sizingContext, betSizes};
 });

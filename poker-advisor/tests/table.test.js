@@ -46,3 +46,23 @@ test('a fold is never guessed with chips in front or when the card backs are unc
   const acts = T.defaultActions([hero(), seat({hasCards: false, bet: 2}), seat({hasCards: false, backsUnclear: true}), seat({hasCards: false})]);
   assert.deepStrictEqual(acts.slice(1).map((a) => a.action), ['raise', 'in', 'fold']);
 });
+
+test('bet sizes: preflop opens, 3x and pot raise; postflop fractions and all-in; capped and legal', () => {
+  const val = (list) => list.map((s) => [s.label, s.value]);
+  assert.deepStrictEqual(val(T.betSizes({postflop: false, pot: 1.5, bet: 1, stack: 100})), [['2 BB', 2], ['2.5 BB', 2.5], ['3 BB', 3], ['4 BB', 4], ['pot', 3.5]], 'a pot-sized open is 3.5 BB');
+  assert.deepStrictEqual(val(T.betSizes({postflop: false, pot: 4.5, bet: 3, stack: 100})), [['3x', 9], ['pot', 10.5]], 'over a 3 BB open only legal raises remain');
+  assert.deepStrictEqual(val(T.betSizes({postflop: true, pot: 10, bet: 0, stack: 100})), [['⅓ pot', 3.5], ['½ pot', 5], ['⅔ pot', 6.5], ['pot', 10], ['all-in', 100]]);
+  assert.deepStrictEqual(val(T.betSizes({postflop: true, pot: 150, bet: 50, stack: 1000})).slice(-3), [['⅔ pot', 183.5], ['pot', 250], ['all-in', 1000]], 'facing a 50 bet into 100: pot raise is 250');
+  assert.deepStrictEqual(val(T.betSizes({postflop: true, pot: 10, bet: 0, stack: 6})).map((s) => s[1]), [3.5, 5, 6], 'sizes above the stack are dropped, all-in is the stack');
+  assert.ok(T.betSizes({postflop: true, pot: 10, stack: null}).every((s) => s.label !== 'all-in'), 'no all-in without a known stack');
+  assert.ok(T.betSizes({postflop: true, pot: 4, bet: 2, stack: 100}).every((s) => s.label === 'all-in' || s.value >= 4), 'below a min raise is dropped');
+});
+
+test('sizing context: a seat never raises over its own screenshot bet', () => {
+  const seats = [{hero: true, bet: null}, {bet: 2}];
+  assert.deepStrictEqual(T.sizingContext({postflop: true, seats, index: 1, pot: 4, potIncl: true}), {bet: 0, pot: 2});
+  assert.deepStrictEqual(T.sizingContext({postflop: true, seats, index: 1, pot: 2, potIncl: false}), {bet: 0, pot: 2});
+  assert.deepStrictEqual(T.sizingContext({postflop: false, seats, index: 1, pot: 99, potIncl: true}), {bet: 1, pot: 1.5}, 'preflop ignores the pot box');
+  const three = [{hero: true, bet: 3}, {bet: 0}, {bet: 1}];
+  assert.deepStrictEqual(T.sizingContext({postflop: false, seats: three, index: 1, pot: 0, potIncl: true}), {bet: 3, pot: 4.5});
+});

@@ -23,7 +23,7 @@ const tapTargets = () => [...document.querySelectorAll('button, input:not([type=
   .filter((el) => el.tagName !== 'LABEL' || el.querySelector('input[type=checkbox]'))
   .filter((el) => !(el.tagName === 'INPUT' && el.type === 'checkbox'))
   .filter((el) => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden')
-  .map((el) => { const r = el.getBoundingClientRect(); return {name: `${el.tagName.toLowerCase()}#${el.id || ''}.${el.className || ''} "${(el.textContent || el.value || '').trim().slice(0, 20)}"`, w: r.width, h: r.height}; });
+  .map((el) => { el.scrollIntoView({block: 'center'}); const r = el.getBoundingClientRect(); return {name: `${el.tagName.toLowerCase()}#${el.id || ''}.${el.className || ''} "${(el.textContent || el.value || '').trim().slice(0, 20)}"`, w: r.width, h: r.height}; });
 
 async function withPage(viewport, fn) {
   const browser = await playwright.chromium.launch({executablePath: chrome, args: ['--no-sandbox']});
@@ -217,6 +217,7 @@ test('a scan shows the opponent seat; tapping it lets you set what they did', {s
     const seat = '#seatMap .seat:not(.hero)';
     assert.strictEqual((await page.$$(seat)).length, 1);
     assert.match(await page.textContent(seat), /Bet \/ raise 2/);
+    assert.ok(await page.$eval(seat, (el) => { el.scrollIntoView({block: 'center'}); const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }), 'nothing (the hero seat) covers the opponent button');
     await page.tap(seat);
     await page.waitForSelector('#seatSheet:not(.hidden)');
     const small = (await page.evaluate(tapTargets)).filter((t) => (t.w < MIN || t.h < MIN) && /seat/i.test(t.name));
@@ -265,5 +266,21 @@ test('changing a hole card of a hand with no board does not open the flop picker
     await page.tap('#holeSlots .slot[data-i="0"]');
     await page.tap('#cardGrid [aria-label="Q of spades"]'); // a change, not a fill
     assert.ok(await page.$eval('#cardSheet', (e) => e.classList.contains('hidden')));
+  });
+});
+
+test('the raise sheet offers one-tap bet sizes that fill the amount', {skip}, async () => {
+  await withPage({width: 360, height: 740}, async (page) => {
+    await page.setInputFiles('#scanFile', SCREENSHOT); // flop, pot 4, opponent 2 in front
+    await page.waitForSelector('#scanFix');
+    await page.tap('#seatMap .seat:not(.hero)');
+    await page.tap('#seatActs >> text=Bet or raise to');
+    const sizes = await page.$$eval('#seatSizes button', (bs) => bs.map((b) => [b.textContent.replace('✓ ', ''), Math.round(b.getBoundingClientRect().height)]));
+    assert.ok(sizes.length >= 4 && sizes.every(([, h]) => h >= 54), JSON.stringify(sizes));
+    await page.tap('#seatSizes button:text-is("pot")');
+    assert.strictEqual(await page.inputValue('#seatAmt'), '2', 'the opponent bet 2 into a pot of 2: a pot-sized bet is 2, not 8');
+    assert.match(await page.textContent('#seatSheetStatus'), /Bet \/ raise 2/);
+    await page.tap('#seatSizes button:text-is("all-in")');
+    assert.strictEqual(await page.inputValue('#seatAmt'), '99', 'all-in is the cap: hero 99, opponent 97 + 2 in front');
   });
 });
