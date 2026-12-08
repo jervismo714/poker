@@ -9,13 +9,19 @@ information set instead, which is safe but wastes some of the extra work.
     python -m multiway_cfr.merge mine.ckpt friend.ckpt --base shared.ckpt --out merged.ckpt
     python -m multiway_cfr.merge --info merged.ckpt
 
-Only the checkpoint format already written by ``train.py`` is read and written.
+Memory: merging needs roughly 2.5 GB of RAM per million infosets, so do not merge on a
+small machine while training is running on it.
+
+Only the checkpoint format already written by ``train.py`` is read and written
+(``abstraction`` and ``base_fp`` are optional extra keys that older code ignores).
 Inputs are never modified; the output is written atomically.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
+import math
 import pickle
 from pathlib import Path
 
@@ -44,6 +50,16 @@ def load_raw(path: Path) -> dict:
     return state
 
 
+def fingerprint(iteration: int, nodes: dict) -> str:
+    """Identity of a checkpoint's content (order-independent), used to track lineage."""
+    total = math.fsum(math.fsum(strat) for _, strat in nodes.values())
+    return hashlib.sha256(f"{iteration}:{len(nodes)}:{total:.6f}".encode()).hexdigest()[:16]
+
+
+def state_fingerprint(state: dict) -> str:
+    return fingerprint(state["iteration"], state["nodes"])
+
+
 def describe(state: dict) -> str:
     cfg = state["cfg"]
     return (f"{cfg['players']} players, {state['iteration']:,} iterations, "
@@ -63,24 +79,53 @@ def _zeros(n: int) -> list[float]:
     return [0.0] * n
 
 
-def merge_with_base(base: dict, others: list[tuple[str, dict]]) -> dict:
-    """base + sum over checkpoints of (checkpoint - base)."""
+def _check_descendant(base: dict, state: dict, name: str) -> None:
+    """A real descendant keeps every base infoset and never shrinks a strategy sum."""
+    base_nodes, nodes = base["nodes"], state["nodes"]
+    if state["iteration"] < base["iteration"] or not base_nodes.keys() <= nodes.keys():
+        raise MergeError(f"{name} is not a descendant of the base checkpoint "
+                         "(it is missing some of the base's infosets or has fewer iterations)")
+    base_fp = state.get("base_fp")
+    if base_fp is not None and base_fp != state_fingerprint(base):
+        raise MergeError(f"{name} was trained from a different base than the one given: "
+                         "it descends from an older shared checkpoint. Use the checkpoint it "
+                         "was resumed from as --base (merging against a stale base counts work twice)")
+    for key, (_, old_strat) in base_nodes.items():
+        strat = nodes[key][1]
+        if len(strat) != len(old_strat):
+            raise MergeError(f"{name}: infoset {key!r} has a different action count than the base")
+        if any(s < o - _TOL * (1.0 + abs(o)) for s, o in zip(strat, old_strat)):
+            raise MergeError(f"{name} is not a descendant of the base checkpoint "
+                             f"(strategy sums shrank at infoset {key!r})")
+
+
+def _reject_duplicates(paths: list[Path]) -> None:
+    resolved = [Path(p).resolve() for p in paths]
+    if len(set(resolved)) != len(resolved):
+        raise MergeError("the same checkpoint file was given more than once")
+
+
+def merge_with_base(base: dict, paths: list[Path]) -> dict:
+    """base + sum over checkpoints of (checkpoint - base). Inputs are loaded one at a time."""
+    _reject_duplicates(paths)
     base_nodes = base["nodes"]
     merged = {k: (list(r), list(s)) for k, (r, s) in base_nodes.items()}
-    increments = []
-    for name, state in others:
+    increments, seen = [], {}
+    for path in paths:
+        name = str(path)
+        state = load_raw(path)
         check_compatible(base, state, name)
-        if state["iteration"] < base["iteration"]:
-            raise MergeError(f"{name} has fewer iterations than the base: it is not a descendant of it")
+        _check_descendant(base, state, name)
+        fp = state_fingerprint(state)
+        if fp in seen:
+            raise MergeError(f"{name} has identical contents to {seen[fp]}: its work would be counted twice")
+        seen[fp] = name
         increments.append(state["iteration"] - base["iteration"])
         for key, (reg, strat) in state["nodes"].items():
             old = base_nodes.get(key)
             old_reg, old_strat = old if old is not None else (_zeros(len(reg)), _zeros(len(reg)))
             if len(old_reg) != len(reg) or len(reg) != len(strat):
                 raise MergeError(f"{name}: infoset {key!r} has a different action count than the base")
-            if any(s < o - _TOL * (1.0 + abs(o)) for s, o in zip(strat, old_strat)):
-                raise MergeError(f"{name} is not a descendant of the base checkpoint "
-                                 f"(strategy sums shrank at infoset {key!r})")
             target = merged.get(key)
             if target is None:
                 target = merged[key] = (_zeros(len(reg)), _zeros(len(reg)))
@@ -88,6 +133,7 @@ def merge_with_base(base: dict, others: list[tuple[str, dict]]) -> dict:
             for i in range(len(reg)):
                 tr[i] += reg[i] - old_reg[i]
                 ts[i] += strat[i] - old_strat[i]
+        del state
     for reg, _ in merged.values():
         for i, r in enumerate(reg):
             if r < 0.0:
@@ -97,13 +143,23 @@ def merge_with_base(base: dict, others: list[tuple[str, dict]]) -> dict:
             "nodes": merged, **_abstraction_field(base)}
 
 
-def merge_average(others: list[tuple[str, dict]]) -> dict:
+def merge_average(paths: list[Path]) -> dict:
     """Per-infoset mean over the checkpoints that visited it (no common base)."""
-    first = others[0][1]
+    _reject_duplicates(paths)
+    first = None
+    iteration = 0
+    seen: dict[str, str] = {}
     sums: dict[str, list] = {}
     counts: dict[str, int] = {}
-    for name, state in others:
+    for path in paths:
+        name, state = str(path), load_raw(path)
+        first = first or state
         check_compatible(first, state, name)
+        fp = state_fingerprint(state)
+        if fp in seen:
+            raise MergeError(f"{name} has identical contents to {seen[fp]}")
+        seen[fp] = name
+        iteration = max(iteration, state["iteration"])
         for key, (reg, strat) in state["nodes"].items():
             acc = sums.get(key)
             if acc is None:
@@ -118,8 +174,7 @@ def merge_average(others: list[tuple[str, dict]]) -> dict:
             counts[key] += 1
     nodes = {k: ([r / counts[k] for r in acc[0]], [s / counts[k] for s in acc[1]])
              for k, acc in sums.items()}
-    return {"cfg": first["cfg"], "iteration": max(s["iteration"] for _, s in others),
-            "nodes": nodes, **_abstraction_field(first)}
+    return {"cfg": first["cfg"], "iteration": iteration, "nodes": nodes, **_abstraction_field(first)}
 
 
 def _abstraction_field(state: dict) -> dict:
@@ -127,10 +182,9 @@ def _abstraction_field(state: dict) -> dict:
 
 
 def merge(paths: list[Path], base_path: Path | None = None) -> dict:
-    others = [(str(p), load_raw(p)) for p in paths]
     if base_path is not None:
-        return merge_with_base(load_raw(base_path), others)
-    return merge_average(others)
+        return merge_with_base(load_raw(base_path), paths)
+    return merge_average(paths)
 
 
 def write_checkpoint(state: dict, path: Path) -> None:
@@ -146,8 +200,10 @@ def write_strategy(state: dict, path: Path) -> None:
         return [round(s / total, 4) for s in strat] if total > 0 else [round(1 / len(strat), 4)] * len(strat)
 
     probs = {k: average(s) for k, (_, s) in state["nodes"].items()}
-    path.write_bytes(pickle.dumps({"cfg": state["cfg"], "strategy": probs},
-                                  protocol=pickle.HIGHEST_PROTOCOL))
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_bytes(pickle.dumps({"cfg": state["cfg"], "strategy": probs},
+                                 protocol=pickle.HIGHEST_PROTOCOL))
+    tmp.replace(path)
 
 
 def main() -> None:
@@ -165,7 +221,8 @@ def main() -> None:
         return
     if not args.checkpoints or args.out is None:
         parser.error("give at least one checkpoint and --out (or use --info)")
-    if args.out.exists() and args.out in [*args.checkpoints, args.base]:
+    inputs = {p.resolve() for p in [*args.checkpoints, args.base] if p is not None}
+    if any(o is not None and o.resolve() in inputs for o in (args.out, args.strategy_out)):
         parser.error("--out must not overwrite an input")
     if args.base is None and len(args.checkpoints) > 1:
         print("warning: no --base given, averaging instead of adding the new work")

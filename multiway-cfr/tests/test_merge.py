@@ -133,3 +133,56 @@ def test_strategy_pkl_is_rejected(runs, tmp_path):
 
 def test_signature_is_stable():
     assert abstraction.signature() == abstraction.signature()
+
+
+def test_same_file_twice_is_refused(runs):
+    paths, *_ = runs
+    with pytest.raises(MergeError, match="more than once"):
+        merge([paths["a"], paths["a"]], paths["base"])
+
+
+def test_renamed_copy_is_refused(runs, tmp_path):
+    import shutil
+    paths, *_ = runs
+    copy = tmp_path / "a_copy.ckpt"
+    shutil.copy(paths["a"], copy)
+    with pytest.raises(MergeError, match="identical contents"):
+        merge([paths["a"], copy], paths["base"])
+
+
+def test_truncated_checkpoint_is_refused(runs, tmp_path):
+    import pickle
+    paths, *_ = runs
+    state = pickle.loads(paths["a"].read_bytes())
+    keep = list(state["nodes"])[: len(state["nodes"]) // 10]
+    state["nodes"] = {k: state["nodes"][k] for k in keep}
+    truncated = tmp_path / "truncated.ckpt"
+    truncated.write_bytes(pickle.dumps(state))
+    with pytest.raises(MergeError, match="missing some of the base"):
+        merge([truncated], paths["base"])
+
+
+def test_stale_base_is_refused(runs, tmp_path):
+    from multiway_cfr.merge import fingerprint, state_fingerprint
+    paths, base, a, b = runs
+    round1 = tmp_path / "round1.ckpt"
+    write_checkpoint(merge([paths["a"], paths["b"]], paths["base"]), round1)
+    nodes, iteration, _ = load_checkpoint(round1)
+    c = train(nodes, iteration, seed=11)
+    round1_fp = fingerprint(iteration, nodes)
+    resumed = tmp_path / "c.ckpt"
+    save_checkpoint(c, CFG, resumed, base_fp=round1_fp)
+
+    with pytest.raises(MergeError, match="different base"):
+        merge([resumed], paths["base"])  # round 0 base: would count round 1 twice
+    assert merge([resumed], round1)["iteration"] == c.iteration
+
+    import pickle
+    assert state_fingerprint(pickle.loads(round1.read_bytes())) == round1_fp
+
+
+def test_fingerprint_ignores_key_order():
+    from multiway_cfr.merge import fingerprint
+    nodes = {"a": ([1.0], [2.0]), "b": ([0.0], [3.5])}
+    assert fingerprint(5, nodes) == fingerprint(5, dict(reversed(list(nodes.items()))))
+    assert fingerprint(5, nodes) != fingerprint(6, nodes)
