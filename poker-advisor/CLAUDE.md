@@ -3,3 +3,4 @@ JS core (`src/core.js`, UMD, no deps) + screenshot scanner (`src/scanner.js`, te
 - Cards are ints `rank*4+suit` (rank 0=2 .. 12=A).
 - Opponent ranges are assumptions (`PROFILES`, `OPEN_PCT`); keep them labelled as such in the UI.
 - Owner prefers clean, non-tutorial code. Never wire this to real-money sites.
+- `src/amounts.js` reads pot, call amount and stacks (gold/cyan figures, digit templates) from screenshots; the page counts in big blinds by default (`bb = 1`) and tapping any number box opens an on-screen pad. `tools/make_amount_fixtures.py` renders `tests/fixtures/amounts-synthetic.png`.

@@ -2,7 +2,7 @@
 from pathlib import Path
 
 ROOT = Path(__file__).parent
-MODULES = {"/*CORE*/": "core.js", "/*SCAN_TEMPLATES*/": "scan-templates.js", "/*SCANNER*/": "scanner.js"}
+MODULES = {"/*CORE*/": "core.js", "/*SCAN_TEMPLATES*/": "scan-templates.js", "/*SCANNER*/": "scanner.js", "/*AMOUNTS*/": "amounts.js"}
 
 page = (ROOT / "src/index.template.html").read_text()
 for marker, name in MODULES.items():

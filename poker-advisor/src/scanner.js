@@ -300,5 +300,5 @@
     return {hole, board};
   }
 
-  return {scan, readCard};
+  return {scan, readCard, normalizeGlyph, matchGlyph};
 });
