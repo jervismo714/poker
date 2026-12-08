@@ -81,11 +81,14 @@ def read_checkpoint(path: Path) -> dict:
     return pickle.loads(path.read_bytes())
 
 
+def _config(raw: dict) -> Config:
+    return Config(**{k: tuple(tuple(x) if isinstance(x, list) else x for x in v) if isinstance(v, (list, tuple)) else v
+                     for k, v in raw.items()})
+
+
 def load_checkpoint(path: Path) -> tuple[dict, int, Config]:
     state = read_checkpoint(path)
-    cfg = Config(**{k: tuple(tuple(x) if isinstance(x, list) else x for x in v) if isinstance(v, (list, tuple)) else v
-                    for k, v in state["cfg"].items()})
-    return state["nodes"], state["iteration"], cfg
+    return state["nodes"], state["iteration"], _config(state["cfg"])
 
 
 def save_strategy(solver: MCCFR, cfg: Config, path: Path) -> None:
@@ -97,9 +100,7 @@ def save_strategy(solver: MCCFR, cfg: Config, path: Path) -> None:
 
 def load_strategy(path: Path) -> tuple[dict[str, list[float]], Config]:
     state = pickle.loads(path.read_bytes())
-    cfg = Config(**{k: tuple(tuple(x) if isinstance(x, list) else x for x in v) if isinstance(v, (list, tuple)) else v
-                    for k, v in state["cfg"].items()})
-    return state["strategy"], cfg
+    return state["strategy"], _config(state["cfg"])
 
 
 def main() -> None:
@@ -130,8 +131,8 @@ def main() -> None:
     solver = _SOLVER = MCCFR(lambda: None, cfg.players, seed=args.seed)
     base_fp = None
     if ckpt.exists():
-        state = read_checkpoint(ckpt)
-        nodes, solver.iteration, _ = load_checkpoint(ckpt)
+        state = read_checkpoint(ckpt)  # unpickled once; its tables become the solver's
+        nodes, solver.iteration = state["nodes"], state["iteration"]
         # Keep the original root when resuming our own checkpoint after an interruption.
         base_fp = state.get("base_fp") or fingerprint(state["iteration"], nodes)
         del state  # the parent keeps only the live tables
