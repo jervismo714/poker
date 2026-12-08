@@ -11,3 +11,11 @@ python3 build.py                 # writes dist/index.html (single self-contained
 ```
 
 `src/core.js` holds all logic; `src/index.template.html` is the UI. Opponent-range assumptions are in `PROFILES` / `OPEN_PCT` in the core.
+
+## Trained bot (3-handed)
+
+A second panel plays the strategy trained by `multiway-cfr` for 3 players at 100bb. You tap the betting as it happens (nearest of the bot's bet sizes) and, when it is your turn, it shows the bot's action mix for your cards. Spots outside the bot's abstraction fall back to the rules-based advice above.
+
+- `src/trained.js` reads `dist/blueprint.mwb.gz` (about 3 MB, fetched at page load, gunzipped with `DecompressionStream`), rebuilds the card buckets and the abstract betting game, and looks up the average strategy. `tests/trained.test.js` checks it against vectors generated from the Python code (`tools/make_trained_vectors.py`).
+- The blueprint is written by `python -m multiway_cfr.export <snapshot.pkl[.xz]> dist/blueprint.mwb.gz`. `tools/refresh_blueprint.py <snapshot> [--push]` does that and commits the result; run it after each training snapshot.
+- The blueprint stores action probabilities only, no EVs.

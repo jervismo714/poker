@@ -72,6 +72,12 @@ details{font-size:14px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
 .scanSuits button.on{background:var(--accent);border-color:var(--accent)}
 .scanSuits button.suit-c,.scanSuits button.suit-s{color:var(--text)}
 .scanSuits button.suit-d,.scanSuits button.suit-h{color:#d52b2b}
+.tbLine{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0;min-height:30px}
+.tbLine span{background:var(--field);border-radius:14px;padding:3px 10px;font-size:14px}
+.tbLine span.street{background:transparent;color:var(--dim)}
+.tbOpt{display:grid;grid-template-columns:96px 1fr 44px;gap:8px;align-items:center;margin:6px 0;font-size:15px}
+.tbOpt .bar{margin:0}.tbOpt.pick b{color:var(--good)}
+.tbNote{font-size:13px;color:var(--dim);margin-top:8px}
 #posHint{color:var(--accent);text-transform:none;letter-spacing:0;font-size:14px;margin-left:6px}
 </style>
 </head>
@@ -139,6 +145,20 @@ details{font-size:14px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
     </div>
   </section>
 
+  <section id="trainedSec">
+    <h2>Trained bot <span id="tbMeta"></span></h2>
+    <div id="tbMsg" class="tbNote"></div>
+    <div id="tbBody" class="hidden">
+      <div class="tbNote">Tap each action as it happens, nearest size if the real bet is between sizes.</div>
+      <div class="tbLine" id="tbLine"></div>
+      <div id="tbTurn"></div>
+      <div class="chips" id="tbActions"></div>
+      <div id="tbAdvice"></div>
+      <div class="row"><button class="reset" id="tbUndo">Undo</button><button class="reset" id="tbClear">Clear line</button></div>
+    </div>
+    <div class="tbNote">Mix learned by self-play for 3 players at 100bb. It is not exploit-tuned and the card and bet sizes are coarse. Falls back to the rules-based advice above when a spot is missing.</div>
+  </section>
+
   <details>
     <summary>Assumptions and limits</summary>
     <ul>
@@ -153,6 +173,82 @@ details{font-size:14px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
 
 <script>
 /*CORE*/
+</script>
+<script>
+/*TRAINED*/
+</script>
+<script>
+(function () {
+  const C = PokerCore, T = PokerTrained;
+  const $ = (id) => document.getElementById(id);
+  const SEATS = ['BTN', 'SB', 'BB'];
+  const bb = (chips, cfg) => +(chips / cfg.big_blind).toFixed(2);
+  let blueprint = null, abstraction = null, loading = null, failed = null;
+  let line = '', last = null;
+
+  function load() {
+    if (loading) return;
+    loading = T.loadBlueprint('blueprint.mwb.gz').then((bp) => {
+      blueprint = bp;
+      abstraction = T.makeAbstraction(bp.header, C.evaluate);
+      const when = new Date(bp.header.exported_at * 1000).toLocaleString();
+      $('tbMeta').textContent = `(${(bp.header.iterations || 0).toLocaleString()} iterations, exported ${when})`;
+    }).catch((e) => { failed = `Could not load the trained bot: ${e.message}. Open the site over http(s), not as a file.`; })
+      .then(() => last && refresh(last));
+  }
+
+  function legal(game) { try { return T.describeActions(game); } catch (e) { return []; } }
+
+  function renderLine(cfg) {
+    let game = new T.Game(cfg), html = '';
+    for (const a of line) {
+      const opt = legal(game).find((o) => o.label === a);
+      const before = game.street;
+      html += `<span>${SEATS[game.toMove]} ${opt.name.toLowerCase()}${opt.to ? ' ' + bb(opt.to, cfg) + 'bb' : ''}</span>`;
+      game = game.apply(a);
+      if (!game.done && game.street !== before) html += `<span class="street">${['', 'flop', 'turn', 'river'][game.street]}</span>`;
+    }
+    $('tbLine').innerHTML = html || '<span class="street">no action yet (blinds 0.5 / 1bb)</span>';
+    return game;
+  }
+
+  function renderAdvice(game, state, cfg) {
+    const hole = state.hole.filter((c) => c !== null);
+    const board = state.board.filter((c) => c !== null);
+    $('tbAdvice').innerHTML = '';
+    if (game.done) return $('tbTurn').textContent = 'Hand over.';
+    $('tbTurn').innerHTML = `Action on <b>${SEATS[game.toMove]}</b>${game.toMove === state.posIndex ? ' (you)' : ''}`;
+    if (game.toMove !== state.posIndex) return;
+    if (hole.length < 2) return $('tbAdvice').innerHTML = '<div class="tbNote">Enter your cards to see the trained bot\'s mix.</div>';
+    const res = T.advise({ blueprint, abstraction, line, seat: state.posIndex, hole, board });
+    if (res.fallback) return $('tbAdvice').innerHTML = `<div class="tbNote">${res.fallback} Use the rules-based advice above.</div>`;
+    $('tbAdvice').innerHTML = res.options.map((o) => {
+      const size = o.to ? ` ${bb(o.to, cfg)}bb` : '';
+      return `<div class="tbOpt${o === res.pick ? ' pick' : ''}"><b>${o.name}${size}</b>` +
+        `<div class="bar"><i style="width:${o.prob * 100}%"></i></div><span>${Math.round(o.prob * 100)}%</span></div>`;
+    }).join('') + '<div class="tbNote">The bot picks at random using these odds, so the highlighted action is only the most likely one.</div>';
+  }
+
+  function refresh(state) {
+    last = state;
+    const why = T.applicability({ players: +state.players, bb: state.bb, stack: state.stack });
+    $('tbMsg').textContent = why || (failed || (blueprint ? '' : 'Loading the trained bot (3 MB)…'));
+    $('tbBody').classList.toggle('hidden', !!why || !blueprint);
+    if (why || failed) return;
+    if (!blueprint) return load();
+    const cfg = blueprint.header.cfg;
+    const game = renderLine(cfg);
+    renderAdvice(game, state, cfg);
+    $('tbActions').innerHTML = game.done ? '' : legal(game).map((o) =>
+      `<button data-a="${o.label}">${o.name}${o.to ? ' ' + bb(o.to, cfg) + 'bb' : ''}</button>`).join('');
+  }
+
+  $('tbActions').onclick = (e) => { if (e.target.dataset.a) { line += e.target.dataset.a; refresh(last); } };
+  $('tbUndo').onclick = () => { line = line.slice(0, -1); refresh(last); };
+  $('tbClear').onclick = () => { line = ''; refresh(last); };
+  $('newHand').addEventListener('click', () => { line = ''; });
+  window.TrainedPanel = { refresh };
+})();
 </script>
 <script>
 (function () {
@@ -246,6 +342,7 @@ details{font-size:14px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
   // ---- advice
   function update() {
     syncInputs();
+    if (window.TrainedPanel) TrainedPanel.refresh(state);
     clearTimeout(timer);
     const n = boardCount();
     const board = state.board.filter((c) => c !== null);
