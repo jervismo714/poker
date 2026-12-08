@@ -48,6 +48,19 @@ def _work(args: tuple[int, float]):
     return done, delta
 
 
+def _train_here(seed: int, seconds: float) -> int:
+    """Train in this process (no fork available); returns the iterations done."""
+    solver = _SOLVER
+    rng = random.Random(seed)
+    solver.rng = random.Random(seed ^ 0x9E3779B9)
+    solver.root = lambda: initial_state(rng, _CFG)
+    start, done = time.time(), 0
+    while time.time() - start < seconds:
+        solver.train(50)
+        done += 50
+    return done
+
+
 def _merge(solver: MCCFR, results) -> None:
     for _, delta in results:
         for key, (dr, ds) in delta.items():
@@ -119,9 +132,10 @@ def main() -> None:
     parser.add_argument("--max-infosets", type=int, default=3_000_000)
     args = parser.parse_args()
 
-    if not hasattr(os, "fork"):
-        raise SystemExit("Training needs os.fork (Linux/macOS). On Windows, run it inside WSL2 "
-                         "(see COLLABORATE.md).")
+    forking = hasattr(os, "fork")
+    if not forking and args.workers > 1:
+        raise SystemExit("Parallel workers need os.fork (Linux/macOS/WSL2). On native Windows "
+                         "use --workers 1, or run inside WSL2 (see COLLABORATE.md).")
     if args.seed is None:
         args.seed = random.SystemRandom().randrange(1 << 30)
     print(f"seed {args.seed}")
@@ -141,15 +155,19 @@ def main() -> None:
             node.regret_sum, node.strategy_sum = reg, strat
         print(f"resumed from {ckpt}: {solver.iteration:,} iterations, {len(solver.nodes):,} infosets")
 
-    ctx = mp.get_context("fork")
+    ctx = mp.get_context("fork") if forking else None
     start, total, rnd = time.time(), 0, 0
     while time.time() - start < args.minutes * 60:
         rnd += 1
         jobs = [(args.seed * 100_003 + solver.iteration + rnd * 101 + w, args.round_seconds)
                 for w in range(args.workers)]
-        with ctx.Pool(args.workers) as pool:
-            results = pool.map(_work, jobs)
-        _merge(solver, results)
+        if ctx is None:  # single in-process worker: the tables are already updated
+            done = _train_here(*jobs[0])
+            results = [(done, {})]
+        else:
+            with ctx.Pool(args.workers) as pool:
+                results = pool.map(_work, jobs)
+            _merge(solver, results)
         solver.iteration += max(n for n, _ in results)
         total += sum(n for n, _ in results)
         print(f"{(time.time() - start) / 60:6.1f} min  {total:>10,} iters  "

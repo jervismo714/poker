@@ -106,11 +106,15 @@ def _reject_duplicates(paths: list[Path]) -> None:
         raise MergeError("the same checkpoint file was given more than once")
 
 
-def merge_with_base(base: dict, paths: list[Path]) -> dict:
-    """base + sum over checkpoints of (checkpoint - base). Inputs are loaded one at a time."""
+def add_increments(merged: dict, base: dict, paths: list[Path]) -> list[int]:
+    """Add ``checkpoint - base`` for every checkpoint into ``merged`` (in place).
+
+    ``merged`` starts as some table (normally a copy of ``base``) and need not equal
+    ``base``: that is how work trained from an older shared checkpoint is carried onto
+    a newer one. Inputs are loaded one at a time. Returns each input's iteration gain.
+    """
     _reject_duplicates(paths)
     base_nodes = base["nodes"]
-    merged = {k: (list(r), list(s)) for k, (r, s) in base_nodes.items()}
     increments, seen = [], {}
     for path in paths:
         name = str(path)
@@ -131,14 +135,27 @@ def merge_with_base(base: dict, paths: list[Path]) -> dict:
             if target is None:
                 target = merged[key] = (_zeros(len(reg)), _zeros(len(reg)))
             tr, ts = target
+            if len(tr) != len(reg):
+                raise MergeError(f"{name}: infoset {key!r} has a different action count than the target")
             for i in range(len(reg)):
                 tr[i] += reg[i] - old_reg[i]
                 ts[i] += strat[i] - old_strat[i]
         del state
-    for reg, _ in merged.values():
+    return increments
+
+
+def floor_regrets(nodes: dict) -> None:
+    for reg, _ in nodes.values():
         for i, r in enumerate(reg):
             if r < 0.0:
                 reg[i] = 0.0
+
+
+def merge_with_base(base: dict, paths: list[Path]) -> dict:
+    """base + sum over checkpoints of (checkpoint - base). Inputs are loaded one at a time."""
+    merged = {k: (list(r), list(s)) for k, (r, s) in base["nodes"].items()}
+    increments = add_increments(merged, base, paths)
+    floor_regrets(merged)
     # Linear averaging weights hands by iteration number; parallel work advances it once.
     return {"cfg": base["cfg"], "iteration": base["iteration"] + max(increments, default=0),
             "nodes": merged, **_abstraction_field(base)}

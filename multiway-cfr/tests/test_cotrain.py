@@ -1,0 +1,108 @@
+"""Co-training workflow against an in-memory stand-in for the GitHub release."""
+
+import random
+import shutil
+from pathlib import Path
+
+import pytest
+
+from multiway_cfr import merge as merge_tool
+from multiway_cfr.cotrain import machine, store, workflow
+from multiway_cfr.cotrain.github import AlreadyExists
+from multiway_cfr.game import Config, initial_state
+from multiway_cfr.mccfr import MCCFR, Node
+from multiway_cfr.train import save_checkpoint
+
+CFG = Config(players=3)
+
+
+class FakeRelease:
+    def __init__(self, folder: Path) -> None:
+        self.folder = folder
+        folder.mkdir()
+
+    def ensure(self, create: bool = False) -> dict:
+        return {"id": 1}
+
+    def assets(self) -> dict:
+        return {p.name: {"name": p.name, "url": str(p), "size": p.stat().st_size} for p in self.folder.iterdir()}
+
+    def download(self, asset: dict, dest: Path) -> None:
+        shutil.copyfile(asset["url"], dest)
+
+    def upload(self, path: Path, name: str) -> None:
+        if (self.folder / name).exists():
+            raise AlreadyExists(name)
+        shutil.copyfile(path, self.folder / name)
+
+    def delete(self, asset: dict) -> None:
+        Path(asset["url"]).unlink()
+
+
+def trained_checkpoint(path: Path, seed: int, resume: Path | None = None, iterations: int = 40) -> None:
+    rng = random.Random(seed)
+    solver = MCCFR(lambda: initial_state(rng, CFG), 3, seed=seed, prune_after=10**9)
+    if resume:
+        state = merge_tool.load_raw(resume)
+        solver.iteration = state["iteration"]
+        for key, (reg, strat) in state["nodes"].items():
+            node = solver.nodes[key] = Node(len(reg))
+            node.regret_sum, node.strategy_sum = list(reg), list(strat)
+    solver.train(iterations)
+    save_checkpoint(solver, CFG, path)
+
+
+def test_names_round_trip():
+    name = store.contrib_name(3, "Friend_PC")
+    found = store.contributions({name: {}, "base-v0003.ckpt.xz": {}, "junk": {}})
+    assert [(c.base_version, c.who) for c in found] == [(3, "Friend_PC")]
+    assert store.bases({"base-v0002.ckpt.xz": {}, "base-v0010.ckpt.xz": {}}) == [2, 10]
+    assert store.clean_name("Jervis M.") == "Jervis_M"
+
+
+def test_default_workers_is_one_without_fork(monkeypatch):
+    monkeypatch.setattr(machine, "can_fork", lambda: False)
+    assert machine.default_workers(64, 2_000_000) == 1
+
+
+def test_init_merge_and_stale_rebase(tmp_path):
+    release = FakeRelease(tmp_path / "release")
+    work = tmp_path / "work"
+    base = tmp_path / "base.ckpt"
+    trained_checkpoint(base, seed=1)
+    workflow.init(release, base, work)
+
+    # two machines train from v1; one more finishes only after v2 exists
+    paths = {}
+    for who, seed in (("jervis", 2), ("friend", 3), ("late", 4)):
+        paths[who] = tmp_path / f"{who}.ckpt"
+        trained_checkpoint(paths[who], seed, resume=base)
+    for who in ("jervis", "friend"):
+        workflow.submit(release, paths[who], work, who, None)
+    workflow.merge(release, work, force=True)
+    assert store.bases(release.assets()) == [1, 2]
+    assert not store.contributions(release.assets())
+
+    workflow.submit(release, paths["late"], work, "late", 1)  # trained on v1, v2 is current
+    workflow.merge(release, work, force=True)
+    assets = release.assets()
+    assert store.bases(assets) == [2, 3]  # v1 pruned, previous base kept
+    assert store.STRATEGY in assets
+
+    final = tmp_path / "final.ckpt"
+    store.unpack(workflow._fetch(release, assets, store.base_name(3), work), final)
+    state = merge_tool.load_raw(final)
+    expected = merge_tool.merge([paths["jervis"], paths["friend"], paths["late"]], base)
+    assert state["iteration"] == 120  # two merge rounds of 40 iterations on top of the base's 40
+    assert state["nodes"].keys() == expected["nodes"].keys()
+    for key, (_, strat) in expected["nodes"].items():  # strategy sums add up however the merges are ordered
+        assert state["nodes"][key][1] == pytest.approx(strat)
+
+
+def test_merge_with_nothing_pending(tmp_path, capsys):
+    release = FakeRelease(tmp_path / "release")
+    base = tmp_path / "base.ckpt"
+    trained_checkpoint(base, seed=1)
+    workflow.init(release, base, tmp_path / "work")
+    workflow.merge(release, tmp_path / "work", force=True)
+    assert "nothing to merge" in capsys.readouterr().out
