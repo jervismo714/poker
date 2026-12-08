@@ -79,6 +79,11 @@ body.picking main{padding-bottom:60vh}
 .scanRanks{display:grid;grid-template-columns:repeat(5,1fr);gap:3px}
 .scanRanks button{width:32px;height:32px;border-radius:6px;border:2px solid var(--line);background:transparent;color:var(--text);font-size:14px;font-weight:700;padding:0}
 .scanRanks button.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.scanSuits{display:flex;gap:4px;margin-bottom:4px}
+.scanSuits button{width:36px;height:36px;border-radius:6px;border:2px solid var(--line);background:transparent;font-size:20px;font-weight:700;padding:0}
+.scanSuits button.on{background:var(--accent);border-color:var(--accent)}
+.scanSuits button.suit-c,.scanSuits button.suit-s{color:var(--text)}
+.scanSuits button.suit-d,.scanSuits button.suit-h{color:#d52b2b}
 #posHint{color:var(--accent);text-transform:none;letter-spacing:0;font-size:14px;margin-left:6px}
 </style>
 </head>
@@ -444,27 +449,38 @@ body.picking main{padding-bottom:60vh}
     ui._cards = [...holeCards, ...boardCards];
     ui._nHole = holeCards.length;
     ui._ranks = ui._cards.map(() => null);
+    ui._suits = ui._cards.map(c => c.suit);
     const RANKS = 'A K Q J T 9 8 7 6 5 4 3 2'.split(' ');
     const section = (title, cards, offset) => cards.length === 0 ? '' :
-      `<div class="scanTitle">${title} (${cards.length} found). Tap the rank for each:</div>` +
+      `<div class="scanTitle">${title} (${cards.length} found). Tap suit & rank for each:</div>` +
       `<div class="scanCards">${cards.map((c, j) => {
         const i = offset + j;
-        const ss = c.suit ? SUIT_SYM[c.suit] || '?' : '?';
-        const sc = c.suit ? 'suit-' + c.suit : '';
-        return `<div class="scanCard" data-i="${i}"><div class="scanSuit ${sc}">${ss}</div>` +
+        return `<div class="scanCard" data-i="${i}">` +
+          `<div class="scanSuits">${['c','d','h','s'].map(s => {
+            const sym = SUIT_SYM[s];
+            const cls = 'suit-' + s + (c.suit === s ? ' on' : '');
+            return `<button class="${cls}" data-s="${s}" data-ci="${i}">${sym}</button>`;
+          }).join('')}</div>` +
           `<div class="scanRanks">${RANKS.map(r => `<button data-r="${r}" data-ci="${i}">${r}</button>`).join('')}</div></div>`;
       }).join('')}</div>`;
     ui.innerHTML = section('Your cards', holeCards, 0) + section('Board cards', boardCards, holeCards.length) +
       `<div class="row"><button class="reset" id="scanCancel">Cancel</button><button class="big" id="scanApply" disabled>Apply</button></div>`;
     ui.onclick = (e) => {
       if (e.target.id === 'scanCancel') { ui.classList.add('hidden'); return; }
-      const r = e.target.dataset.r, ci = e.target.dataset.ci;
-      if (r && ci !== undefined) {
+      const ci = e.target.dataset.ci;
+      if (ci !== undefined) {
         const card = ui.querySelector(`.scanCard[data-i="${ci}"]`);
-        card.querySelectorAll('button').forEach(b => b.classList.remove('on'));
-        e.target.classList.add('on');
-        ui._ranks[+ci] = r;
-        $('scanApply').disabled = ui._ranks.some(x => !x);
+        if (e.target.dataset.s) {
+          card.querySelectorAll('.scanSuits button').forEach(b => b.classList.remove('on'));
+          e.target.classList.add('on');
+          ui._suits[+ci] = e.target.dataset.s;
+        }
+        if (e.target.dataset.r) {
+          card.querySelectorAll('.scanRanks button').forEach(b => b.classList.remove('on'));
+          e.target.classList.add('on');
+          ui._ranks[+ci] = e.target.dataset.r;
+        }
+        $('scanApply').disabled = ui._ranks.some(x => !x) || ui._suits.some(x => !x);
       }
       if (e.target.id === 'scanApply') applyScan();
     };
@@ -478,7 +494,7 @@ body.picking main{padding-bottom:60vh}
     const nBoard = ui._cards.length - nHole;
     const decode = (i) => {
       const rank = RM[ui._ranks[i]];
-      const suit = SM[ui._cards[i].suit];
+      const suit = SM[ui._suits[i]];
       return rank === undefined || suit === undefined ? null : rank * 4 + suit;
     };
     if (nHole) state.hole = [null, null];
