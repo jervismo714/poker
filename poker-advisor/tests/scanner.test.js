@@ -65,8 +65,10 @@ test('synthetic tables in typefaces outside the template set, some downscaled: n
   const cases = require(path.join(dir, 'expected.json'));
   let total = 0, read = 0;
   for (const {file, scale, hole, board} of cases) {
+    assert.ok(typeof scale === 'number', `${file}: expected.json entry has no scale`);
     const img = decodePng(path.join(dir, file));
     const got = assertNeverWrong(img, [hole, board], file);
+    assert.strictEqual(got.hole.length + got.board.length, hole.length + board.length, `${file}: cards found`);
     if (scale !== 1) continue; // downscaled cases only guard against wrong reads
     for (const c of [...got.hole, ...got.board]) { total++; if (c.rank && c.suit) read++; }
   }

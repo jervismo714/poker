@@ -192,7 +192,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       <li>It ignores position postflop, stack-to-pot ratio beyond all-in cases, and player history. Treat it as a second opinion, not an oracle.</li>
     </ul>
   </details>
-<footer id="built" data-built="2026-12-08T22:17Z"></footer>
+<footer id="built" data-built="2026-12-08T22:27Z"></footer>
 </main>
 <div class="sheet hidden" id="pad" role="dialog" aria-modal="true" aria-label="Number pad"><div class="padCard">
   <div class="padLabel" id="padLabel"></div><div class="padValue" id="padValue" role="status" aria-live="polite"></div>
@@ -1917,8 +1917,17 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   const cardWords = (c) => { const t = C.cardName(c); return `${t[0] === 'T' ? '10' : t[0]} of ${SUIT_WORD[t[1]]}`; };
   let edit = null; // the slot being changed by hand: {zone: 'hole' | 'board', i, rank, suit}
 
+  /** The cards the slots show: the pending scan's read cards (blank where unread) until it is applied, else the hand. */
+  function shownCards() {
+    if (!scan || scan.applied) return { hole: state.hole, board: state.board };
+    const toCard = (c) => (c && c.rank && c.suit ? CARD_RANK_CHARS.indexOf(c.rank) * 4 + SUIT_INDEX[c.suit] : null);
+    const cards = scan.cards.map(toCard);
+    return { hole: cards.slice(0, scan.nHole), board: [...cards.slice(scan.nHole), null, null, null, null, null].slice(0, 5) };
+  }
+
   function renderSlots() {
-    for (const [zone, el, cards] of [['hole', $('holeSlots'), state.hole], ['board', $('boardSlots'), state.board]]) {
+    const shown = shownCards();
+    for (const [zone, el, cards] of [['hole', $('holeSlots'), shown.hole], ['board', $('boardSlots'), shown.board]]) {
       el.innerHTML = '';
       cards.forEach((c, i) => {
         if (zone === 'board' && (i === 3 || i === 4)) { const s = document.createElement('span'); s.className = 'sep'; if (i === 3) el.appendChild(s); }
@@ -2046,13 +2055,15 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   // ---- advice
   function update() {
     syncInputs();
-    if (window.TrainedPanel) TrainedPanel.refresh(state);
+    const pending = scan && !scan.applied;
+    if (window.TrainedPanel) TrainedPanel.refresh(pending ? { ...state, hole: [null, null], board: [null, null, null, null, null] } : state);
     clearTimeout(timer);
     const n = boardCount();
     const board = state.board.filter((c) => c !== null);
     const valid = !state.hole.includes(null) && [0, 3, 4, 5].includes(n) && state.board.slice(0, n).every((c) => c !== null);
-    $('result').classList.toggle('hidden', !valid);
-    $('hint').classList.toggle('hidden', valid);
+    $('result').classList.toggle('hidden', !valid || pending);
+    $('hint').classList.toggle('hidden', valid && !pending);
+    if (pending) { $('hint').textContent = 'Press Apply to use the scanned cards and get advice.'; return; }
     if (!valid) {
       $('hint').textContent = state.hole.includes(null) ? 'Scan a screenshot to enter your cards.' : 'Scan a screenshot to enter your cards. Enter the flop (3 cards), turn and river in order.';
       return;
@@ -2106,7 +2117,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       URL.revokeObjectURL(img.src);
       const pixels = scanCtx.getImageData(0, 0, img.width, img.height);
       const {hole, board} = PokerScanner.scan(pixels);
-      if (board.length >= 3 || hole.length === 2) { showScan(hole, board); applyAmounts(PokerAmounts.read(pixels, {hole, board}), board.length > 0); }
+      if (board.length >= 3 || hole.length === 2) { showScan(hole, board, planAmounts(PokerAmounts.read(pixels, {hole, board}), board.length > 0)); }
       else { $('hint').textContent = 'Could not find cards. Try a clearer screenshot with your hand and the board visible.'; $('hint').classList.remove('hidden'); }
     };
     img.src = URL.createObjectURL(file);
@@ -2128,7 +2139,8 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     return scan.cards.map((_, i) => i).filter((i) => !keys[i] || keys.indexOf(keys[i]) !== i || keys.lastIndexOf(keys[i]) !== i);
   }
 
-  function showScan(hole, board) {
+  /** `read` is the amounts plan (see planAmounts); it is carried out together with writing the cards on Apply. */
+  function showScan(hole, board, read) {
     const holeFound = hole.length === 2;
     const blank = () => ({rank: null, suit: null});
     scan = {
@@ -2136,42 +2148,39 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       nHole: 2,
       holeFound,
       applied: false,
+      read,
+      amounts: read ? read.note : '',
+      skipped: Boolean(read && read.skipped),
     };
     edit = null; renderSlots();
     if (!cardsToReview().length) { applyScan(); return; }
-    renderScanPicker();
+    renderScanPicker(); update();
   }
 
-  // Pre-fills pot, bet to call, stack and player count from what the screenshot shows. Only amounts
-  // printed in big blinds are used (a bare number could be any chip size). Preflop, only the stack is
-  // applied: whether the call button is a raise or just the blind depends on who acted. The player
-  // count needs the hero's own stack, else the hero would be counted as an opponent.
-  function applyAmounts(a, postflop) {
-    scan.amounts = '';
+  // Plans how to pre-fill pot, bet to call, stack and player count from what the screenshot shows:
+  // `{note, apply}` or null. Nothing is written until `apply()` runs (on Apply), so the note can preview it.
+  // Only amounts printed in big blinds are used (a bare number could be any chip size). Preflop, only the
+  // stack is applied: whether the call button is a raise or just the blind depends on who acted. The
+  // player count needs the hero's own stack, else the hero would be counted as an opponent.
+  function planAmounts(a, postflop) {
     const read = [a.pot, a.toCall, a.hero].filter(Boolean);
-    const inBB = read.some((x) => x.unit === 'BB');
-    if (!read.length && !a.others.length) return;
-    if (!inBB) {
-      scan.amounts = `Found numbers without a "BB" marker (${read.map((x) => x.value).join(', ')}), so I left the amounts alone.`;
-      return refreshScanUI();
+    if (!read.length && !a.others.length) return null;
+    if (!read.some((x) => x.unit === 'BB')) {
+      return {note: `Found numbers without a "BB" marker (${read.map((x) => x.value).join(', ')}), so I left the amounts alone.`, skipped: true, apply() {}};
     }
     const value = (x) => (x && x.unit === 'BB' ? x.value : null);
     const [pot, toCall, hero] = [value(a.pot), value(a.toCall), value(a.hero)];
-    const found = [];
-    setUnit('bb');
-    if (hero !== null) { state.stack = hero; found.push(`stack ${hero}BB`); }
-    if (postflop && pot !== null) { state.pot = pot; state.potIncl = true; found.push(`pot ${pot}BB`); }
-    if (postflop && toCall !== null) { state.toCall = toCall; found.push(toCall ? `call ${toCall}BB` : 'no bet (Check)'); }
+    const notes = [], steps = [];
+    if (hero !== null) { notes.push(`stack ${hero}BB`); steps.push(() => { state.stack = hero; }); }
+    if (postflop && pot !== null) { notes.push(`pot ${pot}BB`); steps.push(() => { state.pot = pot; state.potIncl = true; }); }
+    if (postflop && toCall !== null) { notes.push(toCall ? `call ${toCall}BB` : 'no bet (Check)'); steps.push(() => { state.toCall = toCall; }); }
     if (hero !== null && a.others.length) {
-      setPlayers(Math.min(Math.max(a.others.length + 1, 2), 10));
-      found.push(`${state.players} players`);
+      const players = Math.min(Math.max(a.others.length + 1, 2), 10);
+      notes.push(`${players} players`);
+      steps.push(() => setPlayers(players));
     }
-    scan.amounts = found.join(' · ');
-    save(); update();
-    refreshScanUI();
+    return {note: notes.join(' · '), apply() { setUnit('bb'); steps.forEach((step) => step()); save(); }};
   }
-
-  const refreshScanUI = () => { if (cardsToReview().length) renderScanPicker(); else scanSummary(); };
 
   /** Changes the player count and keeps the seat if it still exists; otherwise the page asks you to pick it again. */
   function setPlayers(n) {
@@ -2185,6 +2194,9 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     else { state.seatUnsure = true; state.posIndex = Math.min(state.posIndex, names.length - 1); }
   }
 
+  /** What the scan found besides cards: a preview while pending, a record once applied, or the note as is when nothing was usable. */
+  const amountsLine = () => (!scan.amounts ? '' : `<div class="scanAmounts">${scan.skipped ? '' : `${scan.read ? 'Will fill when you press Apply' : 'Read from the table'}: `}${scan.amounts}</div>`);
+
   function scanSummary() {
     const label = (c) => `<b class="suit-${c.suit}">${rankLabel(c.rank)}${SUIT_SYM[c.suit]}</b>`;
     const board = scan.cards.slice(scan.nHole);
@@ -2192,9 +2204,9 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     ui.classList.remove('hidden');
     ui.innerHTML = `<div class="scanTitle">Scanned ${scan.cards.slice(0, scan.nHole).map(label).join(' ')}` +
       (board.length ? ` · board ${board.map(label).join(' ')} (${board.length} cards)` : ' · no board') +
-      `.</div>` + (scan.amounts ? `<div class="scanAmounts">Read from the table: ${scan.amounts}</div>` : '') +
+      `.</div>` + amountsLine() +
       `<button class="linkBtn" id="scanFix">Fix a card</button>`;
-    ui.onclick = (e) => { if (e.target.id === 'scanFix') renderScanPicker(); };
+    ui.onclick = (e) => { if (e.target.id === 'scanFix') { scan.applied = false; renderSlots(); renderScanPicker(); update(); } };
   }
 
   function renderScanPicker() {
@@ -2214,19 +2226,20 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       ? `${review.size} card${review.size > 1 ? 's need' : ' needs'} review (outlined)${dupes ? '; two cards read as the same card' : ''}.`
       : 'All cards read. Tap any card to change it.';
     const nBoard = scan.cards.length - scan.nHole;
-    ui.innerHTML = (scan.amounts ? `<div class="scanAmounts">Read from the table: ${scan.amounts}</div>` : '') +
-      `<div class="scanTitle" id="scanStatus" role="status" aria-live="polite">${status}</div>` +
+    ui.innerHTML = amountsLine() +
+      `<div class="scanTitle" id="scanStatus" role="status" aria-live="polite" tabindex="-1">${status}</div>` +
       section(scan.holeFound ? 'Your cards' : 'Your cards (not found on the screenshot: pick them)', 0, scan.nHole) +
       section(`Board (${nBoard} found)`, scan.nHole, scan.cards.length) +
       `<div class="row"><button class="reset" id="scanCancel">Cancel</button><button class="big" id="scanApply"${review.size ? ' disabled' : ''}>Apply</button></div>`;
     ui.onclick = (e) => {
       const t = e.target;
-      if (t.id === 'scanCancel') { ui.classList.add('hidden'); scan = null; return; }
+      if (t.id === 'scanCancel') { ui.classList.add('hidden'); scan = null; renderSlots(); update(); return; }
       if (t.id === 'scanApply') { applyScan(); return; }
       if (t.dataset.ci === undefined) return;
       const card = scan.cards[+t.dataset.ci];
       if (t.dataset.s) card.suit = t.dataset.s; else card.rank = t.dataset.r;
       card.duplicate = false;
+      renderSlots();
       t.parentElement.querySelectorAll('button').forEach((b) => { b.classList.toggle('on', b === t); b.setAttribute('aria-pressed', b === t); });
       const left = new Set(cardsToReview());
       ui.querySelectorAll('.scanCard').forEach((el) => el.classList.toggle('needsReview', left.has(+el.dataset.i)));
@@ -2243,6 +2256,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     state.hole = scan.cards.slice(0, scan.nHole).map(toCard);
     state.board = [null, null, null, null, null];
     scan.cards.slice(scan.nHole).forEach((c, i) => { state.board[i] = toCard(c); });
+    if (scan.read) { scan.read.apply(); scan.read = null; }
     scanSummary();
     renderSlots(); update();
   }
@@ -2291,7 +2305,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     ui.onclick = (e) => {
       const t = e.target;
       if (t.id === 'editDone') { closeEditor(); return; }
-      if (t.id === 'editClear') { state.board[i] = null; closeEditor(); renderSlots(); update(); return; }
+      if (t.id === 'editClear') { state.board[i] = null; renderSlots(); update(); closeEditor(); return; }
       if (t.dataset.s) edit.suit = t.dataset.s; else if (t.dataset.r) edit.rank = t.dataset.r; else return;
       markEditor();
       if (!edit.rank || !edit.suit) return;
@@ -2326,9 +2340,10 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   function editPendingScanCard(zone, i) {
     const at = zone === 'hole' ? i : scan.nHole + i;
     renderScanPicker();
-    const card = $('scanUI').querySelector(`.scanCard[data-i="${at}"]`) || $('scanUI');
-    card.scrollIntoView({block: 'nearest'});
-    card.querySelector('button')?.focus({preventScroll: true});
+    const card = $('scanUI').querySelector(`.scanCard[data-i="${at}"]`);
+    (card || $('scanStatus')).scrollIntoView({block: 'nearest'});
+    if (card) card.querySelector('button').focus({preventScroll: true});
+    else { $('scanStatus').textContent = zone === 'board' && i < 3 ? 'The scan found no flop. Apply it first, then tap this slot to add the card.' : 'Apply first, then tap this slot to add the turn or river.'; $('scanStatus').focus({preventScroll: true}); }
   }
 
   for (const zone of ['holeSlots', 'boardSlots']) {
