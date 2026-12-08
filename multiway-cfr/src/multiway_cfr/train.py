@@ -94,7 +94,8 @@ def load_checkpoint(path: Path) -> tuple[dict, int, Config]:
 def save_strategy(solver: MCCFR, cfg: Config, path: Path) -> None:
     """Average strategy only (what agents need); much smaller than a checkpoint."""
     probs = {k: [round(p, 4) for p in n.average_strategy()] for k, n in solver.nodes.items()}
-    path.write_bytes(pickle.dumps({"cfg": asdict(cfg), "strategy": probs},
+    path.write_bytes(pickle.dumps({"cfg": asdict(cfg), "strategy": probs,
+                                   "abstraction": abstraction.signature()},
                                   protocol=pickle.HIGHEST_PROTOCOL))
 
 

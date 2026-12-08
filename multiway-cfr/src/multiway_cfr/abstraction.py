@@ -120,6 +120,13 @@ def _cutoffs(board_size: int) -> list[float]:
     return [values[len(values) * k // n] for k in range(1, n)]
 
 
+def web_constants() -> dict:
+    """Data a re-implementation needs to reproduce the buckets without Python's RNG."""
+    warm_up()
+    return {"samples": {str(n): _SAMPLES[n] for n in (3, 4, 5)},
+            "cutoffs": {str(n): _cutoffs(n) for n in (3, 4, 5)}, "decks": _DECKS}
+
+
 def warm_up() -> None:
     """Build the cutoff tables (call before forking workers)."""
     for n in EHS_BUCKETS:

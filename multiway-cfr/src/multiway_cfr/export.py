@@ -2,7 +2,9 @@
 
     python -m multiway_cfr.export blueprint3.pkl[.xz] web-blueprint.mwb.gz
 
-The pickle holds ``{"cfg": ..., "strategy": {"<seat>:<bucket>:<history>": [p, ...]}}``. The file
+The pickle holds ``{"cfg": ..., "strategy": {"<seat>:<bucket>:<history>": [p, ...], "abstraction": signature}``.
+The export refuses a pickle whose signature is missing (unless ``--trust-unsigned``) or differs from the
+installed ``abstraction.signature()``, and writes that signature into the header for the page to check. The file
 groups infosets into one *node* per (seat, history) with a dense row of quantised
 probabilities per card bucket, which gzips to a few MB for millions of infosets.
 
@@ -33,6 +35,7 @@ from .game import Config
 from .train import _config
 
 MAGIC = b"MWB1"
+FORMAT_VERSION = 1
 MISSING = 0xFF
 # A row within half a quantisation step of uniform was (almost surely) never trained: drop it so
 # the advisor falls back to its rules instead of playing a coin flip.
@@ -54,24 +57,28 @@ def _is_untrained(probs: list[float]) -> bool:
     return all(abs(p - uniform) <= UNIFORM_TOLERANCE for p in probs)
 
 
-def header(cfg: Config, iterations: int | None, nodes: int, kept: int, dropped: int, saved_at: int) -> dict:
-    abstraction.warm_up()
+class UnsignedStrategy(ValueError):
+    """The strategy does not say which card abstraction it was trained under."""
+
+
+def header(cfg: Config, iterations: int | None, nodes: int, kept: int, dropped: int, saved_at: int,
+           signed: bool = True) -> dict:
     return {
-        "version": 1,
+        "version": FORMAT_VERSION,
+        "abstraction": abstraction.signature(),
+        "signed": signed,
         "cfg": asdict(cfg),
         "iterations": iterations,
         "exported_at": saved_at,  # when the snapshot was saved, so re-exports of one snapshot are identical
         "nodes": nodes,
         "infosets": kept,
         "dropped_untrained": dropped,
-        "samples": {str(n): abstraction._SAMPLES[n] for n in (3, 4, 5)},
-        "cutoffs": {str(n): abstraction._cutoffs(n) for n in (3, 4, 5)},
-        "decks": abstraction._DECKS,
+        **abstraction.web_constants(),
     }
 
 
 def pack(strategy: dict[str, list[float]], cfg: Config, iterations: int | None = None,
-         saved_at: int = 0) -> bytes:
+         saved_at: int = 0, signed: bool = True) -> bytes:
     """Serialise a strategy table (uncompressed)."""
     grouped: dict[tuple[int, str], dict[int, list[float]]] = defaultdict(dict)
     dropped = 0
@@ -94,18 +101,34 @@ def pack(strategy: dict[str, list[float]], cfg: Config, iterations: int | None =
             usable = probs is not None and len(probs) == n_actions
             records += _quantise(probs) if usable else empty
             kept += usable
-    head = json.dumps(header(cfg, iterations, len(grouped), kept, dropped, saved_at), separators=(",", ":"))
+    head = json.dumps(header(cfg, iterations, len(grouped), kept, dropped, saved_at, signed), separators=(",", ":"))
     return MAGIC + struct.pack("<I", len(head.encode())) + head.encode() + bytes(records)
 
 
-def export(source: Path, target: Path, iterations: int | None = None) -> dict:
+def check_signature(state: dict, trust_unsigned: bool) -> bool:
+    """True when the strategy was trained under the installed abstraction; refuse anything else."""
+    recorded = state.get("abstraction")
+    if recorded is None:
+        if not trust_unsigned:
+            raise UnsignedStrategy("strategy has no abstraction signature (trained before signing); "
+                                   "pass trust_unsigned=True / --trust-unsigned if you know it matches")
+        return False
+    if recorded != abstraction.signature():
+        raise UnsignedStrategy(f"strategy was trained under abstraction {recorded}, "
+                               f"installed code is {abstraction.signature()}")
+    return True
+
+
+def export(source: Path, target: Path, iterations: int | None = None, trust_unsigned: bool = False,
+           saved_at: int | None = None) -> dict:
     state = load_pickle(source)
+    signed = check_signature(state, trust_unsigned)
     cfg = _config(state["cfg"])
-    payload = pack(state["strategy"], cfg, iterations, int(source.stat().st_mtime))
+    payload = pack(state["strategy"], cfg, iterations, saved_at or int(source.stat().st_mtime), signed)
     target.write_bytes(gzip.compress(payload, compresslevel=9, mtime=0))
     head = json.loads(payload[8:8 + struct.unpack("<I", payload[4:8])[0]])
     return {"bytes": target.stat().st_size, "raw_bytes": len(payload), **{
-        k: head[k] for k in ("nodes", "infosets", "dropped_untrained", "iterations")}}
+        k: head[k] for k in ("nodes", "infosets", "dropped_untrained", "iterations", "abstraction", "signed")}}
 
 
 def main() -> None:
@@ -113,8 +136,11 @@ def main() -> None:
     parser.add_argument("source", type=Path, help="strategy pickle (.pkl or .pkl.xz)")
     parser.add_argument("target", type=Path, help="output file, e.g. blueprint.mwb.gz")
     parser.add_argument("--iterations", type=int, help="training iterations to record in the header")
+    parser.add_argument("--trust-unsigned", action="store_true",
+                        help="accept a strategy saved before signatures existed (recorded as signed=false)")
+    parser.add_argument("--saved-at", type=int, help="unix time the strategy was saved (default: file mtime)")
     args = parser.parse_args()
-    print(json.dumps(export(args.source, args.target, args.iterations)))
+    print(json.dumps(export(args.source, args.target, args.iterations, args.trust_unsigned, args.saved_at)))
 
 
 if __name__ == "__main__":

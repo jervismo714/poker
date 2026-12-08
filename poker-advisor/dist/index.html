@@ -1159,7 +1159,7 @@ details{font-size:14px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
 
   function load() {
     if (loading) return;
-    loading = T.loadBlueprint('blueprint.mwb.gz?v=f66d4cddfb').then((bp) => {
+    loading = T.loadBlueprint('blueprint.mwb.gz?v=5cbcd0f740').then((bp) => {
       blueprint = bp;
       abstraction = T.makeAbstraction(bp.header, C.evaluate);
       const when = new Date(bp.header.exported_at * 1000).toLocaleString();

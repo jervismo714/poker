@@ -15,6 +15,10 @@
 
   const FOLD = 'f', CALL = 'c', ALL_IN = 'a';
   const MAGIC = 'MWB1';
+  const FORMAT_VERSION = 1;
+  // Fingerprint of the Python abstraction this file's bucket logic mirrors; tests pin it to
+  // multiway_cfr.abstraction.signature(). Update both together when the abstraction changes.
+  const EXPECTED_ABSTRACTION = '607bf968366d';
   const MISSING = 0xff;
 
   // ------------------------------------------------------------------ file format
@@ -25,6 +29,10 @@
     if (String.fromCharCode(...bytes.subarray(0, 4)) !== MAGIC) throw new Error('Not a blueprint file');
     const headerLength = view.getUint32(4, true);
     const header = JSON.parse(new TextDecoder().decode(bytes.subarray(8, 8 + headerLength)));
+    if (header.version !== FORMAT_VERSION) throw new Error(`Unsupported blueprint format ${header.version}`);
+    if (header.abstraction !== EXPECTED_ABSTRACTION) {
+      throw new Error(`Blueprint was trained under card abstraction ${header.abstraction}, this page reads ${EXPECTED_ABSTRACTION}`);
+    }
     const nodes = new Map();
     let at = 8 + headerLength;
     while (at < bytes.length) {
@@ -36,6 +44,7 @@
       nodes.set(`${seat}:${history}`, { actions, buckets, rows: bytes.subarray(at, at + actions * buckets) });
       at += actions * buckets;
     }
+    if (at !== bytes.length || nodes.size !== header.nodes) throw new Error('Blueprint file is incomplete');
     return { header, nodes };
   }
 
@@ -283,8 +292,8 @@
   }
 
   /** Null when the blueprint applies, otherwise why not. */
-  function applicability({ players, bb, stack }) {
-    if (players !== 3) return 'The trained bot only plays 3-handed. Set "Players dealt in" to 3.';
+  function applicability({ players, bb, stack }, seats = 3) {
+    if (players !== seats) return `The trained bot only plays ${seats}-handed. Set "Players dealt in" to ${seats}.`;
     const depth = stack / bb;
     if (!(depth >= STACK_BAND[0] && depth <= STACK_BAND[1])) {
       return `The trained bot assumes about 100bb stacks (yours is ${Math.round(depth)}bb).`;
@@ -302,6 +311,6 @@
 
   return {
     parseBlueprint, lookup, makeAbstraction, Game, replay, describeActions, advise, applicability, loadBlueprint,
-    ACTION_NAMES, STACK_BAND,
+    ACTION_NAMES, STACK_BAND, EXPECTED_ABSTRACTION, FORMAT_VERSION,
   };
 });

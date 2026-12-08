@@ -42,6 +42,7 @@ def test_header_carries_the_abstraction_constants():
     assert head["decks"] == abstraction._DECKS
     assert head["cutoffs"]["3"] == abstraction._cutoffs(3)
     assert head["cfg"]["players"] == 3
+    assert (head["version"], head["abstraction"]) == (export.FORMAT_VERSION, abstraction.signature())
 
 
 def test_export_writes_gzip(tmp_path):
@@ -50,5 +51,31 @@ def test_export_writes_gzip(tmp_path):
     source = tmp_path / "s.pkl"
     source.write_bytes(pickle.dumps({"cfg": asdict(DEFAULT_CONFIG), "strategy": {"0:1:": [0.8, 0.2]}}))
     out = tmp_path / "b.mwb.gz"
-    summary = export.export(source, out, iterations=5)
+    summary = export.export(source, out, iterations=5, trust_unsigned=True)
     assert summary["infosets"] == 1 and gzip.decompress(out.read_bytes())[:4] == export.MAGIC
+
+
+def _write(tmp_path, **extra):
+    import pickle
+    from dataclasses import asdict
+    path = tmp_path / "s.pkl"
+    path.write_bytes(pickle.dumps({"cfg": asdict(DEFAULT_CONFIG), "strategy": {"0:1:": [0.8, 0.2]}, **extra}))
+    return path
+
+
+def test_export_refuses_unsigned_or_mismatched_strategies(tmp_path):
+    import pytest
+    out = tmp_path / "b.mwb.gz"
+    with pytest.raises(export.UnsignedStrategy, match="no abstraction signature"):
+        export.export(_write(tmp_path), out)
+    with pytest.raises(export.UnsignedStrategy, match="trained under abstraction"):
+        export.export(_write(tmp_path, abstraction="000000000000"), out)
+    assert not out.exists()
+
+
+def test_signed_and_trusted_exports_record_the_signature(tmp_path):
+    out = tmp_path / "b.mwb.gz"
+    signed = export.export(_write(tmp_path, abstraction=abstraction.signature()), out)
+    assert (signed["abstraction"], signed["signed"]) == (abstraction.signature(), True)
+    trusted = export.export(_write(tmp_path), out, trust_unsigned=True)
+    assert trusted["signed"] is False

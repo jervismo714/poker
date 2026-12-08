@@ -184,18 +184,18 @@ details{font-size:14px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
   const SEATS = ['BTN', 'SB', 'BB'];
   const bb = (chips, cfg) => +(chips / cfg.big_blind).toFixed(2);
   let blueprint = null, abstraction = null, loading = null, failed = null;
-  let line = '', last = null;
+  let line = '', last = null, retried = false, seatKey = null;
 
   function load() {
     if (loading) return;
-    loading = T.loadBlueprint('blueprint.mwb.gz').then((bp) => {
+    loading = T.loadBlueprint('blueprint.mwb.gz?v=/*BLUEPRINT_VERSION*/').then((bp) => {
       blueprint = bp;
       abstraction = T.makeAbstraction(bp.header, C.evaluate);
       const when = new Date(bp.header.exported_at * 1000).toLocaleString();
       const its = bp.header.iterations ? `${bp.header.iterations.toLocaleString()} iterations, ` : '';
-      $('tbMeta').textContent = `(${its}trained as of ${when})`;
-    }).catch((e) => { failed = `Could not load the trained bot: ${e.message}. Open the site over http(s), not as a file.`; })
-      .then(() => last && refresh(last));
+      $('tbMeta').textContent = `(${its}trained as of ${when}${bp.header.signed === false ? ', abstraction unverified' : ''})`;
+    }).catch((e) => { failed = `Could not load the trained bot: ${e.message}.`; })
+      .then(() => { loading = null; if (last) refresh(last); });
   }
 
   function legal(game) { try { return T.describeActions(game); } catch (e) { return []; } }
@@ -204,6 +204,7 @@ details{font-size:14px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
     let game = new T.Game(cfg), html = '';
     for (const a of line) {
       const opt = legal(game).find((o) => o.label === a);
+      if (!opt) break;
       const before = game.street;
       html += `<span>${SEATS[game.toMove]} ${opt.name.toLowerCase()}${opt.to ? ' ' + bb(opt.to, cfg) + 'bb' : ''}</span>`;
       game = game.apply(a);
@@ -217,12 +218,12 @@ details{font-size:14px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
     const hole = state.hole.filter((c) => c !== null);
     const board = state.board.filter((c) => c !== null);
     $('tbAdvice').innerHTML = '';
-    if (game.done) return $('tbTurn').textContent = 'Hand over.';
+    if (game.done) { $('tbTurn').textContent = 'Hand over.'; return; }
     $('tbTurn').innerHTML = `Action on <b>${SEATS[game.toMove]}</b>${game.toMove === state.posIndex ? ' (you)' : ''}`;
     if (game.toMove !== state.posIndex) return;
-    if (hole.length < 2) return $('tbAdvice').innerHTML = '<div class="tbNote">Enter your cards to see the trained bot\'s mix.</div>';
+    if (hole.length < 2) { $('tbAdvice').innerHTML = '<div class="tbNote">Enter your cards to see the trained bot\'s mix.</div>'; return; }
     const res = T.advise({ blueprint, abstraction, line, seat: state.posIndex, hole, board });
-    if (res.fallback) return $('tbAdvice').innerHTML = `<div class="tbNote">${res.fallback} Use the rules-based advice above.</div>`;
+    if (res.fallback) { $('tbAdvice').innerHTML = `<div class="tbNote">${res.fallback} Use the rules-based advice above.</div>`; return; }
     $('tbAdvice').innerHTML = res.options.map((o) => {
       const size = o.to ? ` ${bb(o.to, cfg)}bb` : '';
       return `<div class="tbOpt${o === res.pick ? ' pick' : ''}"><b>${o.name}${size}</b>` +
@@ -232,10 +233,14 @@ details{font-size:14px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
 
   function refresh(state) {
     last = state;
-    const why = T.applicability({ players: +state.players, bb: state.bb, stack: state.stack });
+    const key = `${state.players}:${state.posIndex}`;
+    if (seatKey !== null && key !== seatKey) line = '';
+    seatKey = key;
+    const why = T.applicability({ players: +state.players, bb: state.bb, stack: state.stack }, blueprint ? blueprint.header.cfg.players : 3);
     $('tbMsg').textContent = why || (failed || (blueprint ? '' : 'Loading the trained bot (3 MB)…'));
     $('tbBody').classList.toggle('hidden', !!why || !blueprint);
-    if (why || failed) return;
+    if (why) return;
+    if (failed) { if (retried) return; retried = true; failed = null; }
     if (!blueprint) return load();
     const cfg = blueprint.header.cfg;
     const game = renderLine(cfg);

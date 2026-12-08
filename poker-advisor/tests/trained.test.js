@@ -19,6 +19,40 @@ test('card buckets match the Python abstraction', () => {
   }
 });
 
+test('card buckets match Python on named edge cases', () => {
+  assert.ok(vectors.edge.length >= 20);
+  for (const { name, hole, board, bucket } of vectors.edge) assert.equal(abstraction.bucket(hole, board), bucket, name);
+});
+
+test('hand evaluator orders random hands exactly as the Python scorer does', () => {
+  const rows = vectors.scores;
+  for (let i = 1; i < rows.length; i++) {
+    const [a, b] = [rows[i - 1], rows[i]];
+    assert.equal(Math.sign(core.evaluate(a.cards) - core.evaluate(b.cards)), Math.sign(a.score - b.score));
+  }
+});
+
+test('page and Python agree on the abstraction fingerprint', () => {
+  assert.equal(T.EXPECTED_ABSTRACTION, vectors.abstraction);
+  assert.equal(blueprint.header.abstraction, vectors.abstraction);
+});
+
+test('the loader refuses a file from another abstraction or format, or a truncated one', () => {
+  const raw = zlib.gunzipSync(fs.readFileSync(fixture('trained-small.mwb.gz')));
+  const withHeader = (change) => {
+    const size = raw.readUInt32LE(4);
+    const header = { ...JSON.parse(raw.subarray(8, 8 + size).toString()), ...change };
+    const text = Buffer.from(JSON.stringify(header));
+    const size4 = Buffer.alloc(4); size4.writeUInt32LE(text.length);
+    return new Uint8Array(Buffer.concat([raw.subarray(0, 4), size4, text, raw.subarray(8 + size)]));
+  };
+  assert.throws(() => T.parseBlueprint(withHeader({ abstraction: 'deadbeef0000' })), /card abstraction/);
+  assert.throws(() => T.parseBlueprint(withHeader({ abstraction: undefined })), /card abstraction/);
+  assert.throws(() => T.parseBlueprint(withHeader({ version: 2 })), /Unsupported/);
+  assert.throws(() => T.parseBlueprint(new Uint8Array(raw.subarray(0, raw.length - 5))), /incomplete/);
+  assert.doesNotThrow(() => T.parseBlueprint(withHeader({})));
+});
+
 test('betting game matches Python: legal actions, raise targets, turn order', () => {
   for (const steps of vectors.games) {
     let game = new T.Game(cfg);
@@ -47,7 +81,7 @@ test('blueprint rows round-trip within one quantisation step', () => {
 });
 
 test('advise returns the stored mix with chip amounts, or a reason to fall back', () => {
-  const hole = core.parseCards('2c 2d') // bucket 0, which the small fixture covers;
+  const hole = core.parseCards('2c 2d'); // bucket 0, which the small fixture covers
   const ok = T.advise({ blueprint, abstraction, line: '', seat: 0, hole, board: [] });
   assert.equal(ok.options.map((o) => o.label).join(''), ok.game.legalActions().join(''));
   assert.ok(Math.abs(ok.options.reduce((s, o) => s + o.prob, 0) - 1) < 1e-9);
