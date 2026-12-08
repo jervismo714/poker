@@ -381,3 +381,58 @@ def test_corrupt_uploads_are_set_aside(tmp_path):
     assert {f"rejected-contrib-v0001-{w}-2026120{'8T00000'}{i}Z.ckpt.xz" for i, w in enumerate(("junk", "list", "nan"))} <= names
     assert store.bases(release.assets()) == [1, 2]
     assert _final_iteration(release, work, 2, tmp_path) == 80
+
+
+def test_second_merger_snapshotting_during_first_mergers_commit(tmp_path):
+    """The order that broke the first design: B looks at the release while A has published its meta
+    but not yet its checkpoint, then A commits, then B carries on."""
+    import threading
+
+    release, base = _start(tmp_path)
+    one, two = tmp_path / "one.ckpt", tmp_path / "two.ckpt"
+    trained_checkpoint(one, 2, resume=base)
+    trained_checkpoint(two, 3, resume=base)
+    workflow.submit(release, one, tmp_path / "ws", "one", 1)
+    a_paused, b_looked, a_done = threading.Event(), threading.Event(), threading.Event()
+
+    def hook(name):
+        who = threading.current_thread().name
+        if who == "A" and name == store.base_name(2):
+            a_paused.set()  # A's meta is up, its checkpoint is not
+            assert b_looked.wait(60)
+        if who == "B" and name.startswith("base-v0002.") and name.endswith(".json"):
+            b_looked.set()  # B has taken its snapshot and is about to publish its own meta
+            assert a_done.wait(60)
+
+    release.before_upload = hook
+    errors = []
+
+    def run(who, folder):
+        try:
+            (tmp_path / folder).mkdir()
+            workflow.merge(release, tmp_path / folder, force=True)
+        except BaseException as exc:  # surface thread failures in the test
+            errors.append(exc)
+        finally:
+            if who == "A":
+                a_done.set()
+
+    a = threading.Thread(target=run, args=("A", "wa"), name="A")
+    a.start()
+    assert a_paused.wait(60)
+    workflow.submit(release, two, tmp_path / "ws", "two", 1)  # arrives before B looks
+    b = threading.Thread(target=run, args=("B", "wb"), name="B")
+    b.start()
+    a.join(120)
+    b.join(120)
+    release.before_upload = None
+    assert not errors
+
+    work = tmp_path / "w"
+    work.mkdir()
+    pending = store.contributions(release.assets())
+    assert [c.who for c in pending] == ["two"]  # not deleted unmerged
+    assert workflow._base_meta(release, release.assets(), 2, work)["contributors"] == {"one": 40}
+    workflow.merge(release, work, force=True)
+    assert workflow._base_meta(release, release.assets(), 3, work)["contributors"] == {"one": 40, "two": 40}
+    assert _final_iteration(release, work, 3, tmp_path) == 120
