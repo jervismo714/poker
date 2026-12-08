@@ -4,6 +4,7 @@
 
 ## Commands
 - Install and test: `pip install -e ".[dev]"`, `python -m pytest`.
+- No convergence guarantee in 3+ player games; do not claim one in PRs or dashboards.
 - Train: `python -m multiway_cfr.train --players 3 --minutes N --workers W --out runs/blueprint3.pkl` (resumable). `cloud/run_training.sh` does this on a fresh Linux VM.
 - Dashboard: `scripts/monitor.py` writes `runs/dashboard.html`.
 

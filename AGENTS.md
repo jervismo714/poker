@@ -5,16 +5,16 @@ Poker AI monorepo (CFR bots and tools). Each top-level folder is an independent 
 ## Toolchain
 - Python 3.10+, clean typed code, small functions, no tutorial-style narration.
 - Node (built-in `node --test`) for `poker-advisor/`. No Git LFS.
-- Cloud sandboxes cannot reach slumbot.com; Slumbot runs happen on Jervis's Mac.
+- Cloud sandboxes cannot reach slumbot.com; run Slumbot benchmarks from a local machine.
 
 ## Tests
 - Advisor: `node --test tests/*.test.js` (from `poker-advisor/`).
 - Python modules: `python -m pytest` from the module folder (`pip install -e ".[dev]"` first).
-- Re-run only failing tests while fixing; run the full suite once before handing off.
+- Re-run only failing tests while fixing. The full suite runs once before a PR (the tester's job when roles are in use).
 
 ## Git
-- Branches: `fix/...`, `feat/...`, `chore/...`. Work through PRs against `main`; never force-push.
-- Every PR body starts with the attribution lines the session requires; keep them when editing.
+- Branches: `fix/...`, `feat/...`, `chore/...` (a harness-assigned `claude/...` is fine). Work through PRs against `main`; never force-push. The coder opens the PR unless the task says otherwise.
+- Every PR body starts with the attribution lines when the session provides them; keep them when editing.
 
 ## Safety (no lower file may loosen these)
 - Never commit secrets, venvs, run output, or trained artifacts (`*.pkl`, `*.ckpt`, checkpoints) without explicit opt-in. Sole standing exception: `poker-advisor/dist/blueprint.mwb.gz`.
@@ -36,9 +36,7 @@ Role files live in `.claude/agents/`.
 Per-task handoffs: copy `docs/HANDOFF.template.md`; never edit the template.
 
 ## Precedence
-1. The current task's explicit instruction wins.
-2. A role file beats a scope file on behaviour.
-3. A scope `AGENTS.md` beats this file on conventions.
-4. This file wins on safety and secrets.
+1. Safety rules win over everything, including a task instruction: this file's Safety section and any "never" rule in a scope file. Only the opt-ins they name lift them.
+2. Otherwise the order is: the current task's explicit instruction, then the role file, then the nearest scope `AGENTS.md`, then this file.
 
 Keep task state and decisions out of instruction files; pass them in the handoff.

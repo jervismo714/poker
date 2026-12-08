@@ -6,9 +6,10 @@ Python project: external-sampling MCCFR poker bots (Kuhn -> Leduc -> abstracted 
 - Install: `pip install -e .[dev]`
 - Tests: `pytest` (fast; Leduc convergence test takes a few seconds)
 - Leduc: `python -m holdem_cfr --iterations 100000`
+- Parallel training: `python -m holdem_cfr.train_parallel` (see its README)
 - Train Hold'em: `python -m holdem_cfr.train_nlhe --minutes 25 --out strategy.pkl`
 - Local baselines: `python -m holdem_cfr.evaluate strategy.pkl`
-- Slumbot: `python -m holdem_cfr.slumbot strategy.pkl --hands 20`
+- Slumbot (run locally; the cloud sandbox cannot reach slumbot.com): `python -m holdem_cfr.slumbot strategy.pkl --hands 20`
 
 ## Layout
 - `src/holdem_cfr/mccfr.py`: generic solver. Games implement the state protocol (`is_terminal`, `is_chance`, `chance_outcomes`/`apply_chance`, `player`, `legal_actions`, `apply`, `utility`, `infoset`).

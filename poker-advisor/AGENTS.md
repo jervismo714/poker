@@ -14,4 +14,4 @@ Single-page full-table advisor: JS core (`src/core.js`, UMD, no deps), screensho
 - Amounts are in big blinds by default (`bb = 1`).
 - `src/trained.js` must stay equal to `multiway_cfr.game` / `abstraction`; after changing either side, regenerate `tests/fixtures/trained-*` with `tools/make_trained_vectors.py` and run both test suites.
 - `dist/blueprint.mwb.gz` is the one trained artifact committed on purpose; refresh it with `tools/refresh_blueprint.py`.
-- The folder includes a collaborator's hand-history model and scanner. Never sync it wholesale over `main`.
+- The folder includes a collaborator's hand-history model and scanner. Keep it as is unless asked, and never sync the folder wholesale over `main` (that once overwrote their work).

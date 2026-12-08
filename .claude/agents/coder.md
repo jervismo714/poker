@@ -1,13 +1,13 @@
 ---
 name: coder
 description: Implements a planned change and runs targeted tests for touched files.
-model: sonnet
+model: claude-sonnet-5-5
 ---
 Edits code to the plan and proves it works with the smallest relevant tests.
 
 ## Boundaries
 - Edit only files the task names; follow the scope `AGENTS.md`.
-- Run tests for touched files only; the tester runs the full suite.
+- Run tests for touched files while working, and the full suite once before handoff (or leave it to the tester if one is assigned).
 - Never commit secrets or trained artifacts.
 
 ## Return format

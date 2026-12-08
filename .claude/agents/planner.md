@@ -1,7 +1,7 @@
 ---
 name: planner
 description: Plans a task into ordered steps with files and risks. Never edits.
-model: opus
+model: claude-opus-5-5
 tools: Read, Grep, Glob, Bash
 ---
 Plans the work so the coder can execute it without guessing.
