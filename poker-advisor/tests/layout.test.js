@@ -166,3 +166,22 @@ test('"Fix a card" edits survive tapping a slot, and "Remove card" keeps focus o
     assert.strictEqual(await page.evaluate(() => document.activeElement.dataset.i + document.activeElement.dataset.zone), '3board');
   });
 });
+
+test('while a scan waits for Apply the old advice is hidden and the amounts are previewed; Cancel brings the advice back', {skip}, async () => {
+  await withPage({width: 390, height: 844}, async (page) => {
+    await page.setInputFiles('#scanFile', SCREENSHOT);
+    await page.waitForSelector('#scanFix');
+    await page.waitForFunction(() => !document.getElementById('result').classList.contains('hidden'));
+    const resultHidden = () => page.evaluate(() => document.getElementById('result').classList.contains('hidden'));
+    await page.setInputFiles('#scanFile', path.join(__dirname, 'fixtures', 'table-board-only.png'));
+    await page.waitForSelector('#scanApply');
+    assert.ok(await resultHidden(), 'no stale advice under the new cards');
+    assert.match(await page.textContent('#hint'), /Press Apply/);
+    assert.match(await page.textContent('.scanAmounts'), /Will fill when you press Apply: pot 4BB · call 2BB/);
+    await page.tap('#boardSlots .slot[data-i="4"]');
+    assert.match(await page.textContent('#scanStatus'), /Apply first to add the turn or river/);
+    await page.tap('#scanCancel');
+    await page.waitForFunction(() => !document.getElementById('result').classList.contains('hidden'));
+    assert.ok(!(await resultHidden()), 'advice for the applied hand is back');
+  });
+});
