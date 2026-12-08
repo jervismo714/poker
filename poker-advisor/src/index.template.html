@@ -192,7 +192,8 @@ details{font-size:14px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
       blueprint = bp;
       abstraction = T.makeAbstraction(bp.header, C.evaluate);
       const when = new Date(bp.header.exported_at * 1000).toLocaleString();
-      $('tbMeta').textContent = `(${(bp.header.iterations || 0).toLocaleString()} iterations, exported ${when})`;
+      const its = bp.header.iterations ? `${bp.header.iterations.toLocaleString()} iterations, ` : '';
+      $('tbMeta').textContent = `(${its}trained as of ${when})`;
     }).catch((e) => { failed = `Could not load the trained bot: ${e.message}. Open the site over http(s), not as a file.`; })
       .then(() => last && refresh(last));
   }
