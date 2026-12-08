@@ -103,6 +103,7 @@ details{font-size:16px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
 .seat.fold img{opacity:.45}.seat.hero{border-color:var(--accent);min-height:0}
 .seat .act.act-fold{color:var(--bad)}.seat .act.act-in{color:var(--dim)}.seat .act.act-call{color:var(--warn)}.seat .act.act-raise,.seat .act.act-allin{color:var(--good)}
 .seatActs{display:grid;gap:10px;margin-top:10px}
+#seatSizes{margin-top:12px}
 .seatActs button{min-height:60px;border-radius:12px;border:2px solid var(--line);background:var(--field);font-size:19px;font-weight:600}
 .seatActs button.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 .stamp{color:var(--dim);font-size:15px;margin:-4px 0 8px}
@@ -215,7 +216,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       <li>It ignores position postflop, stack-to-pot ratio beyond all-in cases, and player history. Treat it as a second opinion, not an oracle.</li>
     </ul>
   </details>
-<footer id="built" data-built="2026-12-08T23:30Z"></footer>
+<footer id="built" data-built="2026-12-08T23:38Z"></footer>
 </main>
 <div class="sheet hidden" id="cardSheet" role="dialog" aria-modal="true" aria-label="Pick a card"><div class="padCard cardCard">
   <div class="padLabel" id="editStatus" role="status" aria-live="polite" tabindex="-1"></div>
@@ -226,6 +227,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   <img id="seatSheetImg" alt="" style="width:60%;max-width:240px;border-radius:8px;display:block;margin:0 auto 6px">
   <div class="padLabel" id="seatSheetStatus" role="status" aria-live="polite">What did this player do?</div>
   <div class="seatActs" id="seatActs"></div>
+  <div class="chips hidden" id="seatSizes" role="group" aria-label="Common bet sizes"></div>
   <label class="wide hidden" id="seatAmtL"><span>Bet or raise to <span class="u"></span></span><input id="seatAmt" type="number" inputmode="none" min="0" data-step="bb"></label>
   <div class="row"><button class="big" id="seatDone">Done</button></div>
 </div></div>
@@ -1719,7 +1721,30 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     return {opps: live.length, facing: bets.length > 1 ? 'threebet' : 'raise', raiseTo: top, callers: calls};
   }
 
-  return {ACTIONS, defaultActions, deriveInputs};
+  const half = (x) => Math.round(x * 2) / 2;
+
+  /**
+   * Quick "bet or raise to" sizes in big blinds: `[{label, value}]`. `pot` is the pot including any bet in
+   * front, `bet` the largest bet in front (0 if none), `stack` the player's chips (null: unknown, nothing
+   * is dropped). Preflop: open sizes plus 3x the bet and a pot-sized raise; postflop: fractions of the pot
+   * and all-in. A size above the stack is left out, values are rounded to half a big blind and repeats dropped.
+   */
+  function betSizes({postflop, pot, bet = 0, stack = null}) {
+    const potRaise = pot + 2 * bet; // call, then raise by the pot as it stands after the call
+    const sizes = postflop
+      ? [['⅓ pot', pot / 3], ['½ pot', pot / 2], ['⅔ pot', (2 * pot) / 3], ['pot', bet > 0 ? potRaise : pot]]
+      : [['2 BB', 2], ['2.5 BB', 2.5], ['3 BB', 3], ['4 BB', 4], ...(bet > 0 ? [['3x', 3 * bet]] : []), ['pot', potRaise]];
+    const out = [], seen = new Set();
+    for (const [label, raw] of sizes) {
+      const value = half(raw);
+      if (value <= 0 || seen.has(value) || (stack !== null && value > stack)) continue;
+      seen.add(value); out.push({label, value});
+    }
+    if (postflop && stack !== null && stack > 0 && !seen.has(stack)) out.push({label: 'all-in', value: stack});
+    return out;
+  }
+
+  return {ACTIONS, defaultActions, deriveInputs, betSizes};
 });
 
 </script>
@@ -2666,12 +2691,26 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     }).join('');
   }
 
+  /** One-tap bet sizes for the open seat's raise; they fill the amount box like typing the number would. */
+  function renderSeatSizes(a) {
+    const box = $('seatSizes'), top = Math.max(0, ...seatState.seats.map((s) => s.bet || 0));
+    box.classList.toggle('hidden', a.action !== 'raise');
+    if (a.action !== 'raise') return;
+    const pot = state.pot / state.bb + (state.potIncl ? 0 : top);
+    const seat = seatState.seats[seatOpen];
+    const sizes = PokerTable.betSizes({ postflop: boardCount() >= 3, pot, bet: top, stack: seat.unit === 'BB' ? seat.stack : null });
+    chips(box, sizes.map(({ label, value }) => [label, bbOf(value)]), (v) => {
+      state.seatAmt = v; $('seatAmt').value = v; save(); update();
+    }, state.seatAmt);
+  }
+
   function renderSeatSheet() {
     const i = seatOpen, a = seatState.actions[i];
     $('seatSheetImg').src = seatState.seats[i].crop;
     $('seatActs').innerHTML = SEAT_BUTTONS.map(([action, label]) => `<button type="button" data-a="${action}" aria-pressed="${a.action === action}" class="${a.action === action ? 'on' : ''}">${label}</button>`).join('');
     $('seatAmtL').classList.toggle('hidden', a.action !== 'raise');
     $('seatAmt').value = state.seatAmt;
+    renderSeatSizes(a);
     $('seatSheetStatus').textContent = `Now: ${actionLabel(a)}`;
   }
 
@@ -2708,6 +2747,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     seatSyncing = true;
     try { applySeatInputs(true); } finally { seatSyncing = false; }
     $('seatSheetStatus').textContent = `Now: ${actionLabel(seatState.actions[seatOpen])}`;
+    renderSeatSizes(seatState.actions[seatOpen]);
   }
 
   renderSlots(); syncInputs(); update();

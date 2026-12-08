@@ -46,3 +46,15 @@ test('a fold is never guessed with chips in front or when the card backs are unc
   const acts = T.defaultActions([hero(), seat({hasCards: false, bet: 2}), seat({hasCards: false, backsUnclear: true}), seat({hasCards: false})]);
   assert.deepStrictEqual(acts.slice(1).map((a) => a.action), ['raise', 'in', 'fold']);
 });
+
+test('bet sizes: preflop opens, 3x and pot raise; postflop fractions and all-in; capped by the stack', () => {
+  const pre = T.betSizes({postflop: false, pot: 1.5, bet: 0, stack: 100});
+  assert.deepStrictEqual(pre.map((s) => [s.label, s.value]), [['2 BB', 2], ['2.5 BB', 2.5], ['3 BB', 3], ['4 BB', 4], ['pot', 1.5]]);
+  const threeBet = T.betSizes({postflop: false, pot: 7.5, bet: 3, stack: 100}).map((s) => [s.label, s.value]);
+  assert.deepStrictEqual(threeBet.slice(-2), [['3x', 9], ['pot', 13.5]]);
+  const flop = T.betSizes({postflop: true, pot: 10, bet: 0, stack: 100}).map((s) => [s.label, s.value]);
+  assert.deepStrictEqual(flop, [['⅓ pot', 3.5], ['½ pot', 5], ['⅔ pot', 6.5], ['pot', 10], ['all-in', 100]]);
+  const short = T.betSizes({postflop: true, pot: 10, bet: 0, stack: 6});
+  assert.deepStrictEqual(short.map((s) => s.value), [3.5, 5, 6], 'sizes above the stack are dropped, all-in is the stack');
+  assert.ok(T.betSizes({postflop: true, pot: 10, stack: null}).every((s) => s.label !== 'all-in'), 'no all-in without a known stack');
+});

@@ -103,6 +103,7 @@ details{font-size:16px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
 .seat.fold img{opacity:.45}.seat.hero{border-color:var(--accent);min-height:0}
 .seat .act.act-fold{color:var(--bad)}.seat .act.act-in{color:var(--dim)}.seat .act.act-call{color:var(--warn)}.seat .act.act-raise,.seat .act.act-allin{color:var(--good)}
 .seatActs{display:grid;gap:10px;margin-top:10px}
+#seatSizes{margin-top:12px}
 .seatActs button{min-height:60px;border-radius:12px;border:2px solid var(--line);background:var(--field);font-size:19px;font-weight:600}
 .seatActs button.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 .stamp{color:var(--dim);font-size:15px;margin:-4px 0 8px}
@@ -226,6 +227,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   <img id="seatSheetImg" alt="" style="width:60%;max-width:240px;border-radius:8px;display:block;margin:0 auto 6px">
   <div class="padLabel" id="seatSheetStatus" role="status" aria-live="polite">What did this player do?</div>
   <div class="seatActs" id="seatActs"></div>
+  <div class="chips hidden" id="seatSizes" role="group" aria-label="Common bet sizes"></div>
   <label class="wide hidden" id="seatAmtL"><span>Bet or raise to <span class="u"></span></span><input id="seatAmt" type="number" inputmode="none" min="0" data-step="bb"></label>
   <div class="row"><button class="big" id="seatDone">Done</button></div>
 </div></div>
@@ -871,12 +873,26 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     }).join('');
   }
 
+  /** One-tap bet sizes for the open seat's raise; they fill the amount box like typing the number would. */
+  function renderSeatSizes(a) {
+    const box = $('seatSizes'), top = Math.max(0, ...seatState.seats.map((s) => s.bet || 0));
+    box.classList.toggle('hidden', a.action !== 'raise');
+    if (a.action !== 'raise') return;
+    const pot = state.pot / state.bb + (state.potIncl ? 0 : top);
+    const seat = seatState.seats[seatOpen];
+    const sizes = PokerTable.betSizes({ postflop: boardCount() >= 3, pot, bet: top, stack: seat.unit === 'BB' ? seat.stack : null });
+    chips(box, sizes.map(({ label, value }) => [label, bbOf(value)]), (v) => {
+      state.seatAmt = v; $('seatAmt').value = v; save(); update();
+    }, state.seatAmt);
+  }
+
   function renderSeatSheet() {
     const i = seatOpen, a = seatState.actions[i];
     $('seatSheetImg').src = seatState.seats[i].crop;
     $('seatActs').innerHTML = SEAT_BUTTONS.map(([action, label]) => `<button type="button" data-a="${action}" aria-pressed="${a.action === action}" class="${a.action === action ? 'on' : ''}">${label}</button>`).join('');
     $('seatAmtL').classList.toggle('hidden', a.action !== 'raise');
     $('seatAmt').value = state.seatAmt;
+    renderSeatSizes(a);
     $('seatSheetStatus').textContent = `Now: ${actionLabel(a)}`;
   }
 
@@ -913,6 +929,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     seatSyncing = true;
     try { applySeatInputs(true); } finally { seatSyncing = false; }
     $('seatSheetStatus').textContent = `Now: ${actionLabel(seatState.actions[seatOpen])}`;
+    renderSeatSizes(seatState.actions[seatOpen]);
   }
 
   renderSlots(); syncInputs(); update();

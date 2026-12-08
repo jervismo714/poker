@@ -267,3 +267,17 @@ test('changing a hole card of a hand with no board does not open the flop picker
     assert.ok(await page.$eval('#cardSheet', (e) => e.classList.contains('hidden')));
   });
 });
+
+test('the raise sheet offers one-tap bet sizes that fill the amount', {skip}, async () => {
+  await withPage({width: 360, height: 740}, async (page) => {
+    await page.setInputFiles('#scanFile', SCREENSHOT); // flop, pot 4, opponent 2 in front
+    await page.waitForSelector('#scanFix');
+    await page.tap('#seatMap .seat:not(.hero)');
+    await page.tap('#seatActs >> text=Bet or raise to');
+    const sizes = await page.$$eval('#seatSizes button', (bs) => bs.map((b) => [b.textContent.replace('✓ ', ''), Math.round(b.getBoundingClientRect().height)]));
+    assert.ok(sizes.length >= 4 && sizes.every(([, h]) => h >= 54), JSON.stringify(sizes));
+    await page.tap('#seatSizes button:text-is("pot")');
+    assert.strictEqual(await page.inputValue('#seatAmt'), '8', 'pot 4 incl. a 2 bet: call 2 then raise 6 → raise to 8');
+    assert.match(await page.textContent('#seatSheetStatus'), /Bet \/ raise 8/);
+  });
+});

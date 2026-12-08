@@ -49,5 +49,28 @@
     return {opps: live.length, facing: bets.length > 1 ? 'threebet' : 'raise', raiseTo: top, callers: calls};
   }
 
-  return {ACTIONS, defaultActions, deriveInputs};
+  const half = (x) => Math.round(x * 2) / 2;
+
+  /**
+   * Quick "bet or raise to" sizes in big blinds: `[{label, value}]`. `pot` is the pot including any bet in
+   * front, `bet` the largest bet in front (0 if none), `stack` the player's chips (null: unknown, nothing
+   * is dropped). Preflop: open sizes plus 3x the bet and a pot-sized raise; postflop: fractions of the pot
+   * and all-in. A size above the stack is left out, values are rounded to half a big blind and repeats dropped.
+   */
+  function betSizes({postflop, pot, bet = 0, stack = null}) {
+    const potRaise = pot + 2 * bet; // call, then raise by the pot as it stands after the call
+    const sizes = postflop
+      ? [['⅓ pot', pot / 3], ['½ pot', pot / 2], ['⅔ pot', (2 * pot) / 3], ['pot', bet > 0 ? potRaise : pot]]
+      : [['2 BB', 2], ['2.5 BB', 2.5], ['3 BB', 3], ['4 BB', 4], ...(bet > 0 ? [['3x', 3 * bet]] : []), ['pot', potRaise]];
+    const out = [], seen = new Set();
+    for (const [label, raw] of sizes) {
+      const value = half(raw);
+      if (value <= 0 || seen.has(value) || (stack !== null && value > stack)) continue;
+      seen.add(value); out.push({label, value});
+    }
+    if (postflop && stack !== null && stack > 0 && !seen.has(stack)) out.push({label: 'all-in', value: stack});
+    return out;
+  }
+
+  return {ACTIONS, defaultActions, deriveInputs, betSizes};
 });
