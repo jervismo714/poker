@@ -46,7 +46,7 @@ class TranslatedPlayer:
                         off = True
                     else:
                         own = own.apply(label)
-                if not off and (own.is_terminal() or own.street != walk.street and False):
+                if not off and (own.is_terminal()):
                     off = True
             walk = walk.apply(ch)
         if not off and (own.street != real.street or own.player() != player):
