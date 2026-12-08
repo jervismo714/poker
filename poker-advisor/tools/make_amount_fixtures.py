@@ -71,7 +71,22 @@ def stray_mark_screen() -> Image.Image:
     return img
 
 
+CHIP_LINES = ["2BB", "6.5BB", "10BB", "100BB"]
+
+
+def chip_label_screen() -> Image.Image:
+    """White "<n>BB" chip labels, digits and Bs at one size, in two fonts; rows start at y=300, 90 px apart."""
+    img = Image.new("RGB", (WIDTH, 1000), (30, 90, 30))
+    draw = ImageDraw.Draw(img)
+    for f, font_path in enumerate(FONTS):
+        font = ImageFont.truetype(font_path, 40)
+        for l, text in enumerate(CHIP_LINES):
+            draw.text((30 + f * 210, 300 + l * 90), text, font=font, fill=(255, 255, 255))
+    return img
+
+
 def main() -> None:
+    chip_label_screen().save(FIXTURES / "chip-labels.png")
     stray_mark_screen().save(FIXTURES / "amounts-stray-mark.png")
     for name, word, font in [("check", "Check", FONTS[0]), ("check-inter", "Check", FONTS[1]),
                              ("call-grey", "Call", FONTS[0]), ("fold-only", "Fold", FONTS[1]), ("blank", None, FONTS[0])]:

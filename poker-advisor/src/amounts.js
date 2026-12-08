@@ -235,15 +235,9 @@
     return (s) => s.x >= left && s.x <= right && s.y > first.y;
   }
 
-  /**
-   * Stacks: every cyan figure on the table. Glyphs on one text line are grouped by proximity and each
-   * group is read as a number; groups that do not read as "<digits> BB" (avatars, rings) are ignored.
-   * The hero's stack is the one under the hero's cards; if the hero's own figure is unreadable
-   * it stays null rather than borrowing an opponent's.
-   */
-  function readStacks(img, hole) {
-    const box = clampBox(img, 0, img.height * 0.25, img.width, img.height);
-    const {comps, cw} = colourComponents(img, box, cyan);
+  /** Glyphs of one colour grouped into text lines by proximity: `{lines: [{parts, x0, x1, y0, y1}], cw, box}` (crop coordinates). */
+  function textLines(img, box, inkColour) {
+    const {comps, cw} = colourComponents(img, box, inkColour);
     const glyphs = comps.filter((c) => c.pixels.length >= 4).sort((a, b) => a.x0 - b.x0);
     const lines = [];
     for (const g of glyphs) {
@@ -254,9 +248,25 @@
         line.x1 = Math.max(line.x1, g.x1); line.y0 = Math.min(line.y0, g.y0); line.y1 = Math.max(line.y1, g.y1);
       } else lines.push({parts: [g], x0: g.x0, x1: g.x1, y0: g.y0, y1: g.y1});
     }
-    const stacks = lines.map((l) => ({amount: readNumber(l.parts, cw), y: box.y0 + l.y1, x: box.x0 + l.x0}))
-      .filter((s) => s.amount && s.amount.unit === 'BB' && s.amount.value > 0)
-      .sort((a, b) => a.x - b.x);
+    return {lines, cw, box};
+  }
+
+  /**
+   * Every cyan "<digits> BB" figure on the table, left to right: `{amount, box}` with the figure's box in image
+   * pixels. Groups that do not read as a stack (avatars, rings) are ignored.
+   */
+  function stackLines(img) {
+    const {lines, cw, box} = textLines(img, clampBox(img, 0, img.height * 0.25, img.width, img.height), cyan);
+    return lines.map((l) => ({amount: readNumber(l.parts, cw), box: {x0: box.x0 + l.x0, y0: box.y0 + l.y0, x1: box.x0 + l.x1, y1: box.y0 + l.y1}}))
+      .filter((s) => s.amount && s.amount.unit === 'BB' && s.amount.value > 0);
+  }
+
+  /**
+   * Stacks: the hero's is the one under the hero's cards; if the hero's own figure is unreadable
+   * it stays null rather than borrowing an opponent's.
+   */
+  function readStacks(img, hole) {
+    const stacks = stackLines(img).map((s) => ({amount: s.amount, y: s.box.y1, x: s.box.x0}));
     const isHero = heroTest(hole);
     return {hero: (stacks.find(isHero) || {}).amount || null,
             others: stacks.filter((s) => !isHero(s)).map((s) => s.amount)};
@@ -278,5 +288,5 @@
     };
   }
 
-  return {read, readRegion, gold, cyan};
+  return {read, readRegion, gold, cyan, white, textLines, stackLines, colourComponents, clampBox};
 });

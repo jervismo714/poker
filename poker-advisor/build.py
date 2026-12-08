@@ -15,7 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).parent
 OUT = ROOT / "dist"
 MODULES = {"/*CORE*/": "core.js", "/*SCAN_TEMPLATES*/": "scan-templates.js", "/*SCANNER*/": "scanner.js",
-           "/*AMOUNTS*/": "amounts.js", "/*TRAINED*/": "trained.js"}
+           "/*AMOUNTS*/": "amounts.js", "/*SEATS*/": "seats.js", "/*TABLE*/": "table.js", "/*TRAINED*/": "trained.js"}
 STAMP = re.compile(r'data-built="([^"]*)"')
 
 

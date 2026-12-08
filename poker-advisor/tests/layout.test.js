@@ -186,3 +186,23 @@ test('while a scan waits for Apply the old advice is hidden and the amounts are 
     assert.ok(!(await resultHidden()), 'advice for the applied hand is back');
   });
 });
+
+test('a scan shows the opponent seat; tapping it lets you set what they did', {skip}, async () => {
+  await withPage({width: 360, height: 740}, async (page) => {
+    assert.ok(await page.$eval('#seatsSec', (e) => e.classList.contains('hidden')), 'hidden before a scan');
+    await page.setInputFiles('#scanFile', SCREENSHOT);
+    await page.waitForSelector('#scanFix');
+    assert.ok(await page.$eval('#seatsSec', (e) => !e.classList.contains('hidden')), 'shown after a scan');
+    const seat = '#seatMap .seat:not(.hero)';
+    assert.strictEqual((await page.$$(seat)).length, 1);
+    assert.match(await page.textContent(seat), /Bet \/ raise 2/);
+    await page.tap(seat);
+    await page.waitForSelector('#seatSheet:not(.hidden)');
+    const small = (await page.evaluate(tapTargets)).filter((t) => (t.w < MIN || t.h < MIN) && /seat/i.test(t.name));
+    assert.deepStrictEqual(small, [], 'seat sheet targets are big enough');
+    await page.tap('#seatActs >> text=Folded');
+    assert.ok(await page.$eval('#seatSheet', (e) => e.classList.contains('hidden')), 'sheet closes after a plain choice');
+    assert.match(await page.textContent(seat), /Folded/);
+    assert.strictEqual(await page.inputValue('#opps'), '1', 'the advisor keeps at least one opponent');
+  });
+});

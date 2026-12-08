@@ -88,6 +88,15 @@ details{font-size:16px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
 .padKeys button{min-height:68px;border-radius:14px;border:2px solid var(--line);background:var(--field);font-size:30px;font-weight:700}
 .padKeys button:active{background:var(--accent);color:var(--on-accent)}
 .padCard{max-height:100dvh;overflow-y:auto}
+.seatMap{position:relative;width:100%;aspect-ratio:5/4;border-radius:50% / 40%;background:radial-gradient(ellipse at 50% 50%,#1f6b3a 0%,#154d2a 70%);border:3px solid var(--line);margin:4px 0 10px}
+.seat{position:absolute;transform:translate(-50%,-50%);width:31%;min-width:108px;padding:4px;border:2px solid var(--line);border-radius:12px;background:var(--field);display:grid;gap:4px;color:var(--text)}
+.seat img{width:100%;display:block;border-radius:8px}
+.seat .act{font-weight:700;font-size:15px;text-align:center;border-radius:8px;padding:6px 2px;min-height:32px;background:var(--card)}
+.seat.fold img{opacity:.45}.seat.hero{border-color:var(--accent);min-height:0}
+.seat .act.act-fold{color:var(--bad)}.seat .act.act-in{color:var(--dim)}.seat .act.act-call{color:var(--warn)}.seat .act.act-raise,.seat .act.act-allin{color:var(--good)}
+.seatActs{display:grid;gap:10px;margin-top:10px}
+.seatActs button{min-height:60px;border-radius:12px;border:2px solid var(--line);background:var(--field);font-size:19px;font-weight:600}
+.seatActs button.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 .stamp{color:var(--dim);font-size:15px;margin:-4px 0 8px}
 footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
 @media (max-height:520px){.padValue{font-size:30px;min-height:40px}.padKeys button{min-height:44px;font-size:22px}.padKeys button.done{font-size:18px}}
@@ -122,6 +131,12 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     <div id="scanUI" class="hidden"></div>
   </section>
 
+
+  <section id="seatsSec" class="hidden">
+    <h2>Opponents</h2>
+    <div class="seatMap" id="seatMap"></div>
+    <div class="tbNote" id="seatsNote">Tap a player to say what they did. Guessed from the screenshot: no card backs means folded, chips in front mean a bet or call. A name picture is shown because the names themselves are not read.</div>
+  </section>
 
   <section>
     <h2>Your seat <span id="posHint"></span></h2>
@@ -194,6 +209,13 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   </details>
 <footer id="built" data-built="/*BUILD_TIME*/"></footer>
 </main>
+<div class="sheet hidden" id="seatSheet" role="dialog" aria-modal="true" aria-label="What did this player do?"><div class="padCard">
+  <img id="seatSheetImg" alt="" style="width:60%;max-width:240px;border-radius:8px;display:block;margin:0 auto 6px">
+  <div class="padLabel" id="seatSheetStatus" role="status" aria-live="polite">What did this player do?</div>
+  <div class="seatActs" id="seatActs"></div>
+  <label class="wide hidden" id="seatAmtL"><span>Bet or raise to <span class="u"></span></span><input id="seatAmt" type="number" inputmode="none" min="0" data-step="bb"></label>
+  <div class="row"><button class="big" id="seatDone">Done</button></div>
+</div></div>
 <div class="sheet hidden" id="pad" role="dialog" aria-modal="true" aria-label="Number pad"><div class="padCard">
   <div class="padLabel" id="padLabel"></div><div class="padValue" id="padValue" role="status" aria-live="polite"></div>
   <div class="padKeys" id="padKeys"></div>
@@ -206,6 +228,8 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
 /*SCAN_TEMPLATES*/
 /*SCANNER*/
 /*AMOUNTS*/
+/*SEATS*/
+/*TABLE*/
 </script>
 <script>
 /*TRAINED*/
@@ -304,7 +328,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   const $ = (id) => document.getElementById(id);
   const SUIT_SYM = { c: '♣', d: '♦', h: '♥', s: '♠' };
   // Amounts are counted in big blinds by default (bb = 1), the way most mobile tables show them.
-  const DEFAULTS = { players: 9, posIndex: 5, unit: 'bb', bb: 1, stack: 100, profile: 'normal', facing: 'none', limpers: 1, raiseTo: 3, callers: 0, opps: 3, pot: 6, potIncl: true, toCall: 0, raised: true };
+  const DEFAULTS = { players: 9, posIndex: 5, unit: 'bb', bb: 1, stack: 100, profile: 'normal', facing: 'none', limpers: 1, raiseTo: 3, callers: 0, opps: 3, pot: 6, potIncl: true, toCall: 0, raised: true, seatAmt: 2 };
   const BB_SIZES = [2, 10, 20, 50, 100, 200, 500, 1000];
   let state = { ...DEFAULTS, hole: [null, null], board: [null, null, null, null, null] };
   try { const saved = JSON.parse(localStorage.getItem('advisor-settings') || '{}'); if (saved.unit) Object.assign(state, saved); } catch (e) {}
@@ -345,7 +369,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   }
 
   // ---- inputs
-  const NUM = ['players', 'bb', 'stack', 'limpers', 'raiseTo', 'callers', 'opps', 'pot', 'toCall'];
+  const NUM = ['players', 'bb', 'stack', 'limpers', 'raiseTo', 'callers', 'opps', 'pot', 'toCall', 'seatAmt'];
   function syncInputs() {
     for (const k of NUM) $(k).value = state[k];
     $('raised').checked = state.raised; $('potIncl').checked = state.potIncl;
@@ -448,7 +472,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   $('newHand').onclick = () => {
     const seats = C.positionNames(clampInt(state.players, 2, 10)).length;
     state.posIndex = (state.posIndex + seats - 1) % seats;
-    state.facing = 'none'; state.toCall = 0; state.seatUnsure = false; edit = null; scan = null; save();
+    state.facing = 'none'; state.toCall = 0; state.seatUnsure = false; edit = null; scan = null; seatState = null; renderSeats(); save();
     state.hole = [null, null]; state.board = [null, null, null, null, null];
     $('scanUI').classList.add('hidden');
     renderSlots(); syncInputs(); update();
@@ -457,6 +481,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   // ---- advice
   function update() {
     syncInputs();
+    if (typeof syncSeatAmount === 'function' && seatOpen !== null) syncSeatAmount();
     const pending = scan && !scan.applied;
     if (window.TrainedPanel) TrainedPanel.refresh(state, pending);
     clearTimeout(timer);
@@ -519,7 +544,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       URL.revokeObjectURL(img.src);
       const pixels = scanCtx.getImageData(0, 0, img.width, img.height);
       const {hole, board} = PokerScanner.scan(pixels);
-      if (board.length >= 3 || hole.length === 2) { showScan(hole, board, planAmounts(PokerAmounts.read(pixels, {hole, board}), board.length > 0)); }
+      if (board.length >= 3 || hole.length === 2) { const plan = planAmounts(PokerAmounts.read(pixels, {hole, board}), board.length > 0); showScan(hole, board, plan, readSeatsFrom(pixels, {hole, board}, plan)); }
       else { $('hint').textContent = 'Could not find cards. Try a clearer screenshot with your hand and the board visible.'; $('hint').classList.remove('hidden'); }
     };
     img.src = URL.createObjectURL(file);
@@ -542,7 +567,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   }
 
   /** `read` is the amounts plan (see planAmounts); it is carried out together with writing the cards on Apply. */
-  function showScan(hole, board, read) {
+  function showScan(hole, board, read, seats) {
     const holeFound = hole.length === 2;
     const blank = () => ({rank: null, suit: null});
     scan = {
@@ -551,6 +576,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       holeFound,
       applied: false,
       read,
+      seats,
       amounts: read ? read.note : '',
       skipped: Boolean(read && read.skipped),
     };
@@ -659,6 +685,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     state.board = [null, null, null, null, null];
     scan.cards.slice(scan.nHole).forEach((c, i) => { state.board[i] = toCard(c); });
     if (scan.read) { scan.read.apply(); scan.read = null; }
+    if (scan.seats) { setSeats(scan.seats); scan.seats = null; }
     scanSummary();
     renderSlots(); update();
   }
@@ -765,6 +792,107 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       if (scan && !scan.applied) editPendingScanCard(b.dataset.zone, +b.dataset.i); else editCard(b.dataset.zone, +b.dataset.i);
     };
   }
+
+  // ---- opponents: seats read from the screenshot, each tappable to say what the player did
+  let seatState = null; // {seats, actions, crops}; actions[i] is null for the hero
+  let seatOpen = null;  // index of the seat whose sheet is open
+  const SEAT_LABEL = { fold: 'Folded', in: 'In hand', call: 'Called', raise: 'Bet / raise', allin: 'All-in' };
+  const SEAT_BUTTONS = [['fold', 'Folded'], ['in', 'Still in, no bet'], ['call', 'Called'], ['raise', 'Bet or raise to…'], ['allin', 'All-in']];
+  const bbOf = (x) => roundChips(x * state.bb); // seat amounts are read in big blinds
+
+  function cropPlate(p) {
+    const w = p.x1 - p.x0, h = p.y1 - p.y0, k = Math.min(1, 240 / w);
+    const c = document.createElement('canvas');
+    c.width = Math.round(w * k); c.height = Math.round(h * k);
+    c.getContext('2d').drawImage(scanCvs, p.x0, p.y0, w, h, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', 0.85);
+  }
+
+  /** Seats for a fresh scan; bets only count when the screenshot's amounts were in big blinds. */
+  function readSeatsFrom(pixels, cards, plan) {
+    const seats = PokerSeats.readSeats(pixels, cards);
+    const usable = Boolean(plan) && !plan.skipped;
+    return seats.map((seat) => ({ ...seat, bet: usable ? seat.bet : null, crop: cropPlate(seat.plate) }));
+  }
+
+  const actionLabel = (a) => (a.action === 'raise' || a.action === 'call' || a.action === 'allin') && a.amount ? `${SEAT_LABEL[a.action]} ${bbOf(a.amount)}` : SEAT_LABEL[a.action];
+
+  function setSeats(seats) {
+    const actions = PokerTable.defaultActions(seats);
+    seatState = { seats, actions };
+    applySeatInputs(false);
+    renderSeats();
+  }
+
+  const heroBet = () => bbOf((seatState.seats.find((s) => s.hero) || {}).bet || 0);
+
+  /** Opponents still in always follow the seats; the bet to call / what happened before only after you edit a seat. */
+  function applySeatInputs(edited) {
+    const amounts = seatState.actions.map((a) => (a ? { ...a, amount: bbOf(a.amount) } : a));
+    const derived = PokerTable.deriveInputs(seatState.seats, amounts, { postflop: boardCount() >= 3, heroBet: heroBet() });
+    if (!derived) return;
+    state.opps = clampInt(derived.opps, 1, 9);
+    if (edited) for (const key of ['toCall', 'facing', 'limpers', 'callers', 'raiseTo']) if (key in derived) state[key] = derived[key];
+    save(); update();
+  }
+
+  function renderSeats() {
+    const sec = $('seatsSec');
+    const show = seatState && seatState.seats.some((s) => !s.hero) && !(scan && !scan.applied);
+    sec.classList.toggle('hidden', !show);
+    if (!show) return;
+    const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
+    $('seatMap').innerHTML = seatState.seats.map((seat, i) => {
+      const a = seatState.actions[i];
+      const style = `left:${clamp(seat.x * 100, 17, 83)}%;top:${clamp(((seat.y - 0.3) / 0.65) * 100, 14, 88)}%`;
+      const img = `<img src="${seat.crop}" alt="${seat.hero ? 'You' : `Player ${i + 1}`}">`;
+      if (seat.hero) return `<div class="seat hero" style="${style}">${img}<div class="act">You</div></div>`;
+      return `<button type="button" class="seat${a.action === 'fold' ? ' fold' : ''}" style="${style}" data-seat="${i}" aria-label="Player ${i + 1}: ${actionLabel(a)}. Tap to change">${img}<div class="act act-${a.action}">${actionLabel(a)}</div></button>`;
+    }).join('');
+  }
+
+  function renderSeatSheet() {
+    const i = seatOpen, a = seatState.actions[i];
+    $('seatSheetImg').src = seatState.seats[i].crop;
+    $('seatActs').innerHTML = SEAT_BUTTONS.map(([action, label]) => `<button type="button" data-a="${action}" aria-pressed="${a.action === action}" class="${a.action === action ? 'on' : ''}">${label}</button>`).join('');
+    $('seatAmtL').classList.toggle('hidden', a.action !== 'raise');
+    $('seatAmt').value = state.seatAmt;
+    $('seatSheetStatus').textContent = `Now: ${actionLabel(a)}`;
+  }
+
+  function openSeatSheet(i) {
+    seatOpen = i;
+    const a = seatState.actions[i], top = Math.max(0, ...seatState.seats.map((s) => s.bet || 0));
+    state.seatAmt = a.action === 'raise' && a.amount ? bbOf(a.amount) : bbOf(Math.max(top, 1) * 2);
+    renderSeatSheet();
+    $('seatSheet').classList.remove('hidden');
+    $('seatActs').querySelector('button').focus();
+  }
+
+  function closeSeatSheet() { $('seatSheet').classList.add('hidden'); seatOpen = null; renderSeats(); }
+
+  /** Sets seat i's action. `bet` amounts are kept in big blinds in the seat state. */
+  function setSeatAction(i, action) {
+    const seat = seatState.seats[i], top = Math.max(0, ...seatState.seats.map((s) => s.bet || 0));
+    const amount = action === 'call' ? Math.max(top, 0) : action === 'allin' ? seat.stack : action === 'raise' ? state.seatAmt / state.bb : 0;
+    seatState.actions[i] = { action, amount };
+    applySeatInputs(true);
+    renderSeatSheet();
+    if (action !== 'raise') closeSeatSheet();
+  }
+
+  $('seatMap').onclick = (e) => { const b = e.target.closest('[data-seat]'); if (b) openSeatSheet(+b.dataset.seat); };
+  $('seatActs').onclick = (e) => { if (e.target.dataset.a) setSeatAction(seatOpen, e.target.dataset.a); };
+  $('seatDone').onclick = closeSeatSheet;
+  $('seatSheet').onclick = (e) => { if (e.target === $('seatSheet')) closeSeatSheet(); };
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && seatOpen !== null && $('pad').classList.contains('hidden')) closeSeatSheet(); });
+  // The amount box of an open sheet feeds the seat's bet as it is stepped or typed.
+  const syncSeatAmount = () => {
+    if (seatOpen === null || seatState.actions[seatOpen].action !== 'raise') return;
+    seatState.actions[seatOpen].amount = state.seatAmt / state.bb;
+    applySeatInputs(true);
+    $('seatSheetStatus').textContent = `Now: ${actionLabel(seatState.actions[seatOpen])}`;
+  };
 
   renderSlots(); syncInputs(); update();
 })();

@@ -1,0 +1,121 @@
+/*
+ * Seat reader: finds every player's seat on a table screenshot and what can be seen of their hand so far.
+ *
+ * A seat is located by its cyan stack figure ("97 BB", see amounts.js). From that figure the reader
+ * derives the name plate (the box to crop for a picture of the player), whether card backs are showing
+ * above the plate (a player who has folded shows none), and the chip label ("2BB") nearest the seat,
+ * which is the bet in front of that player on the current street.
+ *
+ * Everything is reported in image pixels plus 0..1 table coordinates. Nothing is guessed to be
+ * certain: `hasCards` and `bet` are readings for the page to show as defaults, and the page lets the
+ * user correct every seat.
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./scanner.js'), require('./amounts.js'));
+  else root.PokerSeats = factory(root.PokerScanner, root.PokerAmounts);
+})(typeof self !== 'undefined' ? self : this, function (Scanner, Amounts) {
+  'use strict';
+
+  const LABEL_MIN_SCORE = 0.75;
+  const LABEL_MIN_MARGIN = 0.05;
+  const CARD_BACK_MIN_SHARE = 0.25;
+  const BET_MAX_DISTANCE = 0.28; // of the image width: farther chips are the pot pile, not a bet
+
+  // --- Chip labels ---------------------------------------------------------
+
+  const height = (c) => c.y1 - c.y0 + 1;
+
+  /** `{label, ok}` for one glyph of a chip label. */
+  function readLabelGlyph(comp, cw) {
+    const [[label, score], [, second] = [null, 0]] = Scanner.matchGlyph(Scanner.normalizeGlyph(comp, cw), 'label');
+    return score >= LABEL_MIN_SCORE && score - second >= LABEL_MIN_MARGIN ? label : null;
+  }
+
+  /**
+   * "2BB" / "6.5BB": digits, an optional decimal point, then exactly two Bs, all glyphs one height.
+   * Anything else (names, badges, "Total Pot") is not a chip label: null.
+   */
+  function readChipLabel(parts, cw) {
+    const tall = Math.max(...parts.map(height));
+    const big = parts.filter((c) => height(c) >= 0.8 * tall).sort((a, b) => a.x0 - b.x0);
+    const small = parts.filter((c) => !big.includes(c));
+    if (big.length < 3 || big.length > 9 || tall < 8) return null;
+    const baseline = Math.max(...big.map((c) => c.y1));
+    let text = '';
+    for (let i = 0; i < big.length; i++) {
+      const label = readLabelGlyph(big[i], cw);
+      if (label === null) return null;
+      const dot = i && small.filter((c) => c.x0 >= big[i - 1].x1 - 1 && c.x1 <= big[i].x0 + 1);
+      if (dot && dot.length > 1) return null;
+      if (dot && dot.length === 1) {
+        if (height(dot[0]) >= 0.35 * tall || dot[0].y1 < baseline - 0.1 * tall) return null;
+        text += '.';
+      }
+      text += label;
+    }
+    const match = /^(\d+(?:\.\d+)?)BB$/.exec(text);
+    return match ? Number(match[1]) : null;
+  }
+
+  /** Every "<n>BB" chip label on the table: `{value, x, y}` with the label's centre in image pixels. */
+  function chipLabels(img) {
+    const {lines, cw, box} = Amounts.textLines(img, Amounts.clampBox(img, 0, img.height * 0.25, img.width, img.height * 0.88), Amounts.white);
+    const out = [];
+    for (const line of lines) {
+      const value = readChipLabel(line.parts, cw);
+      if (value !== null && value > 0) out.push({value, x: box.x0 + (line.x0 + line.x1) / 2, y: box.y0 + (line.y0 + line.y1) / 2});
+    }
+    return out;
+  }
+
+  // --- Seats ---------------------------------------------------------------
+
+  /** Share of near-grey pixels in a box: the grey card backs above an active player's plate. */
+  function cardBackShare(img, x0, y0, x1, y1) {
+    const {width: w, data} = img;
+    let grey = 0, total = 0;
+    for (let y = Math.max(0, Math.round(y0)); y < Math.min(img.height, y1); y++) {
+      for (let x = Math.max(0, Math.round(x0)); x < Math.min(w, x1); x++) {
+        const i = (y * w + x) * 4, r = data[i], g = data[i + 1], b = data[i + 2];
+        total++;
+        if (Math.abs(r - g) < 14 && Math.abs(g - b) < 14 && r > 110 && r < 235) grey++;
+      }
+    }
+    return total ? grey / total : 0;
+  }
+
+  /**
+   * Seats from the stack figures. `hole` (the scanner's hero cards) says which one is the hero; with
+   * no hole cards no seat is marked as the hero. Returns `[{x, y, stack, hero, hasCards, bet, plate}]`
+   * left to right; x and y are the plate's centre as 0..1 shares of the image, `plate` is its box in pixels.
+   */
+  function readSeats(img, {hole} = {}) {
+    const stacks = Amounts.stackLines(img);
+    const labels = chipLabels(img);
+    const heroBox = hole && hole.length >= 2 ? hole[0].box : null;
+    const seats = stacks.map(({amount, box}) => {
+      const t = Math.max(box.y1 - box.y0 + 1, 8);
+      const cx = (box.x0 + box.x1) / 2;
+      const plate = {x0: Math.max(0, Math.round(cx - 3.7 * t)), y0: Math.max(0, Math.round(box.y0 - 2.3 * t)),
+                     x1: Math.min(img.width, Math.round(cx + 3.7 * t)), y1: Math.min(img.height, Math.round(box.y1 + 0.5 * t))};
+      const hero = Boolean(heroBox) && cx >= heroBox.x - heroBox.w && cx <= heroBox.x + 3 * heroBox.w && box.y0 > heroBox.y;
+      const hasCards = cardBackShare(img, cx - 3.2 * t, box.y0 - 7 * t, cx + 3.2 * t, box.y0 - 2.4 * t) >= CARD_BACK_MIN_SHARE;
+      return {
+        x: (plate.x0 + plate.x1) / 2 / img.width, y: (plate.y0 + plate.y1) / 2 / img.height,
+        stack: amount.value, unit: amount.unit, hero, hasCards, bet: null, plate,
+      };
+    });
+    // Each chip label is the bet of the nearest seat, unless it is too far from every seat (the pot pile).
+    for (const label of labels) {
+      let best = null;
+      for (const seat of seats) {
+        const d = Math.hypot(label.x - (seat.plate.x0 + seat.plate.x1) / 2, label.y - (seat.plate.y0 + seat.plate.y1) / 2);
+        if (!best || d < best.d) best = {seat, d};
+      }
+      if (best && best.d <= BET_MAX_DISTANCE * img.width && best.seat.bet === null) best.seat.bet = label.value;
+    }
+    return seats;
+  }
+
+  return {readSeats, chipLabels, readChipLabel};
+});
