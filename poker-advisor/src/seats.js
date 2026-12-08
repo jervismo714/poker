@@ -19,6 +19,7 @@
   const LABEL_MIN_SCORE = 0.75;
   const LABEL_MIN_MARGIN = 0.05;
   const CARD_BACK_MIN_SHARE = 0.25;
+  const HERO_BAND_TOP = 0.75; // the hero's plate sits low on every phone layout seen (0.82); opponents at 0.64
   const BACKS_GONE_BELOW = 0.03;
   const SEAT_SEARCH_TOP = 0.08; // seats of a full ring sit well above the 25% line the amounts reader uses
   const BET_MAX_DISTANCE = 0.28; // of the image width: farther chips are the pot pile, not a bet
@@ -113,7 +114,7 @@
     // Hole cards unread: the hero is still the lowest seat on the screen, never an opponent.
     if (!heroBox) {
       const [low, next] = [...seats].sort((a, b) => b.y - a.y);
-      if (low && low.y > 0.6 && (!next || low.y - next.y > 0.03)) low.hero = true;
+      if (low && low.y > HERO_BAND_TOP && (!next || low.y - next.y > 0.03)) low.hero = true;
     }
     // Each chip label is the bet of the nearest seat, unless it is too far from every seat (the pot pile).
     for (const label of labels) {

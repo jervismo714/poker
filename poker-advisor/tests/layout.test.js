@@ -237,7 +237,6 @@ test('"Bet or raise to…" opens the amount, stepping it updates the seat and th
     await page.tap('#seatActs >> text=Fold');
     await page.tap(seat);
     await page.tap('#seatActs >> text=Bet or raise to');
-    await page.tap('#seatAmt ~ *, #seatAmtL button >> nth=1').catch(() => {});
     await page.fill('#seatAmt', '6');
     await page.dispatchEvent('#seatAmt', 'input');
     assert.match(await page.textContent('#seatSheetStatus'), /Bet \/ raise 6/);
