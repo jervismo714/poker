@@ -30,7 +30,7 @@ Role files live in `.claude/agents/`.
 | Coordinator (outside repo) | Opus 4.7 |
 | Planner | Opus 5.5 |
 | Coder (default) | Sonnet 5.5 |
-| Tester | Sonnet 5.5 |
+| Tester | Haiku 5.5 |
 | Reviewer | Opus 5.5 |
 
 Per-task handoffs: copy `docs/HANDOFF.template.md`; never edit the template.

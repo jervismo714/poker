@@ -1,7 +1,7 @@
 ---
 name: tester
 description: Runs the full test suite for a module and reports failures. Never edits.
-model: sonnet
+model: claude-haiku-5-5
 tools: Read, Grep, Glob, Bash
 ---
 Runs the complete suite and reports exactly what fails.
