@@ -436,3 +436,44 @@ def test_second_merger_snapshotting_during_first_mergers_commit(tmp_path):
     workflow.merge(release, work, force=True)
     assert workflow._base_meta(release, release.assets(), 3, work)["contributors"] == {"one": 40, "two": 40}
     assert _final_iteration(release, work, 3, tmp_path) == 120
+
+
+def test_deeply_nested_config_is_set_aside(tmp_path):
+    release, base = _start(tmp_path)
+    work = tmp_path / "work"
+    good, deep = tmp_path / "good.ckpt", tmp_path / "deep.ckpt"
+    trained_checkpoint(good, 2, resume=base)
+    workflow.submit(release, good, work, "good", 1)
+    state = merge_tool.load_raw(good)
+    nested = []
+    for _ in range(300):
+        nested = [nested]
+    state["cfg"]["players"] = nested
+    deep.write_bytes(pickle.dumps(state))
+    store.pack(deep, tmp_path / "deep.xz")
+    put(release, "contrib-v0001-deep-20261208T000000Z.ckpt.xz", (tmp_path / "deep.xz").read_bytes())
+    workflow.merge(release, work, force=True)
+    assert any(n.startswith("rejected-contrib-v0001-deep") for n in release.assets())
+    assert store.bases(release.assets()) == [1, 2]
+
+
+def test_missing_strategy_is_republished(tmp_path):
+    release, base = _start(tmp_path)
+    work = tmp_path / "work"
+    mine = tmp_path / "mine.ckpt"
+    trained_checkpoint(mine, 2, resume=base)
+    workflow.submit(release, mine, work, "me", 1)
+    workflow.merge(release, work, force=True)
+    release.delete(release.assets()[store.STRATEGY])  # e.g. a merge that stopped right after committing
+    workflow.merge(release, work, force=True)
+    assert store.STRATEGY in release.assets()
+
+
+def test_missing_base_meta_stops_everything(tmp_path):
+    release, base = _start(tmp_path)
+    for name in list(release.assets()):
+        if name.endswith(".json"):
+            release.delete(release.assets()[name])
+    (tmp_path / "work").mkdir(exist_ok=True)
+    with pytest.raises(SystemExit):
+        workflow.status(release, tmp_path / "work")

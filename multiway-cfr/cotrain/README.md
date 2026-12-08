@@ -75,4 +75,4 @@ Releases were chosen over git history (a 50 MB file per round would bloat the re
 `multiway-cfr/dashboard/index.html`, where GitHub Pages already serves it:
 https://jervismo714.github.io/poker/multiway-cfr/dashboard/ . Each publish is one small normal commit
 to `main` (no force-push, no other file touched), which is why an hour or more between publishes is
-recommended. It is view-only. If `main` becomes protected the command says so.
+recommended (about 24 commits a day at hourly). Because `main` moves, run `git pull --rebase` before you push your own work. It is view-only. If `main` becomes protected the command says so.

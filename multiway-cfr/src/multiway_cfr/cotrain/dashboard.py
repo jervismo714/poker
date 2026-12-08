@@ -62,9 +62,14 @@ def publish(page: Path, repo: str) -> bool:
 
 def run(page: Path, repo: str, every_minutes: float | None) -> None:
     while True:
-        changed = publish(page, repo)
-        print(f"{time.strftime('%H:%M')} dashboard {'updated' if changed else 'unchanged'}: {page_url(repo)}",
-              flush=True)
+        try:
+            changed = publish(page, repo)
+            print(f"{time.strftime('%H:%M')} dashboard {'updated' if changed else 'unchanged'}: "
+                  f"{page_url(repo)}", flush=True)
+        except GitHubError as exc:
+            if every_minutes is None:
+                raise
+            print(f"{time.strftime('%H:%M')} dashboard not published, will retry: {exc}", flush=True)
         if every_minutes is None:
             return
         time.sleep(every_minutes * 60)
