@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kuhn Poker: CFR Bot vs Other Bots</title>
+<meta name="claude:search" content="A simulator for Kuhn poker, a three-card toy poker game, where you can also play hands yourself against the bot. A bot trained with counterfactual regret minimization plays thousands of hands against simple bots such as always-bet, random and calling station. Shows running chip totals, a profit chart and a hand log.">
+<style>
+:root{--bg:#f7f6f2;--card:#fff;--ink:#1f2328;--mut:#6b7280;--line:#e3e1da;--cfr:#1d6f5c;--bad:#b3402a}
+@media(prefers-color-scheme:dark){:root{--bg:#16181b;--card:#1f2226;--ink:#e8e8e6;--mut:#9aa0a6;--line:#31353a;--cfr:#4cc2a5;--bad:#e8806a}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+main{max-width:860px;margin:0 auto;padding:24px 16px 48px}
+h1{font-size:22px;margin:0 0 4px}p.sub{color:var(--mut);margin:0 0 20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+button,select{font:inherit;padding:7px 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button.p{background:var(--cfr);border-color:var(--cfr);color:#fff}
+table{width:100%;border-collapse:collapse}th,td{text-align:right;padding:6px 8px;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}th{color:var(--mut);font-weight:500;font-size:13px}
+.pos{color:var(--cfr)}.neg{color:var(--bad)}
+canvas{width:100%;height:260px;display:block}
+#log{font:13px ui-monospace,monospace;color:var(--mut);max-height:170px;overflow:auto}
+#pl .cardface{display:inline-block;width:54px;height:76px;line-height:76px;text-align:center;font-size:30px;font-weight:600;border:2px solid var(--ink);border-radius:8px;margin-right:8px;background:var(--card)}
+#pl .cardface.back{background:var(--line);color:transparent;border-color:var(--mut)}
+#pl .msg{margin:10px 0;min-height:44px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mut);margin-top:6px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px}
+</style>
+</head>
+<body>
+<main>
+<h1>CFR bot vs other bots</h1>
+<p class="sub">Kuhn poker (J, Q, K; 1 chip ante; one bet of 1). The CFR bot uses a strategy learned by 100,000 iterations of self-play. Seats swap every hand.</p>
+<div class="card row">
+  <button class="p" id="run1k">Play 1,000 hands</button>
+  <button id="run100">Play 100</button>
+  <button id="step">Step 1 hand</button>
+  <button id="reset">Reset</button>
+</div>
+<div class="card" id="pl">
+  <b>Play against the CFR bot</b> <span style="color:var(--mut)" id="plScore"></span>
+  <div style="margin-top:10px"><span class="cardface" id="plMine">?</span><span class="cardface back" id="plOpp">?</span></div>
+  <div class="msg" id="plMsg"></div>
+  <div class="row"><button class="p" id="plA"></button><button class="p" id="plB"></button><button id="plNext">Next hand</button></div>
+</div>
+<div class="card"><table><thead><tr><th>Opponent</th><th>Hands</th><th>CFR won</th><th>Per hand</th><th>CFR wins</th></tr></thead><tbody id="tb"></tbody></table></div>
+<div class="card"><canvas id="cv" width="800" height="260"></canvas><div class="legend" id="lg"></div></div>
+<div class="card"><div id="log">Press a button to play.</div></div>
+<p class="sub">An equilibrium strategy cannot lose in the long run, whatever the opponent does, so every line should drift upward or stay near zero. Bots that are far from equilibrium (always pass, calling station) lose the most.</p>
+</main>
+<script>
+const CFR={J:.22,Jb:0,Jp:.3318,Jpb:0,K:.663,Kb:1,Kp:1,Kpb:1,Q:0,Qb:.3359,Qp:0,Qpb:.5553};
+const N=['J','Q','K'];
+// each bot returns P(bet/call) for (card, history)
+const BOTS={
+ 'CFR (Nash)':(c,h)=>CFR[N[c]+h],
+ 'Always bet':()=>1,
+ 'Always pass / fold':()=>0,
+ 'Random 50/50':()=>.5,
+ 'Calling station':(c,h)=>h.endsWith('b')?1:0,
+ 'Naive strength':(c,h)=>h.endsWith('b')?(c>=1?(c==2?1:0.5):0):(c==2?1:0),
+ 'Over-bluffer':(c,h)=>h.endsWith('b')?(c==2?1:c==1?.5:0):(c==1?.3:.8),
+};
+const OPP=Object.keys(BOTS).slice(1);
+const COL=['#1d6f5c','#c27a1a','#6a5acd','#c2417a','#2b7bb9','#8a8d91'];
+const term=h=>['pp','bp','bb','pbp','pbb'].includes(h);
+function payoff(cards,h){const p=h.length%2,o=1-p;
+ if(h.at(-1)=='p')return h=='pp'?(cards[p]>cards[o]?1:-1):1;
+ return cards[p]>cards[o]?2:-2}
+function hand(cfrSeat,opp,rnd=Math.random){
+ const d=[0,1,2];for(let i=2;i>0;i--){const j=Math.floor(rnd()*(i+1));[d[i],d[j]]=[d[j],d[i]]}
+ const cards=[d[0],d[1]];let h='';
+ while(!term(h)){const p=h.length%2,bot=p==cfrSeat?BOTS['CFR (Nash)']:BOTS[opp];
+  h+=rnd()<bot(cards[p],h)?'b':'p'}
+ const u0=h.length%2==0?payoff(cards,h):-payoff(cards,h); // player0 utility
+ return{cards,h,cfr:cfrSeat==0?u0:-u0}}
+let S;
+function reset(){S={};OPP.forEach(o=>S[o]={n:0,sum:0,wins:0,hist:[0]});render();log([],true)}
+function play(n){
+ const lines=[];
+ for(let k=0;k<n;k++)for(const o of OPP){const s=S[o],seat=s.n%2,r=hand(seat,o);
+  s.n++;s.sum+=r.cfr;if(r.cfr>0)s.wins++;
+  if(s.n%Math.max(1,Math.floor(n/200))==0||n==1)s.hist.push(s.sum);
+  if(k>=n-3||n==1)lines.push(`${o.padEnd(20)} CFR=${N[r.cards[seat]]} opp=${N[r.cards[1-seat]]} ${r.h.padEnd(3)} → CFR ${r.cfr>0?'+':''}${r.cfr}`)}
+ OPP.forEach(o=>{const s=S[o];if(s.hist.at(-1)!==s.sum)s.hist.push(s.sum)});
+ render();log(lines)}
+function log(l,init){document.getElementById('log').innerHTML=init?'Press a button to play.':l.map(x=>x.replace(/ /g,'&nbsp;')).join('<br>')}
+function render(){
+ document.getElementById('tb').innerHTML=OPP.map((o,i)=>{const s=S[o],pm=s.n?s.sum/s.n:0;
+  return `<tr><td><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${COL[i]};margin-right:8px"></i>${o}</td><td>${s.n}</td><td class="${s.sum>=0?'pos':'neg'}">${s.sum>0?'+':''}${s.sum}</td><td>${pm>0?'+':''}${pm.toFixed(3)}</td><td>${s.n?Math.round(100*s.wins/s.n):0}%</td></tr>`}).join('');
+ document.getElementById('lg').innerHTML='Cumulative chips won by CFR bot, per opponent';
+ const cv=document.getElementById('cv'),dpr=devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;
+ cv.width=W*dpr;cv.height=H*dpr;const g=cv.getContext('2d');g.scale(dpr,dpr);
+ const st=getComputedStyle(document.body),mut=st.getPropertyValue('--mut'),line=st.getPropertyValue('--line');
+ let mn=0,mx=1,L=1;OPP.forEach(o=>{S[o].hist.forEach(v=>{mn=Math.min(mn,v);mx=Math.max(mx,v)});L=Math.max(L,S[o].hist.length)});
+ const pad=34,X=i=>pad+(W-pad-8)*i/(L-1||1),Y=v=>H-18-(H-30)*(v-mn)/((mx-mn)||1);
+ g.strokeStyle=line;g.fillStyle=mut;g.font='11px system-ui';g.lineWidth=1;
+ g.beginPath();g.moveTo(pad,Y(0));g.lineTo(W-8,Y(0));g.stroke();g.fillText('0',8,Y(0)+4);
+ g.fillText(Math.round(mx),4,14);if(mn<0)g.fillText(Math.round(mn),4,H-20);
+ OPP.forEach((o,i)=>{const h=S[o].hist;g.strokeStyle=COL[i];g.lineWidth=2;g.beginPath();
+  h.forEach((v,j)=>j?g.lineTo(X(j*(L-1)/(h.length-1||1)),Y(v)):g.moveTo(X(0),Y(v)));g.stroke()});
+}
+// ---- play against the bot ----
+const P={n:0,score:0,over:true,h:'',cards:[0,1],me:0};
+const words={p:'pass',b:'bet'};
+function botTurn(){const bot=1-P.me;
+ while(!term(P.h)&&P.h.length%2==bot)P.h+=Math.random()<CFR[N[P.cards[bot]]+P.h]?'b':'p'}
+function plRender(msg){
+ const $=id=>document.getElementById(id);
+ $('plScore').textContent=P.n?`· you: ${P.score>0?'+':''}${P.score} chips over ${P.n} hands`:'';
+ $('plMine').textContent=N[P.cards[P.me]];
+ const opp=$('plOpp');opp.textContent=P.over?N[P.cards[1-P.me]]:'?';opp.classList.toggle('back',!P.over);
+ const facing=P.h.endsWith('b');
+ $('plA').textContent=facing?'Fold':'Pass';$('plB').textContent=facing?'Call':'Bet';
+ $('plA').style.display=$('plB').style.display=P.over?'none':'';
+ $('plNext').style.display=P.over?'':'none';
+ $('plNext').textContent=P.n?'Next hand':'Deal';
+ $('plMsg').textContent=msg||'';
+}
+function plDeal(){
+ const d=[0,1,2].sort(()=>Math.random()-.5);
+ P.cards=[d[0],d[1]];P.me=P.n%2;P.h='';P.over=false;botTurn();
+
+ plRender(P.me==0?'You act first.':`Bot opened with a ${words[P.h]}. Your move.`);
+}
+function plAct(a){
+ P.h+=a;botTurn();
+ if(!term(P.h)){plRender(`Bot ${words[P.h.at(-1)]=='bet'?'bet':'passed'}. Your move.`);return}
+ const u0=P.h.length%2==0?payoff(P.cards,P.h):-payoff(P.cards,P.h),u=P.me==0?u0:-u0;
+ P.over=true;P.n++;P.score+=u;
+ plRender(`Bot had ${N[P.cards[1-P.me]]}. Line: ${P.h.split('').map(c=>words[c]).join(', ')}. You ${u>0?'won +'+u:'lost '+u}.`);
+}
+document.getElementById('plA').onclick=()=>plAct('p');
+document.getElementById('plB').onclick=()=>plAct('b');
+document.getElementById('plNext').onclick=plDeal;
+plRender('Press Deal to start. Seats alternate each hand.');
+document.getElementById('run1k').onclick=()=>play(1000);
+document.getElementById('run100').onclick=()=>play(100);
+document.getElementById('step').onclick=()=>play(1);
+document.getElementById('reset').onclick=reset;
+addEventListener('resize',render);reset();
+</script>
+</body>
+</html>
