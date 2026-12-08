@@ -134,6 +134,7 @@ def main() -> None:
         nodes, solver.iteration, _ = load_checkpoint(ckpt)
         # Keep the original root when resuming our own checkpoint after an interruption.
         base_fp = state.get("base_fp") or fingerprint(state["iteration"], nodes)
+        del state  # the parent keeps only the live tables
         for key, (reg, strat) in nodes.items():
             node = solver.nodes[key] = Node(len(reg))
             node.regret_sum, node.strategy_sum = reg, strat

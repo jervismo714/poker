@@ -86,7 +86,8 @@ def _check_descendant(base: dict, state: dict, name: str) -> None:
         raise MergeError(f"{name} is not a descendant of the base checkpoint "
                          "(it is missing some of the base's infosets or has fewer iterations)")
     base_fp = state.get("base_fp")
-    if base_fp is not None and base_fp != state_fingerprint(base):
+    # Resumed from this base, or from the same root the base itself descends from.
+    if base_fp is not None and base_fp not in (state_fingerprint(base), base.get("base_fp")):
         raise MergeError(f"{name} was trained from a different base than the one given: "
                          "it descends from an older shared checkpoint. Use the checkpoint it "
                          "was resumed from as --base (merging against a stale base counts work twice)")

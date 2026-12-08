@@ -186,3 +186,17 @@ def test_fingerprint_ignores_key_order():
     nodes = {"a": ([1.0], [2.0]), "b": ([0.0], [3.5])}
     assert fingerprint(5, nodes) == fingerprint(5, dict(reversed(list(nodes.items()))))
     assert fingerprint(5, nodes) != fingerprint(6, nodes)
+
+
+def test_base_that_already_has_a_root_is_accepted(runs, tmp_path):
+    """Round 0 where the shared base is itself a resumed training checkpoint."""
+    from multiway_cfr.merge import fingerprint
+    paths, base, *_ = runs
+    root = fingerprint(5, {"x": ([0.0], [1.0])})  # root the base's own run was started from
+    base2 = tmp_path / "base2.ckpt"
+    save_checkpoint(base, CFG, base2, base_fp=root)
+    nodes, iteration, _ = load_checkpoint(base2)
+    mine = train(nodes, iteration, seed=21)
+    mine_path = tmp_path / "mine.ckpt"
+    save_checkpoint(mine, CFG, mine_path, base_fp=root)  # inherited, as train.main does
+    assert merge([mine_path], base2)["iteration"] == mine.iteration
