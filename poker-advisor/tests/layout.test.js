@@ -113,14 +113,27 @@ test('a scan with unread hole cards keeps its board when you tap the hole slots'
   await withPage({width: 390, height: 844}, async (page) => {
     await page.setInputFiles('#scanFile', path.join(__dirname, 'fixtures', 'table-board-only.png'));
     await page.waitForSelector('#scanApply');
+    const filled = () => page.evaluate(() => [...document.querySelectorAll('.slot.filled')].map((s) => s.textContent.replace(/\s+/g, '')));
+    const fields = () => page.evaluate(() => ['pot', 'toCall', 'stack', 'players'].map((id) => document.getElementById(id).value));
+    assert.deepStrictEqual(await filled(), ['3♣', '5♠', 'A♠', '3♠'], 'slots show the pending scan, not the previous hand');
+    const before = await fields();
+    assert.deepStrictEqual(before.slice(0, 1).concat(before.slice(2)), ['6', '100', '9'], 'defaults untouched until Apply');
+    await page.tap('#scanCancel');
+    assert.deepStrictEqual(await fields(), before, 'Cancel leaves the page as it was');
+    assert.deepStrictEqual(await filled(), [], 'and the old (empty) hand');
+    await page.setInputFiles('#scanFile', path.join(__dirname, 'fixtures', 'table-board-only.png'));
+    await page.waitForSelector('#scanApply');
     await page.tap('#holeSlots .slot[data-i="0"]'); // goes to that card in the scan picker, not a second editor
     assert.ok(await page.evaluate(() => !!document.querySelector('#scanApply')), 'scan picker still open');
     for (const [i, rank, suit] of [[0, 'Q', 'd'], [1, '6', 'c']]) {
       await page.tap(`#scanUI .scanCard[data-i="${i}"] [data-s=${suit}]`);
       await page.tap(`#scanUI .scanCard[data-i="${i}"] [data-r="${rank}"]`);
     }
+    await page.tap('#boardSlots .slot[data-i="4"]'); // a slot the scan did not read: no crash, picker stays
+    assert.ok(await page.evaluate(() => !!document.querySelector('#scanApply')));
     await page.tap('#scanApply');
-    assert.deepStrictEqual(await page.evaluate(() => [...document.querySelectorAll('.slot.filled')].map((s) => s.textContent.replace(/\s+/g, ''))), ['Q♦', '6♣', '3♣', '5♠', 'A♠', '3♠']);
+    assert.deepStrictEqual(await filled(), ['Q♦', '6♣', '3♣', '5♠', 'A♠', '3♠']);
+    assert.deepStrictEqual(await fields(), ['4', '2', '100', '9'], 'pot and call arrive with the cards; stack and players need the hero cards read');
   });
 });
 
@@ -136,5 +149,20 @@ test('Escape closes the card editor, and a scan clears its outline', {skip}, asy
     await page.setInputFiles('#scanFile', path.join(__dirname, 'fixtures', 'table-board-only.png'));
     await page.waitForSelector('#scanApply');
     assert.strictEqual(await page.locator('.slot.editing').count(), 0, 'no stale outline after a new scan');
+  });
+});
+
+test('"Fix a card" edits survive tapping a slot, and "Remove card" keeps focus on the slot', {skip}, async () => {
+  await withPage({width: 390, height: 844}, async (page) => {
+    await page.setInputFiles('#scanFile', SCREENSHOT);
+    await page.waitForSelector('#scanFix');
+    await page.tap('#scanFix');
+    await page.tap('#scanUI .scanCard[data-i="0"] [data-r="K"]'); // Q♦ -> K♦ in the picker
+    await page.tap('#holeSlots .slot[data-i="1"]'); // routes to the picker instead of dropping the edit
+    await page.tap('#scanApply');
+    assert.strictEqual(await page.evaluate(() => document.querySelector('#holeSlots .slot').textContent.replace(/\s+/g, '')), 'K♦');
+    await page.tap('#boardSlots .slot[data-i="3"]');
+    await page.tap('#editClear');
+    assert.strictEqual(await page.evaluate(() => document.activeElement.dataset.i + document.activeElement.dataset.zone), '3board');
   });
 });
