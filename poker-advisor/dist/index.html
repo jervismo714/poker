@@ -100,7 +100,8 @@ details{font-size:16px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
 .seat{position:absolute;transform:translate(-50%,-50%);width:31%;min-width:108px;padding:4px;border:2px solid var(--line);border-radius:12px;background:var(--field);display:grid;gap:4px;color:var(--text)}
 .seat img{width:100%;display:block;border-radius:8px}
 .seat .act{font-weight:700;font-size:15px;text-align:center;border-radius:8px;padding:6px 2px;min-height:32px;background:var(--card)}
-.seat.fold img{opacity:.45}.seat.hero{border-color:var(--accent);min-height:0}
+.seat.fold img{opacity:.45}.seat.hero{border-color:var(--accent);min-height:0;pointer-events:none;z-index:0}
+button.seat{z-index:1}
 .seat .act.act-fold{color:var(--bad)}.seat .act.act-in{color:var(--dim)}.seat .act.act-call{color:var(--warn)}.seat .act.act-raise,.seat .act.act-allin{color:var(--good)}
 .seatActs{display:grid;gap:10px;margin-top:10px}
 #seatSizes{margin-top:12px}
@@ -216,7 +217,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       <li>It ignores position postflop, stack-to-pot ratio beyond all-in cases, and player history. Treat it as a second opinion, not an oracle.</li>
     </ul>
   </details>
-<footer id="built" data-built="2026-12-08T23:38Z"></footer>
+<footer id="built" data-built="2026-12-08T23:44Z"></footer>
 </main>
 <div class="sheet hidden" id="cardSheet" role="dialog" aria-modal="true" aria-label="Pick a card"><div class="padCard cardCard">
   <div class="padLabel" id="editStatus" role="status" aria-live="polite" tabindex="-1"></div>
@@ -1724,27 +1725,45 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   const half = (x) => Math.round(x * 2) / 2;
 
   /**
-   * Quick "bet or raise to" sizes in big blinds: `[{label, value}]`. `pot` is the pot including any bet in
-   * front, `bet` the largest bet in front (0 if none), `stack` the player's chips (null: unknown, nothing
-   * is dropped). Preflop: open sizes plus 3x the bet and a pot-sized raise; postflop: fractions of the pot
-   * and all-in. A size above the stack is left out, values are rounded to half a big blind and repeats dropped.
+   * What the seat at `index` is sizing over, in big blinds: `bet` is the largest bet of the *other* seats
+   * (preflop at least the 1 BB big blind) and `pot` the pot without this seat's own chips, so a seat's
+   * own screenshot bet is never counted as the bet it is raising. Postflop `pot` is the page's pot (it
+   * includes the bets in front when `potIncl`); preflop the page's pot box is ignored (it is not kept
+   * current) and the pot is the blinds (1.5) plus every other bet above one big blind.
+   */
+  function sizingContext({postflop, seats, index, pot, potIncl}) {
+    const others = seats.filter((_, i) => i !== index).map((s) => s.bet || 0);
+    const bet = Math.max(0, ...others);
+    if (!postflop) return {bet: Math.max(1, bet), pot: 1.5 + others.filter((b) => b > 1).reduce((a, b) => a + b, 0)};
+    const own = seats[index].bet || 0;
+    return {bet, pot: potIncl ? pot - own : pot + others.reduce((a, b) => a + b, 0)};
+  }
+
+  /**
+   * Quick "bet or raise to" sizes in big blinds: `[{label, value}]`. `pot` is the pot without the sizing
+   * player's own chips (it includes `bet`, the bet being raised; 0 if none), `stack` the most that can go
+   * in (null: unknown). A fraction f of the pot is sized as a raise after calling: `bet + f * (pot + bet)`,
+   * so `pot` itself is a pot-sized raise. Preflop adds open sizes and 3x. Sizes are rounded to half a big
+   * blind; repeats, sizes above the stack and sizes below a legal minimum raise are left out; postflop
+   * all-in is always offered.
    */
   function betSizes({postflop, pot, bet = 0, stack = null}) {
-    const potRaise = pot + 2 * bet; // call, then raise by the pot as it stands after the call
+    const raise = (f) => bet + f * (pot + bet);
     const sizes = postflop
-      ? [['⅓ pot', pot / 3], ['½ pot', pot / 2], ['⅔ pot', (2 * pot) / 3], ['pot', bet > 0 ? potRaise : pot]]
-      : [['2 BB', 2], ['2.5 BB', 2.5], ['3 BB', 3], ['4 BB', 4], ...(bet > 0 ? [['3x', 3 * bet]] : []), ['pot', potRaise]];
+      ? [['⅓ pot', raise(1 / 3)], ['½ pot', raise(1 / 2)], ['⅔ pot', raise(2 / 3)], ['pot', raise(1)]]
+      : [['2 BB', 2], ['2.5 BB', 2.5], ['3 BB', 3], ['4 BB', 4], ['3x', 3 * bet], ['pot', raise(1)]];
+    const minTo = bet + Math.max(bet, 1);
     const out = [], seen = new Set();
     for (const [label, raw] of sizes) {
       const value = half(raw);
-      if (value <= 0 || seen.has(value) || (stack !== null && value > stack)) continue;
+      if (value < minTo || seen.has(value) || (stack !== null && value > stack)) continue;
       seen.add(value); out.push({label, value});
     }
     if (postflop && stack !== null && stack > 0 && !seen.has(stack)) out.push({label: 'all-in', value: stack});
     return out;
   }
 
-  return {ACTIONS, defaultActions, deriveInputs, betSizes};
+  return {ACTIONS, defaultActions, deriveInputs, sizingContext, betSizes};
 });
 
 </script>
@@ -2691,23 +2710,24 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     }).join('');
   }
 
-  /** Most that can go in: the smaller of the hero's chips and the biggest opponent still in, counting what is already in front (BB; null if unknown). */
-  function effectiveStack() {
+  /** Most this seat can raise to: the smaller of its own chips, the hero's chips and the biggest opponent still in, each counting what is already in front (BB; null if unknown). */
+  function seatCap(index) {
     const total = (s) => (s.unit === 'BB' ? s.stack + (s.bet || 0) : null);
     const hero = seatState.seats.find((s) => s.hero);
     const heroTotal = hero ? total(hero) : state.stack / state.bb;
     const opps = seatState.seats.map((s, i) => (!s.hero && seatState.actions[i].action !== 'fold' ? total(s) : null)).filter((v) => v !== null);
-    const caps = [heroTotal, opps.length ? Math.max(...opps) : null].filter((v) => v !== null && v > 0);
+    const caps = [heroTotal, total(seatState.seats[index]), opps.length ? Math.max(...opps) : null].filter((v) => v !== null && v > 0);
     return caps.length ? Math.min(...caps) : null;
   }
 
   /** One-tap bet sizes for the open seat's raise; they fill the amount box like typing the number would. */
   function renderSeatSizes(a) {
-    const box = $('seatSizes'), top = Math.max(0, ...seatState.seats.map((s) => s.bet || 0));
+    const box = $('seatSizes');
     box.classList.toggle('hidden', a.action !== 'raise');
     if (a.action !== 'raise') return;
-    const pot = state.pot / state.bb + (state.potIncl ? 0 : top);
-    const sizes = PokerTable.betSizes({ postflop: boardCount() >= 3, pot, bet: top, stack: effectiveStack() });
+    const postflop = boardCount() >= 3;
+    const ctx = PokerTable.sizingContext({ postflop, seats: seatState.seats, index: seatOpen, pot: state.pot / state.bb, potIncl: state.potIncl });
+    const sizes = PokerTable.betSizes({ postflop, ...ctx, stack: seatCap(seatOpen) });
     chips(box, sizes.map(({ label, value }) => [label, bbOf(value)]), (v) => {
       state.seatAmt = v; $('seatAmt').value = v; save(); update();
     }, state.seatAmt);

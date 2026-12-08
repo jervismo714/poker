@@ -217,6 +217,7 @@ test('a scan shows the opponent seat; tapping it lets you set what they did', {s
     const seat = '#seatMap .seat:not(.hero)';
     assert.strictEqual((await page.$$(seat)).length, 1);
     assert.match(await page.textContent(seat), /Bet \/ raise 2/);
+    assert.ok(await page.$eval(seat, (el) => { const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }), 'nothing (the hero seat) covers the opponent button');
     await page.tap(seat);
     await page.waitForSelector('#seatSheet:not(.hidden)');
     const small = (await page.evaluate(tapTargets)).filter((t) => (t.w < MIN || t.h < MIN) && /seat/i.test(t.name));
@@ -277,9 +278,9 @@ test('the raise sheet offers one-tap bet sizes that fill the amount', {skip}, as
     const sizes = await page.$$eval('#seatSizes button', (bs) => bs.map((b) => [b.textContent.replace('✓ ', ''), Math.round(b.getBoundingClientRect().height)]));
     assert.ok(sizes.length >= 4 && sizes.every(([, h]) => h >= 54), JSON.stringify(sizes));
     await page.tap('#seatSizes button:text-is("pot")');
-    assert.strictEqual(await page.inputValue('#seatAmt'), '8', 'pot 4 incl. a 2 bet: call 2 then raise 6 → raise to 8');
-    assert.match(await page.textContent('#seatSheetStatus'), /Bet \/ raise 8/);
+    assert.strictEqual(await page.inputValue('#seatAmt'), '2', 'the opponent bet 2 into a pot of 2: a pot-sized bet is 2, not 8');
+    assert.match(await page.textContent('#seatSheetStatus'), /Bet \/ raise 2/);
     await page.tap('#seatSizes button:text-is("all-in")');
-    assert.strictEqual(await page.inputValue('#seatAmt'), '99', 'all-in is the effective stack: hero 99, opponent 97 + 2 in front');
+    assert.strictEqual(await page.inputValue('#seatAmt'), '99', 'all-in is the cap: hero 99, opponent 97 + 2 in front');
   });
 });
