@@ -847,6 +847,10 @@ details{font-size:14px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
 
   const FOLD = 'f', CALL = 'c', ALL_IN = 'a';
   const MAGIC = 'MWB1';
+  const FORMAT_VERSION = 1;
+  // Fingerprint of the Python abstraction this file's bucket logic mirrors; tests pin it to
+  // multiway_cfr.abstraction.signature(). Update both together when the abstraction changes.
+  const EXPECTED_ABSTRACTION = '607bf968366d';
   const MISSING = 0xff;
 
   // ------------------------------------------------------------------ file format
@@ -857,6 +861,10 @@ details{font-size:14px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
     if (String.fromCharCode(...bytes.subarray(0, 4)) !== MAGIC) throw new Error('Not a blueprint file');
     const headerLength = view.getUint32(4, true);
     const header = JSON.parse(new TextDecoder().decode(bytes.subarray(8, 8 + headerLength)));
+    if (header.version !== FORMAT_VERSION) throw new Error(`Unsupported blueprint format ${header.version}`);
+    if (header.abstraction !== EXPECTED_ABSTRACTION) {
+      throw new Error(`Blueprint was trained under card abstraction ${header.abstraction}, this page reads ${EXPECTED_ABSTRACTION}`);
+    }
     const nodes = new Map();
     let at = 8 + headerLength;
     while (at < bytes.length) {
@@ -868,6 +876,7 @@ details{font-size:14px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
       nodes.set(`${seat}:${history}`, { actions, buckets, rows: bytes.subarray(at, at + actions * buckets) });
       at += actions * buckets;
     }
+    if (at !== bytes.length || nodes.size !== header.nodes) throw new Error('Blueprint file is incomplete');
     return { header, nodes };
   }
 
@@ -1115,8 +1124,8 @@ details{font-size:14px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
   }
 
   /** Null when the blueprint applies, otherwise why not. */
-  function applicability({ players, bb, stack }) {
-    if (players !== 3) return 'The trained bot only plays 3-handed. Set "Players dealt in" to 3.';
+  function applicability({ players, bb, stack }, seats = 3) {
+    if (players !== seats) return `The trained bot only plays ${seats}-handed. Set "Players dealt in" to ${seats}.`;
     const depth = stack / bb;
     if (!(depth >= STACK_BAND[0] && depth <= STACK_BAND[1])) {
       return `The trained bot assumes about 100bb stacks (yours is ${Math.round(depth)}bb).`;
@@ -1134,7 +1143,7 @@ details{font-size:14px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
 
   return {
     parseBlueprint, lookup, makeAbstraction, Game, replay, describeActions, advise, applicability, loadBlueprint,
-    ACTION_NAMES, STACK_BAND,
+    ACTION_NAMES, STACK_BAND, EXPECTED_ABSTRACTION, FORMAT_VERSION,
   };
 });
 
@@ -1146,18 +1155,18 @@ details{font-size:14px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
   const SEATS = ['BTN', 'SB', 'BB'];
   const bb = (chips, cfg) => +(chips / cfg.big_blind).toFixed(2);
   let blueprint = null, abstraction = null, loading = null, failed = null;
-  let line = '', last = null;
+  let line = '', last = null, retried = false, seatKey = null;
 
   function load() {
     if (loading) return;
-    loading = T.loadBlueprint('blueprint.mwb.gz').then((bp) => {
+    loading = T.loadBlueprint('blueprint.mwb.gz?v=f66d4cddfb').then((bp) => {
       blueprint = bp;
       abstraction = T.makeAbstraction(bp.header, C.evaluate);
       const when = new Date(bp.header.exported_at * 1000).toLocaleString();
       const its = bp.header.iterations ? `${bp.header.iterations.toLocaleString()} iterations, ` : '';
-      $('tbMeta').textContent = `(${its}trained as of ${when})`;
-    }).catch((e) => { failed = `Could not load the trained bot: ${e.message}. Open the site over http(s), not as a file.`; })
-      .then(() => last && refresh(last));
+      $('tbMeta').textContent = `(${its}trained as of ${when}${bp.header.signed === false ? ', abstraction unverified' : ''})`;
+    }).catch((e) => { failed = `Could not load the trained bot: ${e.message}.`; })
+      .then(() => { loading = null; if (last) refresh(last); });
   }
 
   function legal(game) { try { return T.describeActions(game); } catch (e) { return []; } }
@@ -1166,6 +1175,7 @@ details{font-size:14px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
     let game = new T.Game(cfg), html = '';
     for (const a of line) {
       const opt = legal(game).find((o) => o.label === a);
+      if (!opt) break;
       const before = game.street;
       html += `<span>${SEATS[game.toMove]} ${opt.name.toLowerCase()}${opt.to ? ' ' + bb(opt.to, cfg) + 'bb' : ''}</span>`;
       game = game.apply(a);
@@ -1179,12 +1189,12 @@ details{font-size:14px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
     const hole = state.hole.filter((c) => c !== null);
     const board = state.board.filter((c) => c !== null);
     $('tbAdvice').innerHTML = '';
-    if (game.done) return $('tbTurn').textContent = 'Hand over.';
+    if (game.done) { $('tbTurn').textContent = 'Hand over.'; return; }
     $('tbTurn').innerHTML = `Action on <b>${SEATS[game.toMove]}</b>${game.toMove === state.posIndex ? ' (you)' : ''}`;
     if (game.toMove !== state.posIndex) return;
-    if (hole.length < 2) return $('tbAdvice').innerHTML = '<div class="tbNote">Enter your cards to see the trained bot\'s mix.</div>';
+    if (hole.length < 2) { $('tbAdvice').innerHTML = '<div class="tbNote">Enter your cards to see the trained bot\'s mix.</div>'; return; }
     const res = T.advise({ blueprint, abstraction, line, seat: state.posIndex, hole, board });
-    if (res.fallback) return $('tbAdvice').innerHTML = `<div class="tbNote">${res.fallback} Use the rules-based advice above.</div>`;
+    if (res.fallback) { $('tbAdvice').innerHTML = `<div class="tbNote">${res.fallback} Use the rules-based advice above.</div>`; return; }
     $('tbAdvice').innerHTML = res.options.map((o) => {
       const size = o.to ? ` ${bb(o.to, cfg)}bb` : '';
       return `<div class="tbOpt${o === res.pick ? ' pick' : ''}"><b>${o.name}${size}</b>` +
@@ -1194,10 +1204,14 @@ details{font-size:14px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
 
   function refresh(state) {
     last = state;
-    const why = T.applicability({ players: +state.players, bb: state.bb, stack: state.stack });
+    const key = `${state.players}:${state.posIndex}`;
+    if (seatKey !== null && key !== seatKey) line = '';
+    seatKey = key;
+    const why = T.applicability({ players: +state.players, bb: state.bb, stack: state.stack }, blueprint ? blueprint.header.cfg.players : 3);
     $('tbMsg').textContent = why || (failed || (blueprint ? '' : 'Loading the trained bot (3 MB)…'));
     $('tbBody').classList.toggle('hidden', !!why || !blueprint);
-    if (why || failed) return;
+    if (why) return;
+    if (failed) { if (retried) return; retried = true; failed = null; }
     if (!blueprint) return load();
     const cfg = blueprint.header.cfg;
     const game = renderLine(cfg);
