@@ -32,6 +32,5 @@ Engine (`game.py`, 100bb equal stacks, raise caps 3/2, all-in when SPR <= 2), ab
 ## Conventions
 - Python preferred: clean, typed, not tutorial-style. Keep functions small; tests with pytest.
 - `*.pkl` and `*.ckpt` are gitignored; never commit trained artifacts, venvs, results or secrets.
-- Use only for benchmarking and study. Do not connect bots to real-money or club sites (cheating / ToS).
 - Cloud sandboxes can't create repos or reach slumbot.com; push work via branches/PRs, run Slumbot from the Mac.
 - Out of scope (declined): live assistance on real poker sites. Fine: post-session review, practice trainer, open bot games.
