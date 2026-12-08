@@ -125,7 +125,7 @@
           }
           classes.push({
             label: RANKS[hi] + RANKS[lo] + (hi === lo ? '' : suited ? 's' : 'o'),
-            hi, lo, suited, pair: hi === lo, combos, chen: chenScore(hi, lo, suited),
+            hi, lo, suited, pair: hi === lo, combos,
             key: chenScore(hi, lo, suited) * 1000 + hi * 40 + lo * 3 + (suited ? 1 : 0),
           });
         }
@@ -334,7 +334,7 @@
     const stackBB = stack / bb;
     const posted = inp.posted ?? (isBB ? bb : isSB ? bb / 2 : 0);
     const why = [`${cls.label} is in the top ${pctText(cls.pct)} of starting hands (Chen-score ordering).`];
-    const out = (action, amount, headline) => ({ street: 'preflop', action, amount, headline, why, handClass: cls.label, pct: cls.pct, chen: cls.chen });
+    const out = (action, amount, headline) => ({ street: 'preflop', action, amount, headline, why, handClass: cls.label, pct: cls.pct });
     const raiseOrJam = (size) => (size >= stack * 0.45 ? out('ALL-IN', stack, `All-in for ${Math.round(stack)}`) : out('RAISE', Math.round(size), `Raise to ${Math.round(size)}`));
     const short = stackBB <= 15;
 
@@ -460,7 +460,7 @@
       `Opponents assumed to hold the top ${rangePct}% of hands (${preflopRaised ? 'raised' : 'limped'} pot, ${profile} table)` +
         (facingBet ? `; the bettor's range is narrowed to hands that would bet ${(betToPot * 100).toFixed(0)}% of the pot.` : '.'),
     ];
-    const out = (action, headline, sizing) => ({ street: 'postflop', action, headline, sizing, equity: eq, stderr, needed, edge, fair, facingBet, hand, why });
+    const out = (action, headline, sizing) => ({ street: 'postflop', action, headline, sizing, equity: eq, stderr, needed, edge, hand, why });
 
     if (facingBet) {
       why.push(`Pot odds: calling ${Math.round(cost)} into ${Math.round(pot)} needs ${pctEq(needed)} equity.`);

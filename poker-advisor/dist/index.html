@@ -51,10 +51,6 @@ button.reset{flex:1;min-height:56px;border-radius:12px;border:2px solid var(--li
 .act-RAISE,.act-BET,.act-ALL-IN{color:var(--good)}.act-CALL,.act-CHECK{color:var(--warn)}.act-FOLD{color:var(--bad)}
 .stats{display:flex;gap:8px;margin:12px 0}
 .stat{flex:1;background:var(--field);border-radius:10px;padding:8px;text-align:center}
-[data-tip]{position:relative;cursor:help}
-[data-tip]:hover::after,[data-tip].tipOpen::after{content:attr(data-tip);position:absolute;z-index:10;left:0;top:calc(100% + 6px);width:max-content;max-width:min(280px,80vw);padding:8px 10px;border-radius:8px;background:#000;color:#fff;font-size:13px;font-weight:400;line-height:1.35;text-align:left;white-space:pre-line;box-shadow:0 4px 14px rgba(0,0,0,.4)}
-#headline[data-tip]{display:inline-block}
-.stat:last-child[data-tip]::after{left:auto;right:0}
 .stat b{display:block;font-size:20px}.stat span{font-size:12px;color:var(--dim)}
 .bar{height:12px;border-radius:6px;background:var(--field);position:relative;overflow:hidden;margin:6px 0 2px;border:1px solid var(--line)}
 .bar i{position:absolute;left:0;top:0;bottom:0;background:var(--accent)}
@@ -283,7 +279,7 @@ details{font-size:14px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
           }
           classes.push({
             label: RANKS[hi] + RANKS[lo] + (hi === lo ? '' : suited ? 's' : 'o'),
-            hi, lo, suited, pair: hi === lo, combos, chen: chenScore(hi, lo, suited),
+            hi, lo, suited, pair: hi === lo, combos,
             key: chenScore(hi, lo, suited) * 1000 + hi * 40 + lo * 3 + (suited ? 1 : 0),
           });
         }
@@ -492,7 +488,7 @@ details{font-size:14px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
     const stackBB = stack / bb;
     const posted = inp.posted ?? (isBB ? bb : isSB ? bb / 2 : 0);
     const why = [`${cls.label} is in the top ${pctText(cls.pct)} of starting hands (Chen-score ordering).`];
-    const out = (action, amount, headline) => ({ street: 'preflop', action, amount, headline, why, handClass: cls.label, pct: cls.pct, chen: cls.chen });
+    const out = (action, amount, headline) => ({ street: 'preflop', action, amount, headline, why, handClass: cls.label, pct: cls.pct });
     const raiseOrJam = (size) => (size >= stack * 0.45 ? out('ALL-IN', stack, `All-in for ${Math.round(stack)}`) : out('RAISE', Math.round(size), `Raise to ${Math.round(size)}`));
     const short = stackBB <= 15;
 
@@ -618,7 +614,7 @@ details{font-size:14px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
       `Opponents assumed to hold the top ${rangePct}% of hands (${preflopRaised ? 'raised' : 'limped'} pot, ${profile} table)` +
         (facingBet ? `; the bettor's range is narrowed to hands that would bet ${(betToPot * 100).toFixed(0)}% of the pot.` : '.'),
     ];
-    const out = (action, headline, sizing) => ({ street: 'postflop', action, headline, sizing, equity: eq, stderr, needed, edge, fair, facingBet, hand, why });
+    const out = (action, headline, sizing) => ({ street: 'postflop', action, headline, sizing, equity: eq, stderr, needed, edge, hand, why });
 
     if (facingBet) {
       why.push(`Pot odds: calling ${Math.round(cost)} into ${Math.round(pot)} needs ${pctEq(needed)} equity.`);
@@ -1203,47 +1199,18 @@ details{font-size:14px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
     }, 30);
   }
 
-  const pts = (x) => (x >= 0 ? '+' : '') + (x * 100).toFixed(0);
-
-  /** Hover text for the headline: the number the recommendation was decided on, with its thresholds. */
-  function scoreTip(res) {
-    if (res.street === 'preflop') {
-      return `Score: ${res.chen} (Chen formula, -1 to 20)\n${res.handClass} is in the top ${res.pct < 10 ? res.pct.toFixed(1) : Math.round(res.pct)}% of starting hands. ` +
-        'The action comes from comparing that percentile with the range for your seat.';
-    }
-    if (res.facingBet) {
-      return `Score: ${pts(res.equity - res.needed)} (equity minus pot odds, points)\n` +
-        `Equity ${(res.equity * 100).toFixed(0)}% vs ${(res.needed * 100).toFixed(0)}% needed to call. Call from +3 (flop draws from -4), otherwise fold; raise when far ahead of the betting range.`;
-    }
-    return `Score: ${pts(res.edge)} (equity above an even share, -100 to +100)\n` +
-      `Equity ${(res.equity * 100).toFixed(0)}% vs an even share of ${(res.fair * 100).toFixed(0)}%. Bet big from +55, bet small from +30, otherwise check.`;
-  }
-
   function show(res, notes) {
     $('headline').textContent = res.headline; $('headline').className = 'act-' + res.action;
-    $('headline').dataset.tip = scoreTip(res);
     $('sub').textContent = res.sizing || '';
-    const err = res.stderr ? ` ±${(res.stderr * 200).toFixed(0)}` : '';
     const stats = res.street === 'postflop'
-      ? [[(res.equity * 100).toFixed(0) + '%', 'your equity', `How often your hand wins against the assumed ranges (Monte Carlo${err} points).`],
-         [res.needed ? (res.needed * 100).toFixed(0) + '%' : '–', 'needed to call', res.needed ? 'Pot odds: the call cost divided by the pot after you call.' : 'No bet to call.'],
-         [res.hand.split(' + ')[0], 'hand', res.hand]]
-      : [[res.handClass, 'hand', `Chen score ${res.chen}.`],
-         ['top ' + (res.pct < 10 ? res.pct.toFixed(1) : Math.round(res.pct)) + '%', 'of all hands', 'Share of the 1,326 starting combos that rank at or above this hand.'],
-         [res.action, 'action', scoreTip(res)]];
-    $('stats').innerHTML = stats.map(([b, s, tip]) => `<div class="stat" data-tip="${tip.replace(/"/g, '&quot;')}"><b>${b}</b><span>${s}</span></div>`).join('');
+      ? [[(res.equity * 100).toFixed(0) + '%', 'your equity'], [res.needed ? (res.needed * 100).toFixed(0) + '%' : '–', 'needed to call'], [res.hand.split(' + ')[0], 'hand']]
+      : [[res.handClass, 'hand'], ['top ' + (res.pct < 10 ? res.pct.toFixed(1) : Math.round(res.pct)) + '%', 'of all hands'], [res.action, 'action']];
+    $('stats').innerHTML = stats.map(([b, s]) => `<div class="stat"><b>${b}</b><span>${s}</span></div>`).join('');
     $('bar').innerHTML = res.street === 'postflop'
       ? `<div class="bar"><i style="width:${res.equity * 100}%"></i>${res.needed ? `<u style="left:${res.needed * 100}%"></u>` : ''}</div><div style="font-size:11px;color:var(--dim)">Blue: your equity${res.needed ? '. Red tick: equity needed to call.' : '.'}</div>`
       : '';
     $('why').innerHTML = [...res.why, ...notes].map((t) => `<li>${t.replace(/</g, '&lt;')}</li>`).join('');
   }
-
-  // Tap shows a tooltip on touch screens; a tap elsewhere hides it.
-  document.addEventListener('click', (e) => {
-    const tip = e.target.closest('[data-tip]');
-    document.querySelectorAll('.tipOpen').forEach((el) => { if (el !== tip) el.classList.remove('tipOpen'); });
-    if (tip) tip.classList.toggle('tipOpen');
-  });
 
   // --- Screenshot scanner (detection and reading live in PokerScanner) ---
   const scanCvs = document.createElement('canvas');
