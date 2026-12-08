@@ -904,21 +904,26 @@ body.picking main{padding-bottom:60vh}
   }
 
   function guessSuit(reg) {
-    const data = scanCtx.getImageData(reg.x, reg.y, reg.w, reg.h).data;
+    const cx = Math.round(reg.x + reg.w * 0.2);
+    const cy = Math.round(reg.y + reg.h * 0.2);
+    const cw = Math.round(reg.w * 0.6);
+    const ch = Math.round(reg.h * 0.6);
+    if (cw < 2 || ch < 2) return null;
+    const data = scanCtx.getImageData(cx, cy, cw, ch).data;
     let gc = 0, bc = 0, rc = 0, dc = 0;
-    for (let i = 0; i < data.length; i += 16) {
+    for (let i = 0; i < data.length; i += 4) {
       const r = data[i], g = data[i+1], b = data[i+2];
       if (r > 170 && g > 170 && b > 170) continue;
-      const mx = Math.max(r,g,b);
+      const mx = Math.max(r, g, b);
       if (mx < 50) { dc++; continue; }
-      const sat = mx > 0 ? (mx - Math.min(r,g,b))/mx : 0;
+      const sat = mx > 0 ? (mx - Math.min(r, g, b)) / mx : 0;
       if (sat < 0.2) { if (mx < 90) dc++; continue; }
-      if (g > r*1.15 && g > b*1.15) gc++;
-      else if (b > r*1.1 && b > g*1.1) bc++;
-      else if (r > g*1.2 && r > b*1.1) rc++;
+      if (g > r * 1.15 && g > b * 1.15) gc++;
+      else if (b > r * 1.1 && b > g * 1.1) bc++;
+      else if (r > g * 1.2 && r > b * 1.1) rc++;
     }
     const c = [gc, bc, rc, dc], m = Math.max(...c);
-    return m < 3 ? null : 'cdhs'[c.indexOf(m)];
+    return m < 2 ? null : 'cdhs'[c.indexOf(m)];
   }
 
   function showScanResults(boardCards, holeCards) {
