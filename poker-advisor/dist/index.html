@@ -69,6 +69,16 @@ details{font-size:14px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
 .ptitle button{min-height:48px;padding:0 22px;border:0;border-radius:10px;background:var(--accent);color:var(--on-accent);font-size:17px;font-weight:800}
 body.picking main{padding-bottom:60vh}
 .hidden{display:none!important}
+.scanBtn{background:none;border:2px solid var(--accent);color:var(--accent);border-radius:8px;padding:4px 12px;font-size:13px;font-weight:700;vertical-align:middle;margin-left:8px}
+#scanUI{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.scanTitle{font-size:14px;color:var(--dim);margin-bottom:10px}
+.scanCards{display:flex;gap:10px;flex-wrap:wrap}
+.scanCard{display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px;border-radius:10px;background:var(--field)}
+.scanSuit{font-size:28px;font-weight:700;line-height:1}
+.scanSuit.suit-s{color:var(--dim)}
+.scanRanks{display:grid;grid-template-columns:repeat(5,1fr);gap:3px}
+.scanRanks button{width:32px;height:32px;border-radius:6px;border:2px solid var(--line);background:transparent;color:var(--text);font-size:14px;font-weight:700;padding:0}
+.scanRanks button.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
 #posHint{color:var(--accent);text-transform:none;letter-spacing:0;font-size:14px;margin-left:6px}
 </style>
 </head>
@@ -87,8 +97,10 @@ body.picking main{padding-bottom:60vh}
   <section>
     <h2>Your hand</h2>
     <div class="slots" id="holeSlots"></div>
-    <h2 style="margin-top:12px">Board</h2>
+    <h2 style="margin-top:12px">Board <button class="scanBtn" id="scanBtn">Scan screenshot</button></h2>
+    <input type="file" id="scanFile" accept="image/*" style="display:none">
     <div class="slots" id="boardSlots"></div>
+    <div id="scanUI" class="hidden"></div>
     <div class="row"><button class="big" id="addCard">+ Flop</button><button class="reset" id="newHand">New hand</button></div>
   </section>
 
@@ -140,6 +152,7 @@ body.picking main{padding-bottom:60vh}
       <li>Preflop ranges are position-based rules of thumb (top X% of hands by Chen score), not solved strategy. Open range shrinks as more players are left to act.</li>
       <li>"Tight / Normal / Loose" sets how wide I assume opponents' ranges are; the exact percentages are in <code>PROFILES</code> in the source.</li>
       <li>Postflop equity is Monte Carlo against those ranges. An opponent who bet is narrowed to hands that would plausibly bet that size; callers are not narrowed.</li>
+      <li>"Scan screenshot" detects board cards from a ClubGG screenshot by finding white card rectangles and reading suit colours (green=clubs, blue=diamonds, red=hearts, dark=spades). You pick the rank for each card. You can also paste a screenshot (Ctrl+V).</li>
       <li>It ignores position postflop, stack-to-pot ratio beyond all-in cases, and player history. Treat it as a second opinion, not an oracle.</li>
     </ul>
   </details>
@@ -812,6 +825,138 @@ body.picking main{padding-bottom:60vh}
       ? `<div class="bar"><i style="width:${res.equity * 100}%"></i>${res.needed ? `<u style="left:${res.needed * 100}%"></u>` : ''}</div><div style="font-size:11px;color:var(--dim)">Blue: your equity${res.needed ? '. Red tick: equity needed to call.' : '.'}</div>`
       : '';
     $('why').innerHTML = [...res.why, ...notes].map((t) => `<li>${t.replace(/</g, '&lt;')}</li>`).join('');
+  }
+
+  // --- Screenshot scanner (ClubGG board card detection) ---
+  const scanCvs = document.createElement('canvas');
+  const scanCtx = scanCvs.getContext('2d', {willReadFrequently: true});
+
+  $('scanBtn').onclick = () => $('scanFile').click();
+  $('scanFile').onchange = (e) => { if (e.target.files[0]) loadScan(e.target.files[0]); e.target.value = ''; };
+  document.addEventListener('paste', (e) => {
+    const item = [...(e.clipboardData?.items || [])].find(i => i.type.startsWith('image/'));
+    if (item) { e.preventDefault(); loadScan(item.getAsFile()); }
+  });
+
+  function loadScan(file) {
+    const img = new Image();
+    img.onload = () => {
+      scanCvs.width = img.width; scanCvs.height = img.height;
+      scanCtx.drawImage(img, 0, 0);
+      const cards = findBoardCards(img.width, img.height);
+      URL.revokeObjectURL(img.src);
+      if (cards.length >= 3) showScanResults(cards);
+      else { $('hint').textContent = 'Could not find board cards. Try a clearer screenshot with the board visible.'; $('hint').classList.remove('hidden'); }
+    };
+    img.src = URL.createObjectURL(file);
+  }
+
+  function findBoardCards(w, h) {
+    let best = [];
+    const step = Math.max(1, Math.round(h / 400));
+    for (let y = Math.round(h * 0.3); y < h * 0.65; y += step) {
+      const row = scanCtx.getImageData(0, y, w, 1).data;
+      const runs = [];
+      let s = -1;
+      for (let x = 0; x < w; x++) {
+        const i = x * 4;
+        const lit = row[i] > 190 && row[i+1] > 190 && row[i+2] > 190;
+        if (lit && s < 0) s = x;
+        if (!lit && s >= 0) {
+          const rw = x - s;
+          if (rw > w * 0.03 && rw < w * 0.14) runs.push({x: s, w: rw});
+          s = -1;
+        }
+      }
+      if (runs.length >= 3 && runs.length <= 5) {
+        const avg = runs.reduce((a,r) => a+r.w,0) / runs.length;
+        if (runs.every(r => Math.abs(r.w - avg) < avg * 0.35) && runs.length >= best.length) {
+          best = runs.map(r => ({...r, y}));
+        }
+      }
+    }
+    if (best.length < 3) return [];
+    const maxScan = Math.round(h * 0.15);
+    return best.map(r => {
+      const reg = cardExtent(r.x, r.y, r.w, maxScan);
+      return {region: reg, suit: guessSuit(reg)};
+    });
+  }
+
+  function cardExtent(x, scanY, cardW, maxH) {
+    const cx = x + Math.round(cardW / 2);
+    const y0 = Math.max(0, scanY - maxH);
+    const y1 = Math.min(scanCvs.height, scanY + maxH);
+    const col = scanCtx.getImageData(cx, y0, 1, y1 - y0).data;
+    let top = scanY - y0, bot = scanY - y0;
+    while (top > 0 && col[(top-1)*4] > 180 && col[(top-1)*4+1] > 180 && col[(top-1)*4+2] > 180) top--;
+    while (bot < col.length/4-1 && col[(bot+1)*4] > 180 && col[(bot+1)*4+1] > 180 && col[(bot+1)*4+2] > 180) bot++;
+    return {x, y: y0 + top, w: cardW, h: bot - top + 1};
+  }
+
+  function guessSuit(reg) {
+    const data = scanCtx.getImageData(reg.x, reg.y, reg.w, reg.h).data;
+    let gc = 0, bc = 0, rc = 0, dc = 0;
+    for (let i = 0; i < data.length; i += 16) {
+      const r = data[i], g = data[i+1], b = data[i+2];
+      if (r > 170 && g > 170 && b > 170) continue;
+      const mx = Math.max(r,g,b);
+      if (mx < 50) { dc++; continue; }
+      const sat = mx > 0 ? (mx - Math.min(r,g,b))/mx : 0;
+      if (sat < 0.2) { if (mx < 90) dc++; continue; }
+      if (g > r*1.15 && g > b*1.15) gc++;
+      else if (b > r*1.1 && b > g*1.1) bc++;
+      else if (r > g*1.2 && r > b*1.1) rc++;
+    }
+    const c = [gc, bc, rc, dc], m = Math.max(...c);
+    return m < 3 ? null : 'cdhs'[c.indexOf(m)];
+  }
+
+  function showScanResults(cards) {
+    const ui = $('scanUI');
+    ui.classList.remove('hidden');
+    ui._cards = cards;
+    ui._ranks = cards.map(() => null);
+    const RANKS = 'A K Q J T 9 8 7 6 5 4 3 2'.split(' ');
+    ui.innerHTML = `<div class="scanTitle">Found ${cards.length} board cards. Tap the rank for each:</div>` +
+      `<div class="scanCards">${cards.map((c, i) => {
+        const ss = c.suit ? SUIT_SYM[c.suit] || '?' : '?';
+        const sc = c.suit ? 'suit-' + c.suit : '';
+        return `<div class="scanCard" data-i="${i}"><div class="scanSuit ${sc}">${ss}</div>` +
+          `<div class="scanRanks">${RANKS.map(r => `<button data-r="${r}" data-ci="${i}">${r}</button>`).join('')}</div></div>`;
+      }).join('')}</div>` +
+      `<div class="row"><button class="reset" id="scanCancel">Cancel</button><button class="big" id="scanApply" disabled>Apply</button></div>`;
+    ui.onclick = (e) => {
+      if (e.target.id === 'scanCancel') { ui.classList.add('hidden'); return; }
+      const r = e.target.dataset.r, ci = e.target.dataset.ci;
+      if (r && ci !== undefined) {
+        const card = ui.querySelector(`.scanCard[data-i="${ci}"]`);
+        card.querySelectorAll('button').forEach(b => b.classList.remove('on'));
+        e.target.classList.add('on');
+        ui._ranks[+ci] = r;
+        $('scanApply').disabled = ui._ranks.some(x => !x);
+      }
+      if (e.target.id === 'scanApply') applyScan();
+    };
+  }
+
+  function applyScan() {
+    const ui = $('scanUI');
+    const RM = {'2':0,'3':1,'4':2,'5':3,'6':4,'7':5,'8':6,'9':7,T:8,J:9,Q:10,K:11,A:12};
+    const SM = {c:0,d:1,h:2,s:3};
+    const taken = new Set(state.hole.filter(c => c !== null));
+    state.board = [null, null, null, null, null];
+    for (let i = 0; i < ui._cards.length && i < 5; i++) {
+      const rank = RM[ui._ranks[i]];
+      const suit = SM[ui._cards[i].suit];
+      if (rank === undefined || suit === undefined) continue;
+      const card = rank * 4 + suit;
+      if (taken.has(card)) continue;
+      state.board[i] = card;
+      taken.add(card);
+    }
+    ui.classList.add('hidden');
+    renderSlots(); update();
   }
 
   renderSlots(); syncInputs(); update();
