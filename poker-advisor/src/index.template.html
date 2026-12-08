@@ -455,12 +455,12 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   // ---- advice
   function update() {
     syncInputs();
-    if (window.TrainedPanel) TrainedPanel.refresh(state);
+    const pending = scan && !scan.applied;
+    if (window.TrainedPanel) TrainedPanel.refresh(pending ? { ...state, hole: [null, null], board: [null, null, null, null, null] } : state);
     clearTimeout(timer);
     const n = boardCount();
     const board = state.board.filter((c) => c !== null);
     const valid = !state.hole.includes(null) && [0, 3, 4, 5].includes(n) && state.board.slice(0, n).every((c) => c !== null);
-    const pending = scan && !scan.applied;
     $('result').classList.toggle('hidden', !valid || pending);
     $('hint').classList.toggle('hidden', valid && !pending);
     if (pending) { $('hint').textContent = 'Press Apply to use the scanned cards and get advice.'; return; }
@@ -550,6 +550,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       applied: false,
       read,
       amounts: read ? read.note : '',
+      skipped: Boolean(read && read.skipped),
     };
     edit = null; renderSlots();
     if (!cardsToReview().length) { applyScan(); return; }
@@ -565,7 +566,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     const read = [a.pot, a.toCall, a.hero].filter(Boolean);
     if (!read.length && !a.others.length) return null;
     if (!read.some((x) => x.unit === 'BB')) {
-      return {note: `Found numbers without a "BB" marker (${read.map((x) => x.value).join(', ')}), so I left the amounts alone.`, apply() {}};
+      return {note: `Found numbers without a "BB" marker (${read.map((x) => x.value).join(', ')}), so I left the amounts alone.`, skipped: true, apply() {}};
     }
     const value = (x) => (x && x.unit === 'BB' ? x.value : null);
     const [pot, toCall, hero] = [value(a.pot), value(a.toCall), value(a.hero)];
@@ -593,6 +594,9 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     else { state.seatUnsure = true; state.posIndex = Math.min(state.posIndex, names.length - 1); }
   }
 
+  /** What the scan found besides cards: a preview while pending, a record once applied, or the note as is when nothing was usable. */
+  const amountsLine = () => (!scan.amounts ? '' : `<div class="scanAmounts">${scan.skipped ? '' : `${scan.read ? 'Will fill when you press Apply' : 'Read from the table'}: `}${scan.amounts}</div>`);
+
   function scanSummary() {
     const label = (c) => `<b class="suit-${c.suit}">${rankLabel(c.rank)}${SUIT_SYM[c.suit]}</b>`;
     const board = scan.cards.slice(scan.nHole);
@@ -600,7 +604,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     ui.classList.remove('hidden');
     ui.innerHTML = `<div class="scanTitle">Scanned ${scan.cards.slice(0, scan.nHole).map(label).join(' ')}` +
       (board.length ? ` · board ${board.map(label).join(' ')} (${board.length} cards)` : ' · no board') +
-      `.</div>` + (scan.amounts ? `<div class="scanAmounts">Read from the table: ${scan.amounts}</div>` : '') +
+      `.</div>` + amountsLine() +
       `<button class="linkBtn" id="scanFix">Fix a card</button>`;
     ui.onclick = (e) => { if (e.target.id === 'scanFix') { scan.applied = false; renderSlots(); renderScanPicker(); update(); } };
   }
@@ -622,7 +626,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       ? `${review.size} card${review.size > 1 ? 's need' : ' needs'} review (outlined)${dupes ? '; two cards read as the same card' : ''}.`
       : 'All cards read. Tap any card to change it.';
     const nBoard = scan.cards.length - scan.nHole;
-    ui.innerHTML = (scan.amounts ? `<div class="scanAmounts">${scan.read ? 'Will fill when you press Apply' : 'Read from the table'}: ${scan.amounts}</div>` : '') +
+    ui.innerHTML = amountsLine() +
       `<div class="scanTitle" id="scanStatus" role="status" aria-live="polite" tabindex="-1">${status}</div>` +
       section(scan.holeFound ? 'Your cards' : 'Your cards (not found on the screenshot: pick them)', 0, scan.nHole) +
       section(`Board (${nBoard} found)`, scan.nHole, scan.cards.length) +
@@ -739,7 +743,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     const card = $('scanUI').querySelector(`.scanCard[data-i="${at}"]`);
     (card || $('scanStatus')).scrollIntoView({block: 'nearest'});
     if (card) card.querySelector('button').focus({preventScroll: true});
-    else { $('scanStatus').textContent = 'Apply first to add the turn or river.'; $('scanStatus').focus({preventScroll: true}); }
+    else { $('scanStatus').textContent = zone === 'board' && i < 3 ? 'The scan found no flop. Apply it first, then tap this slot to add the card.' : 'Apply first, then tap this slot to add the turn or river.'; $('scanStatus').focus({preventScroll: true}); }
   }
 
   for (const zone of ['holeSlots', 'boardSlots']) {
