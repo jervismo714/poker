@@ -190,8 +190,8 @@
    * Glyph mask cropped to its bounding box and area-averaged onto the template grid
    * (see tools/make_scan_templates.py).
    */
-  function normalizeGlyph(glyph, cw) {
-    const {gridW: GW, gridH: GH} = TEMPLATES;
+  function normalizeGlyph(glyph, cw, dims = {gridW: TEMPLATES.gridW, gridH: TEMPLATES.gridH}) {
+    const {gridW: GW, gridH: GH} = dims;
     const gw = glyph.x1 - glyph.x0 + 1, gh = glyph.y1 - glyph.y0 + 1;
     const grid = new Float64Array(GW * GH);
     for (const p of glyph.pixels) {
@@ -319,5 +319,8 @@
     return {hole, board};
   }
 
-  return {scan, readCard};
+  const normalizeWord = (glyph, cw) =>
+    normalizeGlyph(glyph, cw, {gridW: TEMPLATES.wordGridW, gridH: TEMPLATES.wordGridH});
+
+  return {scan, readCard, normalizeGlyph, normalizeWord, matchGlyph};
 });

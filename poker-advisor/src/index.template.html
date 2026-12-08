@@ -6,14 +6,14 @@
 <meta name="claude:search" content="A mobile-friendly Texas Hold'em decision helper. Pick your hole cards and the board, enter position, stacks, pot and the bet to call, and it recommends raise, call or fold using preflop position ranges and Monte Carlo equity against estimated opponent ranges. Works for 2 to 10 players. Similar to a poker odds calculator or equity calculator.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>
-:root{--bg:#0b1d18;--card:#12302a;--line:#3d6b5b;--text:#eef5f1;--dim:#b2cbc0;--accent:#f2c14e;--on-accent:#1b1400;--good:#63e6a0;--bad:#ff8585;--warn:#ffd36b;--field:#0b211b;--sheet:#0d2620}
-@media (prefers-color-scheme: light){:root{--bg:#e6efe9;--card:#fff;--line:#9db8ab;--text:#10261d;--dim:#40574c;--accent:#0f6b4f;--on-accent:#fff;--good:#0f7a43;--bad:#b42222;--warn:#8a5a00;--field:#f3f8f5;--sheet:#fff}}
+:root{--bg:#0b1d18;--card:#12302a;--line:#3d6b5b;--text:#eef5f1;--dim:#c9ddd3;--accent:#f2c14e;--on-accent:#1b1400;--good:#63e6a0;--bad:#ff8585;--warn:#ffd36b;--field:#0b211b;--sheet:#0d2620;--suit-red:#ff8f8f}
+@media (prefers-color-scheme: light){:root{--bg:#e6efe9;--card:#fff;--line:#9db8ab;--text:#10261d;--dim:#40574c;--accent:#0f6b4f;--on-accent:#fff;--good:#0f7a43;--bad:#b42222;--warn:#8a5a00;--field:#f3f8f5;--sheet:#fff;--suit-red:#b42222}}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg) radial-gradient(ellipse 120% 60% at 50% -10%,color-mix(in srgb,var(--accent) 14%,transparent),transparent 70%) no-repeat;min-height:100vh;color:var(--text);font:17px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:max(12px,env(safe-area-inset-top)) 12px max(24px,env(safe-area-inset-bottom))}
+body{margin:0;background:var(--bg) radial-gradient(ellipse 120% 60% at 50% -10%,color-mix(in srgb,var(--accent) 14%,transparent),transparent 70%) no-repeat;min-height:100vh;color:var(--text);font:18px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:max(12px,env(safe-area-inset-top)) 12px max(24px,env(safe-area-inset-bottom))}
 main{max-width:560px;margin:0 auto;display:grid;gap:14px}
 h1{font-size:20px;margin:4px 0 0;letter-spacing:.01em}h1 span{color:var(--accent)}
 section{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:0 2px 0 #0003,0 10px 24px #0002}
-h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin:0 0 10px;font-weight:700}
+h2{font-size:15px;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);margin:0 0 10px;font-weight:700}
 button{font:inherit;color:var(--text);cursor:pointer;touch-action:manipulation}
 button:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .slots{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
@@ -24,61 +24,79 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline
 .slot{display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}
 .slot .r{font-size:24px}.slot .s{font-size:32px}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px 12px;align-items:start}
-label,.field{display:grid;gap:5px;font-size:14px;color:var(--dim);font-weight:600;align-content:start}
+label,.field{display:grid;gap:6px;font-size:16px;color:var(--dim);font-weight:600;align-content:start}
 .wide{grid-column:1/-1}
-input[type=number]{width:100%;min-height:52px;border-radius:10px;border:2px solid var(--line);background:var(--field);color:var(--text);font-size:20px;font-weight:600;padding:6px 10px;text-align:center}
-.stepper{display:grid;grid-template-columns:56px minmax(0,1fr) 56px;gap:8px}
+input[type=number]{width:100%;min-height:60px;border-radius:12px;border:2px solid var(--line);background:var(--field);color:var(--text);font-size:26px;font-weight:600;padding:6px 10px;text-align:center}
+.stepper{display:grid;grid-template-columns:64px minmax(0,1fr) 64px;gap:8px}
 .stepper input{min-width:0}
-.stepper button{min-height:52px;border-radius:10px;border:2px solid var(--line);background:var(--field);font-size:26px;font-weight:700;padding:0}
+.stepper button{min-height:60px;border-radius:12px;border:2px solid var(--line);background:var(--field);font-size:30px;font-weight:700;padding:0}
 .stepper button:active{background:var(--accent);color:var(--on-accent)}
-.readout{font-size:14px;color:var(--accent);font-weight:700;min-height:18px}
-input[type=checkbox]{width:28px;height:28px;accent-color:var(--accent)}
-.check{display:flex;align-items:center;gap:10px;color:var(--text);font-size:16px;min-height:52px;font-weight:600}
-.seg{display:flex;gap:8px;flex-wrap:wrap}
-.seg button{flex:1 1 0;min-width:64px;min-height:52px;border-radius:10px;border:2px solid var(--line);background:var(--field);font-size:16px;padding:0 6px}
+.readout{font-size:16px;color:var(--accent);font-weight:700;min-height:18px}
+input[type=checkbox]{width:32px;height:32px;flex:none;accent-color:var(--accent)}
+.check{display:flex;align-items:center;gap:12px;color:var(--text);font-size:18px;min-height:60px;font-weight:600}
+.seg{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:10px}
+.seg button{min-height:60px;border-radius:12px;border:2px solid var(--line);background:var(--field);font-size:18px;font-weight:600;padding:0 4px;white-space:nowrap}
+#position{grid-template-columns:repeat(3,1fr)}
 .seg button.on,.chips button.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:800}
 .seg button.on::before,.chips button.on::before{content:"✓ "}
-.chips{display:flex;gap:8px;flex-wrap:wrap}
-.chips button{min-height:46px;min-width:64px;padding:0 14px;border-radius:23px;border:2px solid var(--line);background:var(--field);font-size:16px}
-.row{display:flex;gap:10px;margin-top:12px}
-button.big{flex:2;min-height:56px;border-radius:12px;border:0;background:var(--accent);color:var(--on-accent);font-size:18px;font-weight:800}
+.chips{display:flex;gap:10px;flex-wrap:wrap}
+.chips button{min-height:54px;min-width:72px;padding:0 18px;border-radius:27px;border:2px solid var(--line);background:var(--field);font-size:18px;font-weight:600}
+.row{display:flex;gap:10px;margin-top:14px}
+button.big{flex:2;min-height:64px;border-radius:14px;border:0;background:var(--accent);color:var(--on-accent);font-size:20px;font-weight:800}
 button.big:disabled{opacity:.4}
-button.reset{flex:1;min-height:56px;border-radius:12px;border:2px solid var(--line);background:transparent;font-size:16px}
-#hint{color:var(--dim);text-align:center;padding:10px}
+button.reset{flex:1;min-height:64px;border-radius:14px;border:2px solid var(--line);background:transparent;font-size:18px;font-weight:600}
+#hint{color:var(--dim);text-align:center;padding:10px;font-size:17px}
 #result{border:2px solid var(--accent)}
-#headline{font-size:34px;font-weight:800;line-height:1.1}
-#sub{color:var(--dim);margin-top:4px}
+#headline{font-size:42px;font-weight:800;line-height:1.1}
+#sub{color:var(--text);font-size:19px;margin-top:6px}
 .act-RAISE,.act-BET,.act-ALL-IN{color:var(--good)}.act-CALL,.act-CHECK{color:var(--warn)}.act-FOLD{color:var(--bad)}
 .stats{display:flex;gap:8px;margin:12px 0}
-.stat{flex:1;background:var(--field);border-radius:10px;padding:8px;text-align:center}
-.stat b{display:block;font-size:20px}.stat span{font-size:12px;color:var(--dim)}
-.bar{height:12px;border-radius:6px;background:var(--field);position:relative;overflow:hidden;margin:6px 0 2px;border:1px solid var(--line)}
+.stat{flex:1;min-width:0;background:var(--field);border-radius:12px;padding:10px 6px;text-align:center}
+.stat b{display:block;font-size:26px;line-height:1.2;overflow-wrap:anywhere}.stat span{font-size:14px;color:var(--dim)}
+.bar{height:16px;border-radius:8px;background:var(--field);position:relative;overflow:hidden;margin:6px 0 2px;border:1px solid var(--line)}
 .bar i{position:absolute;left:0;top:0;bottom:0;background:var(--accent)}
 .bar u{position:absolute;top:-2px;bottom:-2px;width:4px;background:var(--bad);text-decoration:none}
-ul{margin:8px 0 0;padding-left:20px;font-size:15px}li{margin:5px 0}
-details{font-size:14px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);min-height:44px;display:flex;align-items:center}
+ul{margin:10px 0 0;padding-left:22px;font-size:17px}li{margin:7px 0}
+details{font-size:16px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);min-height:52px;display:flex;align-items:center}
 .hidden{display:none!important}
 #scanUI{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
-.scanTitle{font-size:14px;color:var(--dim);margin-bottom:10px}
-.scanCards{display:flex;gap:10px;flex-wrap:wrap}
-.scanCard{display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px;border-radius:10px;background:var(--field)}
-.scanRanks{display:grid;grid-template-columns:repeat(5,1fr);gap:3px}
-.scanRanks button{width:32px;height:32px;border-radius:6px;border:2px solid var(--line);background:transparent;color:var(--text);font-size:14px;font-weight:700;padding:0}
+.scanTitle{font-size:16px;color:var(--text);margin-bottom:10px;line-height:1.6}
+.scanTitle .suit-c,.scanTitle .suit-s{color:var(--text)}.scanTitle .suit-d,.scanTitle .suit-h{color:var(--suit-red)}.scanTitle b{white-space:nowrap}
+.scanCards{display:grid;gap:12px}
+.scanCard{display:grid;gap:8px;padding:10px;border-radius:12px;background:var(--field)}
+.scanRanks{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.scanRanks button{min-height:50px;border-radius:10px;border:2px solid var(--line);background:transparent;color:var(--text);font-size:20px;font-weight:700;padding:0}
 .scanRanks button.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
-.scanSuits{display:flex;gap:4px;margin-bottom:4px}
-.scanSuits button{width:36px;height:36px;border-radius:6px;border:2px solid var(--line);background:transparent;font-size:20px;font-weight:700;padding:0}
+.scanSuits{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.scanSuits button{min-height:56px;border-radius:10px;border:2px solid var(--line);background:transparent;font-size:28px;font-weight:700;padding:0}
 .scanSuits button.on{background:var(--accent);border-color:var(--accent)}
-.scanCard.needsReview{outline:2px solid #d52b2b}
-.linkBtn{background:none;border:0;padding:0;color:var(--accent);font:inherit;text-decoration:underline;cursor:pointer}
+.scanCard.needsReview{outline:3px solid var(--suit-red)}
+.linkBtn{background:var(--field);border:2px solid var(--accent);border-radius:12px;min-height:52px;padding:0 18px;color:var(--accent);font:inherit;font-weight:700;cursor:pointer;margin-top:8px}
 .scanSuits button.suit-c,.scanSuits button.suit-s{color:var(--text)}
-.scanSuits button.suit-d,.scanSuits button.suit-h{color:#d52b2b}
+.scanSuits button.suit-d,.scanSuits button.suit-h{color:var(--suit-red)}
+.scanSuits button.on.suit-c,.scanSuits button.on.suit-s,.scanSuits button.on.suit-d,.scanSuits button.on.suit-h{color:var(--on-accent)}
+#posHint{color:var(--accent);text-transform:none;letter-spacing:0;font-size:16px;margin-left:6px}
+.pillRow{margin-bottom:10px}
+.stepper input{cursor:pointer}
+.scanAmounts{margin:6px 0 0;color:var(--accent);font-weight:700;font-size:17px}
+.sheet{position:fixed;inset:0;z-index:10;background:#000a;display:flex;align-items:flex-end;justify-content:center}
+.padCard{width:100%;max-width:560px;background:var(--sheet);border:1px solid var(--line);border-radius:20px 20px 0 0;padding:16px 16px max(16px,env(safe-area-inset-bottom))}
+.padLabel{color:var(--dim);font-size:16px;font-weight:600}
+.padValue{font-size:44px;font-weight:800;min-height:60px;text-align:right;color:var(--accent);overflow:hidden}
+.padKeys{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:8px}
+.padKeys button{min-height:68px;border-radius:14px;border:2px solid var(--line);background:var(--field);font-size:30px;font-weight:700}
+.padKeys button:active{background:var(--accent);color:var(--on-accent)}
+.padCard{max-height:100dvh;overflow-y:auto}
+.stamp{color:var(--dim);font-size:15px;margin:-4px 0 8px}
+footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
+@media (max-height:520px){.padValue{font-size:30px;min-height:40px}.padKeys button{min-height:44px;font-size:22px}.padKeys button.done{font-size:18px}}
+.padKeys button.done{grid-column:1/-1;background:var(--accent);color:var(--on-accent);border:0;font-size:22px}
 .tbLine{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0;min-height:30px}
 .tbLine span{background:var(--field);border-radius:14px;padding:3px 10px;font-size:14px}
 .tbLine span.street{background:transparent;color:var(--dim)}
 .tbOpt{display:grid;grid-template-columns:96px 1fr 44px;gap:8px;align-items:center;margin:6px 0;font-size:15px}
 .tbOpt .bar{margin:0}.tbOpt.pick b{color:var(--good)}
 .tbNote{font-size:13px;color:var(--dim);margin-top:8px}
-#posHint{color:var(--accent);text-transform:none;letter-spacing:0;font-size:14px;margin-left:6px}
 </style>
 </head>
 <body>
@@ -115,18 +133,19 @@ details{font-size:14px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
       <button data-v="none">Folded to me</button><button data-v="limp">Limpers</button><button data-v="raise">Raise</button><button data-v="threebet">Re-raise</button>
     </div>
     <div class="grid" style="margin-top:14px">
-      <label id="limpersL" class="wide">Limpers<input id="limpers" type="number" inputmode="numeric" min="0" max="9" data-step="1"></label>
-      <div class="field wide" id="raiseL"><span id="raiseLabel">Raise to (chips)</span><div class="chips" id="raiseChips"></div><input id="raiseTo" type="number" inputmode="decimal" min="0" data-step="bb/2"><div class="readout" id="raiseReadout"></div></div>
-      <label id="callersL" class="wide">Callers between the raiser and you<input id="callers" type="number" inputmode="numeric" min="0" max="8" data-step="1"></label>
+      <label id="limpersL" class="wide">Limpers<input id="limpers" type="number" inputmode="none" min="0" max="9" data-step="1"></label>
+      <div class="field wide" id="raiseL"><span><span id="raiseLabel">Raise to</span> <span class="u"></span></span><div class="chips" id="raiseChips"></div><input id="raiseTo" type="number" inputmode="none" min="0" data-step="bb/2"><div class="readout" id="raiseReadout"></div></div>
+      <label id="callersL" class="wide">Callers between the raiser and you<input id="callers" type="number" inputmode="none" min="0" max="8" data-step="1"></label>
     </div>
   </section>
 
   <section id="postSec" class="hidden">
     <h2>What happened this street</h2>
     <div class="grid">
-      <label class="wide">Opponents still in<input id="opps" type="number" inputmode="numeric" min="1" max="9" data-step="1"></label>
-      <label class="wide">Pot before any bet (chips)<input id="pot" type="number" inputmode="decimal" min="0" data-step="bb"></label>
-      <div class="field wide"><span>Bet to call (0 if none)</span><div class="chips" id="betChips"></div><input id="toCall" type="number" inputmode="decimal" min="0" data-step="bb/2"><div class="readout" id="betReadout"></div></div>
+      <label class="wide">Opponents still in<input id="opps" type="number" inputmode="none" min="1" max="9" data-step="1"></label>
+      <label class="wide"><span>Total pot <span class="u"></span></span><input id="pot" type="number" inputmode="none" min="0" data-step="bb"></label>
+      <label class="check wide"><input id="potIncl" type="checkbox"> Pot already includes the bet to call</label>
+      <div class="field wide"><span>Bet to call <span class="u"></span> (0 if none)</span><div class="chips" id="betChips"></div><input id="toCall" type="number" inputmode="none" min="0" data-step="bb/2"><div class="readout" id="betReadout"></div></div>
       <label class="check wide"><input id="raised" type="checkbox"> Pot was raised preflop</label>
     </div>
   </section>
@@ -136,9 +155,11 @@ details{font-size:14px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
   <section>
     <h2>Table</h2>
     <div class="grid">
-      <label class="wide">Players dealt in<input id="players" type="number" inputmode="numeric" min="2" max="10" data-step="1"></label>
-      <label class="wide">Big blind (chips)<input id="bb" type="number" inputmode="decimal" min="1" data-step="1"></label>
-      <label class="wide">Your stack (chips)<input id="stack" type="number" inputmode="decimal" min="1" data-step="bb*10"></label>
+      <label class="wide">Players dealt in<input id="players" type="number" inputmode="none" min="2" max="10" data-step="1"></label>
+      <div class="field wide"><span>Count amounts in</span>
+        <div class="seg" id="unit"><button data-v="bb">Big blinds</button><button data-v="chips">Chips</button></div></div>
+      <div class="field wide" id="bbL"><span>Big blind (chips)</span><div class="chips pillRow" id="bbChips"></div><input id="bb" type="number" inputmode="none" min="1" data-step="1"></div>
+      <label class="wide"><span>Your stack <span class="u"></span></span><input id="stack" type="number" inputmode="none" min="1" data-step="bb*10"></label>
       <label class="wide">Other players seem
         <div class="seg" id="profile"><button data-v="tight">Tight</button><button data-v="normal">Normal</button><button data-v="loose">Loose</button></div>
       </label>
@@ -147,6 +168,7 @@ details{font-size:14px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
 
   <section id="trainedSec">
     <h2>Trained bot <span id="tbMeta"></span></h2>
+    <div id="tbStamp" class="stamp" data-time="/*BOT_TIME*/" data-iterations="/*BOT_ITERATIONS*/"></div>
     <div id="tbMsg" class="tbNote"></div>
     <div id="tbBody" class="hidden">
       <div class="tbNote">Tap each action as it happens, nearest size if the real bet is between sizes.</div>
@@ -169,7 +191,12 @@ details{font-size:14px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
       <li>It ignores position postflop, stack-to-pot ratio beyond all-in cases, and player history. Treat it as a second opinion, not an oracle.</li>
     </ul>
   </details>
+<footer id="built" data-built="/*BUILD_TIME*/"></footer>
 </main>
+<div class="sheet hidden" id="pad" role="dialog" aria-modal="true" aria-label="Number pad"><div class="padCard">
+  <div class="padLabel" id="padLabel"></div><div class="padValue" id="padValue" role="status" aria-live="polite"></div>
+  <div class="padKeys" id="padKeys"></div>
+</div></div>
 
 <script>
 /*CORE*/
@@ -177,6 +204,7 @@ details{font-size:14px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
 <script>
 /*SCAN_TEMPLATES*/
 /*SCANNER*/
+/*AMOUNTS*/
 </script>
 <script>
 /*TRAINED*/
@@ -184,6 +212,15 @@ details{font-size:14px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
 <script>
 (function () {
   const C = PokerCore, T = PokerTrained;
+  /** "Dec 8, 22:07 CET": a moment in the reader's own time zone. */
+  const localTime = (d) => d.toLocaleString([], {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short'});
+  const stampEl = document.getElementById('tbStamp');
+  if (/^\d+$/.test(stampEl.dataset.time)) {
+    const its = /^\d+$/.test(stampEl.dataset.iterations) ? ` · ${new Intl.NumberFormat('en', {notation: 'compact', maximumFractionDigits: 2}).format(+stampEl.dataset.iterations)} iterations` : '';
+    stampEl.textContent = `Bot last updated ${localTime(new Date(+stampEl.dataset.time * 1000))}${its}`;
+  }
+  const builtEl = document.getElementById('built');
+  if (/^\d{4}-/.test(builtEl.dataset.built)) builtEl.textContent = `Page updated ${localTime(new Date(builtEl.dataset.built))}`;
   const $ = (id) => document.getElementById(id);
   const SEATS = ['BTN', 'SB', 'BB'];
   const bb = (chips, cfg) => +(chips / cfg.big_blind).toFixed(2);
@@ -195,9 +232,7 @@ details{font-size:14px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
     loading = T.loadBlueprint('blueprint.mwb.gz?v=/*BLUEPRINT_VERSION*/').then((bp) => {
       blueprint = bp;
       abstraction = T.makeAbstraction(bp.header, C.evaluate);
-      const when = new Date(bp.header.exported_at * 1000).toLocaleString();
-      const its = bp.header.iterations ? `${bp.header.iterations.toLocaleString()} iterations, ` : '';
-      $('tbMeta').textContent = `(${its}trained as of ${when}${bp.header.signed === false ? ', abstraction unverified' : ''})`;
+      $('tbMeta').textContent = bp.header.signed === false ? '(abstraction unverified)' : '';
     }).catch((e) => { failed = `Could not load the trained bot: ${e.message}.`; })
       .then(() => { loading = null; if (last) refresh(last); });
   }
@@ -265,10 +300,12 @@ details{font-size:14px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
   const C = PokerCore;
   const $ = (id) => document.getElementById(id);
   const SUIT_SYM = { c: '♣', d: '♦', h: '♥', s: '♠' };
-  const DEFAULTS = { players: 9, posIndex: 5, bb: 100, stack: 10000, profile: 'normal', facing: 'none', limpers: 1, raiseTo: 300, callers: 0, opps: 3, pot: 600, toCall: 0, raised: true };
+  // Amounts are counted in big blinds by default (bb = 1), the way most mobile tables show them.
+  const DEFAULTS = { players: 9, posIndex: 5, unit: 'bb', bb: 1, stack: 100, profile: 'normal', facing: 'none', limpers: 1, raiseTo: 3, callers: 0, opps: 3, pot: 6, potIncl: true, toCall: 0, raised: true };
+  const BB_SIZES = [2, 10, 20, 50, 100, 200, 500, 1000];
   let state = { ...DEFAULTS, hole: [null, null], board: [null, null, null, null, null] };
-  try { Object.assign(state, JSON.parse(localStorage.getItem('advisor-settings') || '{}')); } catch (e) {}
-  state.hole = [null, null]; state.board = [null, null, null, null, null];
+  try { const saved = JSON.parse(localStorage.getItem('advisor-settings') || '{}'); if (saved.unit) Object.assign(state, saved); } catch (e) {}
+  state.hole = [null, null]; state.board = [null, null, null, null, null]; state.seatUnsure = false;
   let timer = null, token = 0;
 
   const save = () => { try { const { hole, board, ...rest } = state; localStorage.setItem('advisor-settings', JSON.stringify(rest)); } catch (e) {} };
@@ -293,19 +330,23 @@ details{font-size:14px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
   const NUM = ['players', 'bb', 'stack', 'limpers', 'raiseTo', 'callers', 'opps', 'pot', 'toCall'];
   function syncInputs() {
     for (const k of NUM) $(k).value = state[k];
-    $('raised').checked = state.raised;
+    $('raised').checked = state.raised; $('potIncl').checked = state.potIncl;
+    for (const b of $('unit').children) b.classList.toggle('on', b.dataset.v === state.unit);
+    $('bbL').classList.toggle('hidden', state.unit !== 'chips');
+    document.querySelectorAll('.u').forEach((el) => { el.textContent = state.unit === 'bb' ? '(BB)' : '(chips)'; });
+    chips($('bbChips'), BB_SIZES.map((v) => [String(v), v]), (v) => { state.bb = v; $('bb').value = v; save(); update(); }, state.bb);
     const names = C.positionNames(clampInt(state.players, 2, 10));
     state.posIndex = Math.min(state.posIndex, names.length - 1);
     $('position').innerHTML = names.map((n, i) => `<button data-v="${i}" class="${i === state.posIndex ? 'on' : ''}">${n}</button>`).join('');
-    $('posHint').textContent = names.length > 2 ? `(${names.length - 1 - state.posIndex} to act after you)` : '';
+    $('posHint').textContent = state.seatUnsure ? '(pick your seat again: the player count changed)' : names.length > 2 ? `(${names.length - 1 - state.posIndex} to act after you)` : '';
     for (const g of ['profile', 'facing']) for (const b of $(g).children) b.classList.toggle('on', b.dataset.v === state[g]);
     $('limpersL').classList.toggle('hidden', state.facing !== 'limp');
     $('raiseL').classList.toggle('hidden', state.facing !== 'raise' && state.facing !== 'threebet');
     $('callersL').classList.toggle('hidden', state.facing !== 'raise');
-    $('raiseLabel').textContent = state.facing === 'threebet' ? 'Re-raise to (chips)' : 'Raise to (chips)';
+    $('raiseLabel').textContent = state.facing === 'threebet' ? 'Re-raise to' : 'Raise to';
     const mults = state.facing === 'threebet' ? [6, 9, 12, 20] : [2, 2.5, 3, 4, 6];
     chips($('raiseChips'), mults.map((m) => [m + 'bb', roundChips(m * state.bb)]), (v) => { state.raiseTo = v; $('raiseTo').value = v; save(); update(); }, state.raiseTo);
-    $('raiseReadout').textContent = `= ${roundChips(state.raiseTo / state.bb)} big blinds`;
+    $('raiseReadout').textContent = state.unit === 'chips' ? `= ${roundChips(state.raiseTo / state.bb)} big blinds` : '';
     $('betReadout').textContent = state.toCall > 0 && state.pot > 0 ? `= ${roundChips((100 * state.toCall) / state.pot).toFixed(0)}% of the pot` : '';
     chips($('betChips'), [['⅓ pot', 1 / 3], ['½ pot', 0.5], ['⅔ pot', 2 / 3], ['pot', 1], ['no bet', 0]].map(([l, f]) => [l, roundChips(f * state.pot)]), (v) => { state.toCall = v; $('toCall').value = v; save(); update(); }, state.toCall);
     const post = boardCount() >= 3;
@@ -315,9 +356,18 @@ details{font-size:14px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
   const boardCount = () => state.board.filter((c) => c !== null).length;
 
   for (const k of NUM) $(k).addEventListener('input', () => { state[k] = +$(k).value; if (k === 'players') { syncInputs(); } save(); update(); });
-  $('position').onclick = (e) => { if (e.target.dataset.v) { state.posIndex = +e.target.dataset.v; save(); update(); } };
+  $('position').onclick = (e) => { if (e.target.dataset.v) { state.posIndex = +e.target.dataset.v; state.seatUnsure = false; save(); update(); } };
   $('raised').onchange = () => { state.raised = $('raised').checked; save(); update(); };
+  $('potIncl').onchange = () => { state.potIncl = $('potIncl').checked; save(); update(); };
+  $('unit').onclick = (e) => { if (e.target.dataset.v) { setUnit(e.target.dataset.v); save(); update(); } };
   for (const g of ['profile', 'facing']) $(g).onclick = (e) => { if (e.target.dataset.v) { state[g] = e.target.dataset.v; if (g === 'facing' && state.facing !== 'none' && state.facing !== 'limp' && !state.raiseTo) state.raiseTo = state.bb * (state.facing === 'raise' ? 3 : 9); syncInputs(); save(); update(); } };
+  /** Rescales every chip amount to a new big-blind size, so a hand keeps its meaning when the unit changes. */
+  function setBigBlind(next) {
+    const k = next / state.bb;
+    for (const f of ['stack', 'pot', 'toCall', 'raiseTo']) state[f] = roundChips(state[f] * k);
+    state.bb = next;
+  }
+  const setUnit = (unit) => { if (unit !== state.unit) { setBigBlind(unit === 'bb' ? 1 : 100); state.unit = unit; } };
   const chips = (el, items, apply, current) => {
     el.innerHTML = items.map(([label, v]) => `<button data-v="${v}" class="${Math.abs(v - current) < 1e-6 ? 'on' : ''}">${label}</button>`).join('');
     el.onclick = (e) => { if (e.target.dataset.v) { apply(+e.target.dataset.v); } };
@@ -338,13 +388,46 @@ details{font-size:14px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
     };
     minus.onclick = () => bump(-1); plus.onclick = () => bump(1);
   }
-  document.addEventListener('focusin', (e) => { if (e.target.matches('input[type=number]')) e.target.select(); });
+  // ---- on-screen number pad: tapping any number box opens it (no phone keyboard pushing the page around)
+  const pad = { input: null, text: '', fresh: true };
+  const PAD_NAMES = {'.': 'decimal point', '⌫': 'delete'};
+  const PAD_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', '⌫'];
+  $('padKeys').innerHTML = PAD_KEYS.map((k) => `<button type="button" data-k="${k}"${PAD_NAMES[k] ? ` aria-label="${PAD_NAMES[k]}"` : ''}>${k}</button>`).join('') + '<button type="button" class="done" data-k="done">Done</button>';
+  function padOpen(input) {
+    pad.input = input; pad.text = String(+input.value || 0); pad.fresh = true;
+    const label = input.closest('label, .field');
+    $('padLabel').textContent = label ? label.firstElementChild.textContent.replace(/\s+/g, ' ').trim() || input.id : input.id;
+    $('padValue').textContent = pad.text;
+    $('padKeys').querySelector('[data-k="."]').disabled = input.max !== '' && +input.max <= 10;
+    $('pad').classList.remove('hidden');
+    $('padKeys').querySelector('.done').focus();
+  }
+  function padClose() {
+    $('pad').classList.add('hidden');
+    if (pad.input) pad.input.focus({preventScroll: true});
+  }
+  function padKey(k) {
+    if (k === 'done') { padClose(); return; }
+    if (k === '⌫') pad.text = pad.text.length > 1 ? pad.text.slice(0, -1) : '0';
+    else if (pad.fresh) pad.text = k === '.' ? '0.' : k;
+    else if (k !== '.' || !pad.text.includes('.')) pad.text = pad.text === '0' && k !== '.' ? k : pad.text + k;
+    pad.fresh = false;
+    $('padValue').textContent = pad.text;
+    const input = pad.input, lo = input.min === '' ? 0 : +input.min, hi = input.max === '' ? Infinity : +input.max;
+    state[input.id] = Math.min(Math.max(+pad.text || 0, lo), hi);
+    if (input.id === 'players') syncInputs();
+    input.value = state[input.id]; save(); update();
+  }
+  $('padKeys').onclick = (e) => { if (e.target.dataset.k) padKey(e.target.dataset.k); };
+  $('pad').onclick = (e) => { if (e.target === $('pad')) padClose(); };
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('pad').classList.contains('hidden')) padClose(); });
+  document.addEventListener('click', (e) => { if (e.target.matches('input[type=number]')) padOpen(e.target); });
 
   // The button moves one seat left each hand, so our seat moves one position earlier (BTN -> CO ... UTG -> BB -> SB -> BTN).
   $('newHand').onclick = () => {
     const seats = C.positionNames(clampInt(state.players, 2, 10)).length;
     state.posIndex = (state.posIndex + seats - 1) % seats;
-    state.facing = 'none'; state.toCall = 0; save();
+    state.facing = 'none'; state.toCall = 0; state.seatUnsure = false; save();
     state.hole = [null, null]; state.board = [null, null, null, null, null];
     $('scanUI').classList.add('hidden');
     renderSlots(); syncInputs(); update();
@@ -375,7 +458,7 @@ details{font-size:14px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
         res = C.preflopAdvice(inp);
         notes = C.preflopEquityNotes(inp);
       } else {
-        res = C.postflopAdvice({ ...common, board, opponents: clampInt(state.opps, 1, 9), pot: Math.max(state.pot, 0) + Math.max(state.toCall, 0), toCall: Math.max(state.toCall, 0), stack: Math.max(state.stack, 1), preflopRaised: state.raised });
+        res = C.postflopAdvice({ ...common, board, opponents: clampInt(state.opps, 1, 9), pot: state.potIncl ? Math.max(state.pot, state.toCall, 0) : Math.max(state.pot, 0) + Math.max(state.toCall, 0), toCall: Math.max(state.toCall, 0), stack: Math.max(state.stack, 1), preflopRaised: state.raised });
       }
       if (mine === token) show(res, notes);
     }, 30);
@@ -389,7 +472,7 @@ details{font-size:14px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
       : [[res.handClass, 'hand'], ['top ' + (res.pct < 10 ? res.pct.toFixed(1) : Math.round(res.pct)) + '%', 'of all hands'], [res.action, 'action']];
     $('stats').innerHTML = stats.map(([b, s]) => `<div class="stat"><b>${b}</b><span>${s}</span></div>`).join('');
     $('bar').innerHTML = res.street === 'postflop'
-      ? `<div class="bar"><i style="width:${res.equity * 100}%"></i>${res.needed ? `<u style="left:${res.needed * 100}%"></u>` : ''}</div><div style="font-size:11px;color:var(--dim)">Blue: your equity${res.needed ? '. Red tick: equity needed to call.' : '.'}</div>`
+      ? `<div class="bar"><i style="width:${res.equity * 100}%"></i>${res.needed ? `<u style="left:${res.needed * 100}%"></u>` : ''}</div><div style="font-size:15px;color:var(--dim)">Gold bar: your equity${res.needed ? '. Red tick: equity needed to call.' : '.'}</div>`
       : '';
     $('why').innerHTML = [...res.why, ...notes].map((t) => `<li>${t.replace(/</g, '&lt;')}</li>`).join('');
   }
@@ -411,8 +494,9 @@ details{font-size:14px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
       scanCvs.width = img.width; scanCvs.height = img.height;
       scanCtx.drawImage(img, 0, 0);
       URL.revokeObjectURL(img.src);
-      const {hole, board} = PokerScanner.scan(scanCtx.getImageData(0, 0, img.width, img.height));
-      if (board.length >= 3 || hole.length === 2) showScan(hole, board);
+      const pixels = scanCtx.getImageData(0, 0, img.width, img.height);
+      const {hole, board} = PokerScanner.scan(pixels);
+      if (board.length >= 3 || hole.length === 2) { showScan(hole, board); applyAmounts(PokerAmounts.read(pixels, {hole, board}), board.length > 0); }
       else { $('hint').textContent = 'Could not find cards. Try a clearer screenshot with your hand and the board visible.'; $('hint').classList.remove('hidden'); }
     };
     img.src = URL.createObjectURL(file);
@@ -446,14 +530,58 @@ details{font-size:14px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
     renderScanPicker();
   }
 
+  // Pre-fills pot, bet to call, stack and player count from what the screenshot shows. Only amounts
+  // printed in big blinds are used (a bare number could be any chip size). Preflop, only the stack is
+  // applied: whether the call button is a raise or just the blind depends on who acted. The player
+  // count needs the hero's own stack, else the hero would be counted as an opponent.
+  function applyAmounts(a, postflop) {
+    scan.amounts = '';
+    const read = [a.pot, a.toCall, a.hero].filter(Boolean);
+    const inBB = read.some((x) => x.unit === 'BB');
+    if (!read.length && !a.others.length) return;
+    if (!inBB) {
+      scan.amounts = `Found numbers without a "BB" marker (${read.map((x) => x.value).join(', ')}), so I left the amounts alone.`;
+      return refreshScanUI();
+    }
+    const value = (x) => (x && x.unit === 'BB' ? x.value : null);
+    const [pot, toCall, hero] = [value(a.pot), value(a.toCall), value(a.hero)];
+    const found = [];
+    setUnit('bb');
+    if (hero !== null) { state.stack = hero; found.push(`stack ${hero}BB`); }
+    if (postflop && pot !== null) { state.pot = pot; state.potIncl = true; found.push(`pot ${pot}BB`); }
+    if (postflop && toCall !== null) { state.toCall = toCall; found.push(toCall ? `call ${toCall}BB` : 'no bet (Check)'); }
+    if (hero !== null && a.others.length) {
+      setPlayers(Math.min(Math.max(a.others.length + 1, 2), 10));
+      found.push(`${state.players} players`);
+    }
+    scan.amounts = found.join(' · ');
+    save(); update();
+    refreshScanUI();
+  }
+
+  const refreshScanUI = () => { if (cardsToReview().length) renderScanPicker(); else scanSummary(); };
+
+  /** Changes the player count and keeps the seat if it still exists; otherwise the page asks you to pick it again. */
+  function setPlayers(n) {
+    if (n === state.players) return;
+    const before = C.positionNames(clampInt(state.players, 2, 10))[state.posIndex];
+    state.players = n;
+    if (n === 2) state.opps = 1;
+    const names = C.positionNames(n);
+    const same = names.indexOf(before);
+    if (same >= 0) state.posIndex = same;
+    else { state.seatUnsure = true; state.posIndex = Math.min(state.posIndex, names.length - 1); }
+  }
+
   function scanSummary() {
-    const label = (c) => `<span class="suit-${c.suit}">${rankLabel(c.rank)}${SUIT_SYM[c.suit]}</span>`;
+    const label = (c) => `<b class="suit-${c.suit}">${rankLabel(c.rank)}${SUIT_SYM[c.suit]}</b>`;
     const board = scan.cards.slice(scan.nHole);
     const ui = $('scanUI');
     ui.classList.remove('hidden');
     ui.innerHTML = `<div class="scanTitle">Scanned ${scan.cards.slice(0, scan.nHole).map(label).join(' ')}` +
       (board.length ? ` · board ${board.map(label).join(' ')} (${board.length} cards)` : ' · no board') +
-      `. <button class="linkBtn" id="scanFix">Fix a card</button></div>`;
+      `.</div>` + (scan.amounts ? `<div class="scanAmounts">Read from the table: ${scan.amounts}</div>` : '') +
+      `<button class="linkBtn" id="scanFix">Fix a card</button>`;
     ui.onclick = (e) => { if (e.target.id === 'scanFix') renderScanPicker(); };
   }
 
@@ -474,7 +602,8 @@ details{font-size:14px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
       ? `${review.size} card${review.size > 1 ? 's need' : ' needs'} review (outlined)${dupes ? '; two cards read as the same card' : ''}.`
       : 'All cards read. Tap any card to change it.';
     const nBoard = scan.cards.length - scan.nHole;
-    ui.innerHTML = `<div class="scanTitle" id="scanStatus">${status}</div>` +
+    ui.innerHTML = (scan.amounts ? `<div class="scanAmounts">Read from the table: ${scan.amounts}</div>` : '') +
+      `<div class="scanTitle" id="scanStatus">${status}</div>` +
       section(scan.holeFound ? 'Your cards' : 'Your cards (not found on the screenshot: pick them)', 0, scan.nHole) +
       section(`Board (${nBoard} found)`, scan.nHole, scan.cards.length) +
       `<div class="row"><button class="reset" id="scanCancel">Cancel</button><button class="big" id="scanApply"${review.size ? ' disabled' : ''}>Apply</button></div>`;
