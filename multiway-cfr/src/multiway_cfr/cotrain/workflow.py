@@ -35,7 +35,7 @@ SRC_DIR = Path(__file__).resolve().parents[2]
 KEEP_BASES = 3
 # What a damaged or hostile upload can raise while being read; such a file is set aside.
 CORRUPT = (merge_tool.MergeError, lzma.LZMAError, EOFError, pickle.UnpicklingError, TypeError,
-           ValueError, KeyError, AttributeError, IndexError)
+           ValueError, KeyError, AttributeError, IndexError, RecursionError, MemoryError)
 
 
 class CoTrainError(SystemExit):
@@ -71,7 +71,11 @@ def _read_meta(release: Release, assets: dict, name: str, workdir: Path) -> dict
 def _base_meta(release: Release, assets: dict, version: int, workdir: Path) -> dict:
     """Meta of the committed checkpoint of ``version``: the one whose merge id is the checkpoint's label."""
     ckpt = assets[store.base_name(version)]
-    return _download_json(release, assets.get(store.base_meta_name(version, ckpt.get("label") or "")), workdir)
+    meta = assets.get(store.base_meta_name(version, ckpt.get("label") or ""))
+    if meta is None:  # guessing "empty" here would let consumed contributions be merged again
+        raise CoTrainError(f"the info file of shared version {version} is missing on GitHub, so it is not "
+                           "safe to continue. Ask Jervis to check the cotrain-data release.")
+    return _download_json(release, meta, workdir)
 
 
 def _metas(release: Release, assets: dict, workdir: Path) -> dict[int, dict]:
@@ -260,6 +264,24 @@ def _try_merge(release: Release, workdir: Path) -> None:
 
 # ---------------------------------------------------------------- merge
 
+def _ensure_strategy(release: Release, assets: dict, workdir: Path) -> None:
+    """(Re)publish the playable strategy when it is missing or belongs to an older version."""
+    latest = assets[store.base_name(_latest(assets))]
+    current = assets.get(store.STRATEGY)
+    if current is not None and current.get("label") == latest.get("label"):
+        return
+    _say("publishing the playable strategy of the latest shared version...")
+    with tempfile.TemporaryDirectory(dir=workdir) as tmp_name:
+        tmp = Path(tmp_name)
+        state = merge_tool.load_raw(_unpacked(release, assets, latest["name"], workdir, tmp))
+        merge_tool.write_strategy(state, tmp / "strategy.pkl")
+        del state
+        store.pack(tmp / "strategy.pkl", tmp / store.STRATEGY)
+        if current is not None:
+            release.delete(current)
+        release.upload(tmp / store.STRATEGY, store.STRATEGY, label=latest.get("label") or "")
+
+
 def _finish_cleanup(release: Release, workdir: Path, dry_run: bool) -> dict:
     """Delete what earlier merges consumed, losing mergers' metas and old bases; returns fresh assets."""
     assets = release.assets()
@@ -307,6 +329,8 @@ def merge(release: Release, workdir: Path, force: bool, dry_run: bool = False) -
     consumed = {n for m in metas.values() for n in m.get("consumed", [])}
     pending = [c for c in store.contributions(assets) if c.name not in consumed]
     if not pending:
+        if not dry_run:
+            _ensure_strategy(release, assets, workdir)
         return _say("nothing to merge: no new contributions")
     need = machine.merge_ram_needed_gb(info.get("infosets", 2_500_000))
     if not force and not dry_run and machine.available_ram_gb() < need:
@@ -382,7 +406,7 @@ def merge(release: Release, workdir: Path, force: bool, dry_run: bool = False) -
             return _say(f"someone else just created v{new_version}; nothing more to do")
         if store.STRATEGY in assets:
             release.delete(assets[store.STRATEGY])
-        release.upload(packed_strategy, store.STRATEGY)
+        release.upload(packed_strategy, store.STRATEGY, label=merge_id)
 
     _finish_cleanup(release, workdir, dry_run=False)
     _say(f"shared checkpoint is now v{new_version}: {meta['iteration']:,} iterations, "

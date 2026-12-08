@@ -20,7 +20,7 @@ def base_name(version: int) -> str:
 
 
 BASE_META_RE = re.compile(r"^base-v(\d+)\.([0-9a-f]+)\.json$")
-MAX_UNPACKED = 6 * 2**30  # a checkpoint far bigger than any real one is refused
+MAX_UNPACKED = 2**30  # real checkpoints are about 0.25 GB; anything near this would not fit a runner
 
 
 def base_meta_name(version: int, merge_id: str) -> str:

@@ -46,11 +46,21 @@ def _plain(value):
 _LIMIT = 1e15  # no real regret or strategy sum comes near this
 
 
+def _flat(value) -> bool:
+    """A config value that is a (possibly nested twice) list of plain scalars; no deep nesting."""
+    scalar = (int, float, str, bool, type(None))
+    return isinstance(value, (list, tuple)) and all(
+        isinstance(v, scalar) or (isinstance(v, (list, tuple)) and all(isinstance(w, scalar) for w in v))
+        for v in value)
+
+
 def validate(state, name: str) -> None:
     """Reject malformed or non-finite checkpoints before they can reach a shared table."""
     if not isinstance(state, dict) or not isinstance(state.get("nodes"), dict) \
             or not isinstance(state.get("cfg"), dict) or not isinstance(state.get("iteration"), int):
         raise MergeError(f"{name} is not a training checkpoint (wrong structure)")
+    if not all(isinstance(v, (int, float, str, bool, type(None))) or _flat(v) for v in state["cfg"].values()):
+        raise MergeError(f"{name}: unusual game config")
     for key, node in state["nodes"].items():
         ok = isinstance(key, str) and isinstance(node, (list, tuple)) and len(node) == 2
         if ok:
