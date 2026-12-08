@@ -279,5 +279,7 @@ test('the raise sheet offers one-tap bet sizes that fill the amount', {skip}, as
     await page.tap('#seatSizes button:text-is("pot")');
     assert.strictEqual(await page.inputValue('#seatAmt'), '8', 'pot 4 incl. a 2 bet: call 2 then raise 6 → raise to 8');
     assert.match(await page.textContent('#seatSheetStatus'), /Bet \/ raise 8/);
+    await page.tap('#seatSizes button:text-is("all-in")');
+    assert.strictEqual(await page.inputValue('#seatAmt'), '99', 'all-in is the effective stack: hero 99, opponent 97 + 2 in front');
   });
 });

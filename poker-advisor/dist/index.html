@@ -2691,14 +2691,23 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     }).join('');
   }
 
+  /** Most that can go in: the smaller of the hero's chips and the biggest opponent still in, counting what is already in front (BB; null if unknown). */
+  function effectiveStack() {
+    const total = (s) => (s.unit === 'BB' ? s.stack + (s.bet || 0) : null);
+    const hero = seatState.seats.find((s) => s.hero);
+    const heroTotal = hero ? total(hero) : state.stack / state.bb;
+    const opps = seatState.seats.map((s, i) => (!s.hero && seatState.actions[i].action !== 'fold' ? total(s) : null)).filter((v) => v !== null);
+    const caps = [heroTotal, opps.length ? Math.max(...opps) : null].filter((v) => v !== null && v > 0);
+    return caps.length ? Math.min(...caps) : null;
+  }
+
   /** One-tap bet sizes for the open seat's raise; they fill the amount box like typing the number would. */
   function renderSeatSizes(a) {
     const box = $('seatSizes'), top = Math.max(0, ...seatState.seats.map((s) => s.bet || 0));
     box.classList.toggle('hidden', a.action !== 'raise');
     if (a.action !== 'raise') return;
     const pot = state.pot / state.bb + (state.potIncl ? 0 : top);
-    const seat = seatState.seats[seatOpen];
-    const sizes = PokerTable.betSizes({ postflop: boardCount() >= 3, pot, bet: top, stack: seat.unit === 'BB' ? seat.stack : null });
+    const sizes = PokerTable.betSizes({ postflop: boardCount() >= 3, pot, bet: top, stack: effectiveStack() });
     chips(box, sizes.map(({ label, value }) => [label, bbOf(value)]), (v) => {
       state.seatAmt = v; $('seatAmt').value = v; save(); update();
     }, state.seatAmt);
