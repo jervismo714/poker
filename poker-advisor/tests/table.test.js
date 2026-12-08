@@ -34,3 +34,15 @@ test('preflop inputs: limpers, a raise with callers, a re-raise', () => {
   assert.deepStrictEqual(T.deriveInputs(seats, act(['raise', 3], ['raise', 9], ['fold']), {postflop: false}), {opps: 2, facing: 'threebet', raiseTo: 9, callers: 0});
   assert.deepStrictEqual(T.deriveInputs(seats, act(['in'], ['in'], ['in']), {postflop: false}), {opps: 3, facing: 'none', limpers: 0});
 });
+
+test('preflop, a chip of one big blind or less is a blind, not a raise', () => {
+  const acts = T.defaultActions([hero(), seat({bet: 1}), seat({bet: 0.5})], {postflop: false});
+  assert.deepStrictEqual(acts.slice(1).map((a) => a.action), ['in', 'in']);
+  assert.strictEqual(T.defaultActions([hero(), seat({bet: 1})], {postflop: true})[1].action, 'raise', 'a 1 BB bet after the flop is a bet');
+  assert.strictEqual(T.defaultActions([hero(), seat({bet: 3}), seat({bet: 1})], {postflop: false})[1].action, 'raise');
+});
+
+test('a fold is never guessed with chips in front or when the card backs are unclear', () => {
+  const acts = T.defaultActions([hero(), seat({hasCards: false, bet: 2}), seat({hasCards: false, backsUnclear: true}), seat({hasCards: false})]);
+  assert.deepStrictEqual(acts.slice(1).map((a) => a.action), ['raise', 'in', 'fold']);
+});

@@ -135,7 +135,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   <section id="seatsSec" class="hidden">
     <h2>Opponents</h2>
     <div class="seatMap" id="seatMap"></div>
-    <div class="tbNote" id="seatsNote">Tap a player to say what they did. Guessed from the screenshot: no card backs means folded, chips in front mean a bet or call. A name picture is shown because the names themselves are not read.</div>
+    <div class="tbNote" id="seatsNote">Tap a player to say what they did. Guessed from the screenshot: no card backs means folded, chips in front mean a bet or call. A name picture is shown because the names themselves are not read.<b id="seatsFolded"></b></div>
   </section>
 
   <section>
@@ -207,7 +207,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       <li>It ignores position postflop, stack-to-pot ratio beyond all-in cases, and player history. Treat it as a second opinion, not an oracle.</li>
     </ul>
   </details>
-<footer id="built" data-built="2026-12-08T22:38Z"></footer>
+<footer id="built" data-built="2026-12-08T23:21Z"></footer>
 </main>
 <div class="sheet hidden" id="seatSheet" role="dialog" aria-modal="true" aria-label="What did this player do?"><div class="padCard">
   <img id="seatSheetImg" alt="" style="width:60%;max-width:240px;border-radius:8px;display:block;margin:0 auto 6px">
@@ -1486,8 +1486,8 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
    * Every cyan "<digits> BB" figure on the table, left to right: `{amount, box}` with the figure's box in image
    * pixels. Groups that do not read as a stack (avatars, rings) are ignored.
    */
-  function stackLines(img) {
-    const {lines, cw, box} = textLines(img, clampBox(img, 0, img.height * 0.25, img.width, img.height), cyan);
+  function stackLines(img, top = 0.25) {
+    const {lines, cw, box} = textLines(img, clampBox(img, 0, img.height * top, img.width, img.height), cyan);
     return lines.map((l) => ({amount: readNumber(l.parts, cw), box: {x0: box.x0 + l.x0, y0: box.y0 + l.y0, x1: box.x0 + l.x1, y1: box.y0 + l.y1}}))
       .filter((s) => s.amount && s.amount.unit === 'BB' && s.amount.value > 0);
   }
@@ -1543,6 +1543,8 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   const LABEL_MIN_SCORE = 0.75;
   const LABEL_MIN_MARGIN = 0.05;
   const CARD_BACK_MIN_SHARE = 0.25;
+  const BACKS_GONE_BELOW = 0.03;
+  const SEAT_SEARCH_TOP = 0.08; // seats of a full ring sit well above the 25% line the amounts reader uses
   const BET_MAX_DISTANCE = 0.28; // of the image width: farther chips are the pot pile, not a bet
 
   // --- Chip labels ---------------------------------------------------------
@@ -1610,11 +1612,11 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
 
   /**
    * Seats from the stack figures. `hole` (the scanner's hero cards) says which one is the hero; with
-   * no hole cards no seat is marked as the hero. Returns `[{x, y, stack, hero, hasCards, bet, plate}]`
+   * no hole cards the lowest seat (clearly below the others) is taken as the hero. Returns `[{x, y, stack, hero, hasCards, bet, plate}]`
    * left to right; x and y are the plate's centre as 0..1 shares of the image, `plate` is its box in pixels.
    */
   function readSeats(img, {hole} = {}) {
-    const stacks = Amounts.stackLines(img);
+    const stacks = Amounts.stackLines(img, SEAT_SEARCH_TOP);
     const labels = chipLabels(img);
     const heroBox = hole && hole.length >= 2 ? hole[0].box : null;
     const seats = stacks.map(({amount, box}) => {
@@ -1623,12 +1625,20 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       const plate = {x0: Math.max(0, Math.round(cx - 3.7 * t)), y0: Math.max(0, Math.round(box.y0 - 2.3 * t)),
                      x1: Math.min(img.width, Math.round(cx + 3.7 * t)), y1: Math.min(img.height, Math.round(box.y1 + 0.5 * t))};
       const hero = Boolean(heroBox) && cx >= heroBox.x - heroBox.w && cx <= heroBox.x + 3 * heroBox.w && box.y0 > heroBox.y;
-      const hasCards = cardBackShare(img, cx - 3.2 * t, box.y0 - 7 * t, cx + 3.2 * t, box.y0 - 2.4 * t) >= CARD_BACK_MIN_SHARE;
+      const backShare = cardBackShare(img, cx - 3.2 * t, box.y0 - 7 * t, cx + 3.2 * t, box.y0 - 2.4 * t);
       return {
         x: (plate.x0 + plate.x1) / 2 / img.width, y: (plate.y0 + plate.y1) / 2 / img.height,
-        stack: amount.value, unit: amount.unit, hero, hasCards, bet: null, plate,
+        stack: amount.value, unit: amount.unit, hero, hasCards: backShare >= CARD_BACK_MIN_SHARE,
+        // Between "clearly no backs" and "clearly backs" the picture is ambiguous: callers should not guess a fold.
+        backsUnclear: backShare >= BACKS_GONE_BELOW && backShare < CARD_BACK_MIN_SHARE,
+        bet: null, plate,
       };
     });
+    // Hole cards unread: the hero is still the lowest seat on the screen, never an opponent.
+    if (!heroBox) {
+      const [low, next] = [...seats].sort((a, b) => b.y - a.y);
+      if (low && low.y > 0.6 && (!next || low.y - next.y > 0.03)) low.hero = true;
+    }
     // Each chip label is the bet of the nearest seat, unless it is too far from every seat (the pot pile).
     for (const label of labels) {
       let best = null;
@@ -1660,18 +1670,21 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   const ACTIONS = ['fold', 'in', 'call', 'raise', 'allin'];
 
   /**
-   * Default action per opponent seat (seats flagged `hero` get null). No card backs: folded. Cards and
+   * Default action per opponent seat (seats flagged `hero` get null). No card backs and no chips: folded. Cards and
    * no chips in front: still in. Chips in front: the largest unmatched bet is a bet or raise, a bet that
    * matches another or falls short is a call.
    */
-  function defaultActions(seats) {
-    const top = Math.max(0, ...seats.map((s) => s.bet || 0));
-    const atTop = seats.filter((s) => (s.bet || 0) === top && top > 0).length;
+  function defaultActions(seats, {postflop = true} = {}) {
+    // Before the flop a chip of one big blind or less is a blind, not a raise.
+    const live = (s) => (postflop || (s.bet || 0) > 1 ? s.bet || 0 : 0);
+    const top = Math.max(0, ...seats.map(live));
+    const atTop = seats.filter((s) => live(s) === top && top > 0).length;
     return seats.map((s) => {
       if (s.hero) return null;
-      if (!s.hasCards) return {action: 'fold', amount: 0};
-      if (!s.bet) return {action: 'in', amount: 0};
-      if (s.bet === top && atTop === 1) return {action: 'raise', amount: s.bet};
+      // A fold is only guessed when nothing is in front of the seat and the card backs are clearly gone.
+      if (!s.hasCards && !s.bet && !s.backsUnclear) return {action: 'fold', amount: 0};
+      if (!live(s)) return {action: 'in', amount: 0};
+      if (live(s) === top && atTop === 1) return {action: 'raise', amount: s.bet};
       return {action: 'call', amount: s.bet};
     });
   }
@@ -2262,7 +2275,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   // ---- advice
   function update() {
     syncInputs();
-    if (typeof syncSeatAmount === 'function' && seatOpen !== null) syncSeatAmount();
+    if (seatOpen !== null && !seatSyncing) syncSeatAmount();
     const pending = scan && !scan.applied;
     if (window.TrainedPanel) TrainedPanel.refresh(state, pending);
     clearTimeout(timer);
@@ -2362,6 +2375,8 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       skipped: Boolean(read && read.skipped),
     };
     edit = null; renderSlots();
+    if (seatOpen !== null) closeSeatSheet();
+    renderSeats(); // hides the old hand's seats while this scan waits
     if (!cardsToReview().length) { applyScan(); return; }
     renderScanPicker(); update();
   }
@@ -2577,6 +2592,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   // ---- opponents: seats read from the screenshot, each tappable to say what the player did
   let seatState = null; // {seats, actions, crops}; actions[i] is null for the hero
   let seatOpen = null;  // index of the seat whose sheet is open
+  let seatSyncing = false; // syncSeatAmount -> applySeatInputs -> update must not loop back
   const SEAT_LABEL = { fold: 'Folded', in: 'In hand', call: 'Called', raise: 'Bet / raise', allin: 'All-in' };
   const SEAT_BUTTONS = [['fold', 'Folded'], ['in', 'Still in, no bet'], ['call', 'Called'], ['raise', 'Bet or raise to…'], ['allin', 'All-in']];
   const bbOf = (x) => roundChips(x * state.bb); // seat amounts are read in big blinds
@@ -2599,7 +2615,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   const actionLabel = (a) => (a.action === 'raise' || a.action === 'call' || a.action === 'allin') && a.amount ? `${SEAT_LABEL[a.action]} ${bbOf(a.amount)}` : SEAT_LABEL[a.action];
 
   function setSeats(seats) {
-    const actions = PokerTable.defaultActions(seats);
+    const actions = PokerTable.defaultActions(seats, { postflop: boardCount() >= 3 });
     seatState = { seats, actions };
     applySeatInputs(false);
     renderSeats();
@@ -2622,10 +2638,13 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     const show = seatState && seatState.seats.some((s) => !s.hero) && !(scan && !scan.applied);
     sec.classList.toggle('hidden', !show);
     if (!show) return;
+    const guessed = seatState.seats.reduce((n, s, i) => n + (!s.hero && seatState.actions[i].action === 'fold' ? 1 : 0), 0);
+    $('seatsNote').dataset.folded = guessed;
+    $('seatsFolded').textContent = guessed ? ` ${guessed} guessed folded.` : '';
     const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
     $('seatMap').innerHTML = seatState.seats.map((seat, i) => {
       const a = seatState.actions[i];
-      const style = `left:${clamp(seat.x * 100, 17, 83)}%;top:${clamp(((seat.y - 0.3) / 0.65) * 100, 14, 88)}%`;
+      const style = `left:${clamp(seat.x * 100, 17, 83)}%;top:${clamp(((seat.y - 0.08) / 0.85) * 100, 12, 88)}%`;
       const img = `<img src="${seat.crop}" alt="${seat.hero ? 'You' : `Player ${i + 1}`}">`;
       if (seat.hero) return `<div class="seat hero" style="${style}">${img}<div class="act">You</div></div>`;
       return `<button type="button" class="seat${a.action === 'fold' ? ' fold' : ''}" style="${style}" data-seat="${i}" aria-label="Player ${i + 1}: ${actionLabel(a)}. Tap to change">${img}<div class="act act-${a.action}">${actionLabel(a)}</div></button>`;
@@ -2668,12 +2687,13 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   $('seatSheet').onclick = (e) => { if (e.target === $('seatSheet')) closeSeatSheet(); };
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && seatOpen !== null && $('pad').classList.contains('hidden')) closeSeatSheet(); });
   // The amount box of an open sheet feeds the seat's bet as it is stepped or typed.
-  const syncSeatAmount = () => {
+  function syncSeatAmount() {
     if (seatOpen === null || seatState.actions[seatOpen].action !== 'raise') return;
     seatState.actions[seatOpen].amount = state.seatAmt / state.bb;
-    applySeatInputs(true);
+    seatSyncing = true;
+    try { applySeatInputs(true); } finally { seatSyncing = false; }
     $('seatSheetStatus').textContent = `Now: ${actionLabel(seatState.actions[seatOpen])}`;
-  };
+  }
 
   renderSlots(); syncInputs(); update();
 })();

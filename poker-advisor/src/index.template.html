@@ -135,7 +135,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   <section id="seatsSec" class="hidden">
     <h2>Opponents</h2>
     <div class="seatMap" id="seatMap"></div>
-    <div class="tbNote" id="seatsNote">Tap a player to say what they did. Guessed from the screenshot: no card backs means folded, chips in front mean a bet or call. A name picture is shown because the names themselves are not read.</div>
+    <div class="tbNote" id="seatsNote">Tap a player to say what they did. Guessed from the screenshot: no card backs means folded, chips in front mean a bet or call. A name picture is shown because the names themselves are not read.<b id="seatsFolded"></b></div>
   </section>
 
   <section>
@@ -481,7 +481,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   // ---- advice
   function update() {
     syncInputs();
-    if (typeof syncSeatAmount === 'function' && seatOpen !== null) syncSeatAmount();
+    if (seatOpen !== null && !seatSyncing) syncSeatAmount();
     const pending = scan && !scan.applied;
     if (window.TrainedPanel) TrainedPanel.refresh(state, pending);
     clearTimeout(timer);
@@ -581,6 +581,8 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       skipped: Boolean(read && read.skipped),
     };
     edit = null; renderSlots();
+    if (seatOpen !== null) closeSeatSheet();
+    renderSeats(); // hides the old hand's seats while this scan waits
     if (!cardsToReview().length) { applyScan(); return; }
     renderScanPicker(); update();
   }
@@ -796,6 +798,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   // ---- opponents: seats read from the screenshot, each tappable to say what the player did
   let seatState = null; // {seats, actions, crops}; actions[i] is null for the hero
   let seatOpen = null;  // index of the seat whose sheet is open
+  let seatSyncing = false; // syncSeatAmount -> applySeatInputs -> update must not loop back
   const SEAT_LABEL = { fold: 'Folded', in: 'In hand', call: 'Called', raise: 'Bet / raise', allin: 'All-in' };
   const SEAT_BUTTONS = [['fold', 'Folded'], ['in', 'Still in, no bet'], ['call', 'Called'], ['raise', 'Bet or raise to…'], ['allin', 'All-in']];
   const bbOf = (x) => roundChips(x * state.bb); // seat amounts are read in big blinds
@@ -818,7 +821,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   const actionLabel = (a) => (a.action === 'raise' || a.action === 'call' || a.action === 'allin') && a.amount ? `${SEAT_LABEL[a.action]} ${bbOf(a.amount)}` : SEAT_LABEL[a.action];
 
   function setSeats(seats) {
-    const actions = PokerTable.defaultActions(seats);
+    const actions = PokerTable.defaultActions(seats, { postflop: boardCount() >= 3 });
     seatState = { seats, actions };
     applySeatInputs(false);
     renderSeats();
@@ -841,10 +844,13 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     const show = seatState && seatState.seats.some((s) => !s.hero) && !(scan && !scan.applied);
     sec.classList.toggle('hidden', !show);
     if (!show) return;
+    const guessed = seatState.seats.reduce((n, s, i) => n + (!s.hero && seatState.actions[i].action === 'fold' ? 1 : 0), 0);
+    $('seatsNote').dataset.folded = guessed;
+    $('seatsFolded').textContent = guessed ? ` ${guessed} guessed folded.` : '';
     const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
     $('seatMap').innerHTML = seatState.seats.map((seat, i) => {
       const a = seatState.actions[i];
-      const style = `left:${clamp(seat.x * 100, 17, 83)}%;top:${clamp(((seat.y - 0.3) / 0.65) * 100, 14, 88)}%`;
+      const style = `left:${clamp(seat.x * 100, 17, 83)}%;top:${clamp(((seat.y - 0.08) / 0.85) * 100, 12, 88)}%`;
       const img = `<img src="${seat.crop}" alt="${seat.hero ? 'You' : `Player ${i + 1}`}">`;
       if (seat.hero) return `<div class="seat hero" style="${style}">${img}<div class="act">You</div></div>`;
       return `<button type="button" class="seat${a.action === 'fold' ? ' fold' : ''}" style="${style}" data-seat="${i}" aria-label="Player ${i + 1}: ${actionLabel(a)}. Tap to change">${img}<div class="act act-${a.action}">${actionLabel(a)}</div></button>`;
@@ -887,12 +893,13 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   $('seatSheet').onclick = (e) => { if (e.target === $('seatSheet')) closeSeatSheet(); };
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && seatOpen !== null && $('pad').classList.contains('hidden')) closeSeatSheet(); });
   // The amount box of an open sheet feeds the seat's bet as it is stepped or typed.
-  const syncSeatAmount = () => {
+  function syncSeatAmount() {
     if (seatOpen === null || seatState.actions[seatOpen].action !== 'raise') return;
     seatState.actions[seatOpen].amount = state.seatAmt / state.bb;
-    applySeatInputs(true);
+    seatSyncing = true;
+    try { applySeatInputs(true); } finally { seatSyncing = false; }
     $('seatSheetStatus').textContent = `Now: ${actionLabel(seatState.actions[seatOpen])}`;
-  };
+  }
 
   renderSlots(); syncInputs(); update();
 })();

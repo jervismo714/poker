@@ -255,8 +255,8 @@
    * Every cyan "<digits> BB" figure on the table, left to right: `{amount, box}` with the figure's box in image
    * pixels. Groups that do not read as a stack (avatars, rings) are ignored.
    */
-  function stackLines(img) {
-    const {lines, cw, box} = textLines(img, clampBox(img, 0, img.height * 0.25, img.width, img.height), cyan);
+  function stackLines(img, top = 0.25) {
+    const {lines, cw, box} = textLines(img, clampBox(img, 0, img.height * top, img.width, img.height), cyan);
     return lines.map((l) => ({amount: readNumber(l.parts, cw), box: {x0: box.x0 + l.x0, y0: box.y0 + l.y0, x1: box.x0 + l.x1, y1: box.y0 + l.y1}}))
       .filter((s) => s.amount && s.amount.unit === 'BB' && s.amount.value > 0);
   }

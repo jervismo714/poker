@@ -19,6 +19,8 @@
   const LABEL_MIN_SCORE = 0.75;
   const LABEL_MIN_MARGIN = 0.05;
   const CARD_BACK_MIN_SHARE = 0.25;
+  const BACKS_GONE_BELOW = 0.03;
+  const SEAT_SEARCH_TOP = 0.08; // seats of a full ring sit well above the 25% line the amounts reader uses
   const BET_MAX_DISTANCE = 0.28; // of the image width: farther chips are the pot pile, not a bet
 
   // --- Chip labels ---------------------------------------------------------
@@ -86,11 +88,11 @@
 
   /**
    * Seats from the stack figures. `hole` (the scanner's hero cards) says which one is the hero; with
-   * no hole cards no seat is marked as the hero. Returns `[{x, y, stack, hero, hasCards, bet, plate}]`
+   * no hole cards the lowest seat (clearly below the others) is taken as the hero. Returns `[{x, y, stack, hero, hasCards, bet, plate}]`
    * left to right; x and y are the plate's centre as 0..1 shares of the image, `plate` is its box in pixels.
    */
   function readSeats(img, {hole} = {}) {
-    const stacks = Amounts.stackLines(img);
+    const stacks = Amounts.stackLines(img, SEAT_SEARCH_TOP);
     const labels = chipLabels(img);
     const heroBox = hole && hole.length >= 2 ? hole[0].box : null;
     const seats = stacks.map(({amount, box}) => {
@@ -99,12 +101,20 @@
       const plate = {x0: Math.max(0, Math.round(cx - 3.7 * t)), y0: Math.max(0, Math.round(box.y0 - 2.3 * t)),
                      x1: Math.min(img.width, Math.round(cx + 3.7 * t)), y1: Math.min(img.height, Math.round(box.y1 + 0.5 * t))};
       const hero = Boolean(heroBox) && cx >= heroBox.x - heroBox.w && cx <= heroBox.x + 3 * heroBox.w && box.y0 > heroBox.y;
-      const hasCards = cardBackShare(img, cx - 3.2 * t, box.y0 - 7 * t, cx + 3.2 * t, box.y0 - 2.4 * t) >= CARD_BACK_MIN_SHARE;
+      const backShare = cardBackShare(img, cx - 3.2 * t, box.y0 - 7 * t, cx + 3.2 * t, box.y0 - 2.4 * t);
       return {
         x: (plate.x0 + plate.x1) / 2 / img.width, y: (plate.y0 + plate.y1) / 2 / img.height,
-        stack: amount.value, unit: amount.unit, hero, hasCards, bet: null, plate,
+        stack: amount.value, unit: amount.unit, hero, hasCards: backShare >= CARD_BACK_MIN_SHARE,
+        // Between "clearly no backs" and "clearly backs" the picture is ambiguous: callers should not guess a fold.
+        backsUnclear: backShare >= BACKS_GONE_BELOW && backShare < CARD_BACK_MIN_SHARE,
+        bet: null, plate,
       };
     });
+    // Hole cards unread: the hero is still the lowest seat on the screen, never an opponent.
+    if (!heroBox) {
+      const [low, next] = [...seats].sort((a, b) => b.y - a.y);
+      if (low && low.y > 0.6 && (!next || low.y - next.y > 0.03)) low.hero = true;
+    }
     // Each chip label is the bet of the nearest seat, unless it is too far from every seat (the pot pile).
     for (const label of labels) {
       let best = null;

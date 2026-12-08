@@ -58,3 +58,8 @@ for (const [label, make] of [
     }
   });
 }
+
+test('with the hole cards unread the lowest seat is still the hero, not an opponent', () => {
+  const seats = K.readSeats(fixture(TABLES[1]), {hole: []});
+  assert.deepStrictEqual(seats.map((s) => [s.hero, s.stack]), [[true, 99], [false, 97]]);
+});

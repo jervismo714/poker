@@ -206,3 +206,30 @@ test('a scan shows the opponent seat; tapping it lets you set what they did', {s
     assert.strictEqual(await page.inputValue('#opps'), '1', 'the advisor keeps at least one opponent');
   });
 });
+
+test('"Bet or raise to…" opens the amount, stepping it updates the seat and the advice without errors', {skip}, async () => {
+  await withPage({width: 360, height: 740}, async (page) => {
+    await page.setInputFiles('#scanFile', SCREENSHOT);
+    await page.waitForSelector('#scanFix');
+    const seat = '#seatMap .seat:not(.hero)';
+    await page.tap(seat);
+    await page.tap('#seatActs >> text=Fold');
+    await page.tap(seat);
+    await page.tap('#seatActs >> text=Bet or raise to');
+    await page.tap('#seatAmt ~ *, #seatAmtL button >> nth=1').catch(() => {});
+    await page.fill('#seatAmt', '6');
+    await page.dispatchEvent('#seatAmt', 'input');
+    assert.match(await page.textContent('#seatSheetStatus'), /Bet \/ raise 6/);
+    assert.strictEqual(await page.inputValue('#toCall'), '6');
+  });
+});
+
+test('while a new scan waits for Apply, the old hand\'s seats are hidden', {skip}, async () => {
+  await withPage({width: 360, height: 740}, async (page) => {
+    await page.setInputFiles('#scanFile', SCREENSHOT);
+    await page.waitForSelector('#scanFix');
+    await page.setInputFiles('#scanFile', path.join(__dirname, 'fixtures', 'table-board-only.png'));
+    await page.waitForSelector('#scanApply');
+    assert.ok(await page.$eval('#seatsSec', (e) => e.classList.contains('hidden')));
+  });
+});

@@ -14,18 +14,21 @@
   const ACTIONS = ['fold', 'in', 'call', 'raise', 'allin'];
 
   /**
-   * Default action per opponent seat (seats flagged `hero` get null). No card backs: folded. Cards and
+   * Default action per opponent seat (seats flagged `hero` get null). No card backs and no chips: folded. Cards and
    * no chips in front: still in. Chips in front: the largest unmatched bet is a bet or raise, a bet that
    * matches another or falls short is a call.
    */
-  function defaultActions(seats) {
-    const top = Math.max(0, ...seats.map((s) => s.bet || 0));
-    const atTop = seats.filter((s) => (s.bet || 0) === top && top > 0).length;
+  function defaultActions(seats, {postflop = true} = {}) {
+    // Before the flop a chip of one big blind or less is a blind, not a raise.
+    const live = (s) => (postflop || (s.bet || 0) > 1 ? s.bet || 0 : 0);
+    const top = Math.max(0, ...seats.map(live));
+    const atTop = seats.filter((s) => live(s) === top && top > 0).length;
     return seats.map((s) => {
       if (s.hero) return null;
-      if (!s.hasCards) return {action: 'fold', amount: 0};
-      if (!s.bet) return {action: 'in', amount: 0};
-      if (s.bet === top && atTop === 1) return {action: 'raise', amount: s.bet};
+      // A fold is only guessed when nothing is in front of the seat and the card backs are clearly gone.
+      if (!s.hasCards && !s.bet && !s.backsUnclear) return {action: 'fold', amount: 0};
+      if (!live(s)) return {action: 'in', amount: 0};
+      if (live(s) === top && atTop === 1) return {action: 'raise', amount: s.bet};
       return {action: 'call', amount: s.bet};
     });
   }
