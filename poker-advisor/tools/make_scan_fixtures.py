@@ -32,14 +32,18 @@ COLOURS = {
     4: {"c": (40, 140, 40), "d": (30, 90, 200), "h": (210, 30, 30), "s": (20, 20, 20)},
     2: {"c": (20, 20, 20), "d": (210, 30, 30), "h": (210, 30, 30), "s": (20, 20, 20)},
 }
-# (font file, deck colours, width factor): typefaces unlike the templates.
+# (font file, deck colours, width factor, image scale, fixed cards or None for a random deal):
+# typefaces unlike the templates. The downscaled cases hold the ranks that a loose acceptance
+# rule misread on small glyphs (K as A, 9 as Q).
 CASES = [
-    ("LiberationSans-BoldItalic.ttf", 4, 1.0),
-    ("LiberationSerif-Bold.ttf", 2, 1.0),
-    ("DejaVuSansMono-Bold.ttf", 4, 0.65),
-    ("FreeSansBoldOblique.ttf", 2, 0.65),
-    ("Caladea-Bold.ttf", 4, 0.65),
-    ("DejaVuSerif-Bold.ttf", 2, 1.0),
+    ("LiberationSans-BoldItalic.ttf", 4, 1.0, 1.0, None),
+    ("LiberationSerif-Bold.ttf", 2, 1.0, 1.0, None),
+    ("DejaVuSansMono-Bold.ttf", 4, 0.65, 1.0, None),
+    ("FreeSansBoldOblique.ttf", 2, 0.65, 1.0, None),
+    ("Caladea-Bold.ttf", 4, 0.65, 1.0, None),
+    ("DejaVuSerif-Bold.ttf", 2, 1.0, 1.0, None),
+    ("FreeSerifBoldItalic.ttf", 4, 1.0, 0.5, ["Kc", "Ks", "Kd", "Kh", "9c", "9s", "9d"]),
+    ("LiberationSans-Regular.ttf", 4, 1.0, 0.4, ["9s", "9h", "Kc", "Ks", "9c", "9d", "Kh"]),
 ]
 PIP_FONT = "DejaVuSans.ttf"
 
@@ -59,9 +63,9 @@ def draw_card(img: Image.Image, x: int, y: int, w: int, card: str, rank_font, pi
     d.text((x + round(w * 0.33), y + round(w * 0.55)), SYMBOL[card[1]], font=big_font, fill=ink)
 
 
-def make_case(index: int, font: str, deck: int, width: float, pip: str) -> dict:
-    rng = random.Random(index)
-    cards = rng.sample([r + s for r in RANKS for s in "cdhs"], 7)
+def make_case(index: int, font: str, deck: int, width: float, scale: float, cards: list[str] | None,
+              pip: str) -> dict:
+    cards = cards or random.Random(index).sample([r + s for r in RANKS for s in "cdhs"], 7)
     hole, board = cards[:2], cards[2:]
     img = Image.new("RGB", (W, H), FELT)
     rank_font = ImageFont.truetype(font, 46)
@@ -70,9 +74,12 @@ def make_case(index: int, font: str, deck: int, width: float, pip: str) -> dict:
         draw_card(img, 244 + 145 * i, 1216, 136, card, rank_font, pip_font, big_font, COLOURS[deck], width)
     for i, card in enumerate(hole):
         draw_card(img, 200 + 130 * i, 1930, 122, card, rank_font, pip_font, big_font, COLOURS[deck], width)
-    name = f"{index:02d}-{Path(font).stem}-{deck}colour.png"
+    if scale != 1.0:
+        img = img.resize((round(W * scale), round(H * scale)), Image.BOX)
+    suffix = "" if scale == 1.0 else f"-{round(scale * 100)}pct"
+    name = f"{index:02d}-{Path(font).stem}-{deck}colour{suffix}.png"
     img.save(OUT / name, optimize=True)
-    return {"file": name, "hole": hole, "board": board}
+    return {"file": name, "scale": scale, "hole": hole, "board": board}
 
 
 def main() -> None:
@@ -82,7 +89,7 @@ def main() -> None:
     fonts = find_fonts([c[0] for c in CASES], dirs)
     [pip] = find_fonts([PIP_FONT], dirs)
     OUT.mkdir(parents=True, exist_ok=True)
-    cases = [make_case(i, font, deck, width, pip) for i, (font, (_, deck, width)) in enumerate(zip(fonts, CASES))]
+    cases = [make_case(i, font, *case[1:], pip) for i, (font, case) in enumerate(zip(fonts, CASES))]
     (OUT / "expected.json").write_text(json.dumps(cases, indent=1) + "\n")
     print(f"wrote {len(cases)} fixtures to {OUT}")
 

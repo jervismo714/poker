@@ -60,17 +60,19 @@ for (const [file, [HOLE, BOARD]] of Object.entries(FIXTURES)) {
   }
 }
 
-test('synthetic tables in typefaces outside the template set: never wrong, mostly read', () => {
+test('synthetic tables in typefaces outside the template set, some downscaled: never wrong, mostly read', () => {
   const dir = path.join(__dirname, 'fixtures', 'synthetic');
+  const cases = require(path.join(dir, 'expected.json'));
   let total = 0, read = 0;
-  for (const {file, hole, board} of require(path.join(dir, 'expected.json'))) {
+  for (const {file, scale, hole, board} of cases) {
     const img = decodePng(path.join(dir, file));
-    assertNeverWrong(img, [hole, board], file);
-    const got = scan(img);
+    const got = assertNeverWrong(img, [hole, board], file);
+    if (scale !== 1) continue; // downscaled cases only guard against wrong reads
     for (const c of [...got.hole, ...got.board]) { total++; if (c.rank && c.suit) read++; }
   }
-  assert.strictEqual(total, 42);
-  assert.ok(read / total >= 0.9, `read ${read} of ${total} cards`);
+  const expected = cases.filter((c) => c.scale === 1).reduce((n, c) => n + c.hole.length + c.board.length, 0);
+  assert.strictEqual(total, expected, 'every full-size card found');
+  assert.ok(read / total >= 0.9, `read ${read} of ${total} full-size cards`);
 });
 
 test('two cards read as the same card are both flagged and left unknown', () => {

@@ -1,6 +1,7 @@
 [
  {
   "file": "00-LiberationSans-BoldItalic-4colour.png",
+  "scale": 1.0,
   "hole": [
    "8c",
    "Ac"
@@ -15,6 +16,7 @@
  },
  {
   "file": "01-LiberationSerif-Bold-2colour.png",
+  "scale": 1.0,
   "hole": [
    "4c",
    "Jc"
@@ -29,6 +31,7 @@
  },
  {
   "file": "02-DejaVuSansMono-Bold-4colour.png",
+  "scale": 1.0,
   "hole": [
    "2s",
    "3d"
@@ -43,6 +46,7 @@
  },
  {
   "file": "03-FreeSansBoldOblique-2colour.png",
+  "scale": 1.0,
   "hole": [
    "5s",
    "Jd"
@@ -57,6 +61,7 @@
  },
  {
   "file": "04-Caladea-Bold-4colour.png",
+  "scale": 1.0,
   "hole": [
    "5s",
    "6s"
@@ -71,6 +76,7 @@
  },
  {
   "file": "05-DejaVuSerif-Bold-2colour.png",
+  "scale": 1.0,
   "hole": [
    "Js",
    "6c"
@@ -81,6 +87,36 @@
    "Kc",
    "Qd",
    "Td"
+  ]
+ },
+ {
+  "file": "06-FreeSerifBoldItalic-4colour-50pct.png",
+  "scale": 0.5,
+  "hole": [
+   "Kc",
+   "Ks"
+  ],
+  "board": [
+   "Kd",
+   "Kh",
+   "9c",
+   "9s",
+   "9d"
+  ]
+ },
+ {
+  "file": "07-LiberationSans-Regular-4colour-40pct.png",
+  "scale": 0.4,
+  "hole": [
+   "9s",
+   "9h"
+  ],
+  "board": [
+   "Kc",
+   "Ks",
+   "9c",
+   "9d",
+   "Kh"
   ]
  }
 ]

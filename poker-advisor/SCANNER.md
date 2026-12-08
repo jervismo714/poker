@@ -11,13 +11,31 @@ different card.** Unknown cards go to the picker; a wrong card silently gives wr
 |---|---|---|---|
 | Q♦6♣ / 3♣5♠A♠3♠ | everything went to the picker | rank reader was a stub; suit counted felt pixels | template ranks, pip-shape suits |
 | 5♣2♠ / Q♣7♣4♠K♦ | "5 board cards", K♦ suit blank | the big ♦ grazed the scan row and split the K in two | join white runs cut by a hairline of ink |
-| Q♠T♦ preflop | "10" rank blank | ClubGG's slanted "10" is unlike every template: best score 0.63 (needed 0.75) although it led the next rank by 0.35 | accept a weaker match when it leads by ≥ 0.2 |
+| Q♠T♦ preflop | "10" rank blank | ClubGG's slanted "10" is unlike every template: best score 0.63 (needed 0.75) although it led the next rank by 0.35 | accept a weaker match that leads by ≥ 0.2, **only on large solid glyphs** (≥ 20 px tall, width ≥ 0.3 × height, ink fill ≥ 25%) |
 | (synthetic) clubs | ♣ suit blank | thin club stem came apart from the pip | re-attach small pieces under the pip |
 
 The pattern: every miss was a **typeface or layout the tests had never seen**, and every threshold was
-tuned on one real screenshot. Thresholds are now checked against fonts outside the template set
-(`tools/make_scan_fixtures.py`): across ~900 synthetic cards, wrong best matches never led the
-runner-up by more than 0.1, so the 0.2 lead rule keeps a 2x safety margin.
+tuned on one real screenshot.
+
+### Rank acceptance, and what it was checked against
+
+A first version of the weak rule (score ≥ 0.5, lead ≥ 0.2, glyph ≥ 12 px) looked safe on our own
+synthetic set but failed an independent review probe: 27 fonts outside the templates and fixtures,
+2,268 cards at full size and downscaled to 50 / 40 / 33%. There, wrong best matches led by up to
+0.39, mostly on small or hairline glyphs (K read as A, 9 as Q). With the size, aspect and fill
+gates, and nothing read under 8 px, the same probe gives:
+
+| scale | main: read / wrong | this rule: read / wrong |
+|---|---|---|
+| 100% | 1335 / 3 | 1728 / 3 |
+| 50% | 968 / 8 | 1213 / 5 |
+| 40% | 608 / 7 | 727 / 6 |
+| 33% | 361 / 8 | 424 / 6 |
+
+No wrong read comes from the weak rule. The remaining ones come from the strong rule and predate
+it: a bitmap font's J looks like T (unifont), and a few 9/J/3 misreads on glyphs of 8 to 12 px. These
+are open. There is no proven safety margin: the probe is a sample, and new screenshots can still
+find gaps. That is why the fixtures below keep growing.
 
 ## Reliability checklist (fixtures pinned in CI)
 
@@ -27,13 +45,19 @@ Covered now:
 - [x] Real ClubGG screenshots: flop+turn (2), preflop (2): exact reads (`tests/fixtures/`).
 - [x] Four-colour and two-colour decks (real screenshots recoloured; synthetic both).
 - [x] Navy spades, dimmed 85% / 72%, downscaled 60 / 45 / 33%: never wrong.
-- [x] Six typefaces outside the template set (italic, serif, mono, condensed): never wrong, ≥ 90% read.
+- [x] Six typefaces outside the template set (italic, serif, mono, condensed): never wrong, ≥ 90% read;
+  two more downscaled to 50% and 40% holding the ranks the loose rule misread (K→A, 9→Q): never wrong.
 - [x] Duplicate reads flagged; a blank card reads as unknown.
 
 Still wanted (send a screenshot whenever one of these scans wrong; it becomes a fixture):
 - [ ] River board (5 cards) and a showdown with dimmed cards.
 - [ ] A second app (PokerStars, GGPoker, WPT) and ClubGG with other card-face themes.
-- [ ] Android screenshots, iPad / landscape layouts.
+- [ ] Android screenshots, especially low-res ones; iPad / landscape layouts.
+- [ ] Dark card faces (dark-mode skins).
+- [ ] Tap highlights or chat bubbles over a card corner; a chip or dealer button covering a corner.
+- [ ] Hairline (thin) rank fonts.
+- [ ] A red ♦ whose top tip is cut off (currently can read as ♥).
+- [ ] A bitmap-style font where J and T look alike (strong-rule misread, see above).
 - [ ] A hand with tens on the board and in the hand at once.
 
 Adding a real fixture: save it under `tests/fixtures/`, add its cards to `FIXTURES` in

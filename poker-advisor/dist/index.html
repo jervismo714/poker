@@ -191,7 +191,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       <li>It ignores position postflop, stack-to-pot ratio beyond all-in cases, and player history. Treat it as a second opinion, not an oracle.</li>
     </ul>
   </details>
-<footer id="built" data-built="2026-12-08T21:50Z"></footer>
+<footer id="built" data-built="2026-12-08T22:12Z"></footer>
 </main>
 <div class="sheet hidden" id="pad" role="dialog" aria-modal="true" aria-label="Number pad"><div class="padCard">
   <div class="padLabel" id="padLabel"></div><div class="padValue" id="padValue" role="status" aria-live="polite"></div>
@@ -882,10 +882,15 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
 })(typeof self !== 'undefined' ? self : this, function (TEMPLATES) {
   'use strict';
 
-  // A rank is accepted on a strong match, or on a weaker match that is far ahead of every other rank
-  // (typefaces unlike the templates, such as ClubGG's slanted "10", score ~0.6 but lead by ~0.35).
-  // Across fonts outside the template set, wrong top matches never led by more than ~0.1.
-  const RANK_ACCEPT = [{score: 0.75, margin: 0.08}, {score: 0.5, margin: 0.2}];
+  // A rank is accepted on a strong match, or on a weaker match far ahead of every other rank (a
+  // typeface unlike the templates, such as ClubGG's slanted "10": score 0.63, lead 0.35, 46 px tall).
+  // The weak rule only applies to large, solid glyphs: on small glyphs (low-res or downscaled
+  // screenshots) and hairline or fragment glyphs, wrong matches led by up to 0.4 in a 27-font probe.
+  // Below 8 px nothing is read. Thresholds and probe: SCANNER.md.
+  const RANK_ACCEPT = [
+    {score: 0.75, margin: 0.08, minPx: 8, minAspect: 0, minFill: 0},
+    {score: 0.5, margin: 0.2, minPx: 20, minAspect: 0.3, minFill: 0.25},
+  ];
   const SUIT_MIN_SCORE = 0.75;
   const SUIT_MIN_MARGIN = 0.06;
   // Suits each ink colour can be. Shape must agree, so a skin with navy spades or teal clubs reads
@@ -1116,7 +1121,11 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
 
   function readRank(glyph, cw) {
     const [[label, score], [, second] = [null, 0]] = matchGlyph(normalizeGlyph(glyph, cw), 'ranks');
-    return RANK_ACCEPT.some((t) => score >= t.score && score - second >= t.margin) ? label : null;
+    const height = glyph.y1 - glyph.y0 + 1, width = glyph.x1 - glyph.x0 + 1;
+    const fill = glyph.pixels.length / (height * width);
+    const ok = (t) => score >= t.score && score - second >= t.margin &&
+      height >= t.minPx && width >= t.minAspect * height && fill >= t.minFill;
+    return RANK_ACCEPT.some(ok) ? label : null;
   }
 
   /** Dominant ink colour of the corner glyphs: 'green' | 'blue' | 'red' | 'black'. */
