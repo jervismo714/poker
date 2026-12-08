@@ -723,11 +723,11 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     $('editClear').classList.toggle('hidden', !(edit.zone === 'board' && edit.i === boardCount() - 1 && state.board[edit.i] !== null));
   }
 
-  /** The slot to open after one was filled: the next empty hole card, then the flop (new hand only), then the rest of the flop. */
-  function nextSlot(zone, i) {
+  /** The slot to open after one was filled: the next empty hole card, then the flop (only when this pick filled an empty hole card), then the rest of the flop. */
+  function nextSlot(zone, i, filling) {
     const hole = state.hole.indexOf(null);
     if (hole >= 0) return { zone: 'hole', i: hole };
-    if (zone === 'hole' && boardCount() === 0) return { zone: 'board', i: 0 };
+    if (zone === 'hole' && filling && boardCount() === 0) return { zone: 'board', i: 0 };
     if (zone === 'board' && i < 2 && state.board[i + 1] === null) return { zone: 'board', i: i + 1 };
     return null;
   }
@@ -735,9 +735,10 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   /** One tap on a card of the 52-card grid sets the slot, then moves on to the next empty slot (or closes). */
   function pickCard(card) {
     const {zone, i} = edit;
-    (zone === 'hole' ? state.hole : state.board)[i] = card;
+    const cards = zone === 'hole' ? state.hole : state.board, filling = cards[i] === null;
+    cards[i] = card;
     update();
-    const next = nextSlot(zone, i);
+    const next = nextSlot(zone, i, filling);
     if (!next) { closeEditor(); return; }
     edit = next;
     renderSlots(); renderCardEditor();
@@ -759,6 +760,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     $('cardSheet').classList.remove('hidden');
     $('cardGrid').scrollTop = 0;
     markRemove();
+    $('editStatus').focus({preventScroll: true});
   }
 
   $('cardGrid').onclick = (e) => { const b = e.target.closest('[data-card]'); if (b && edit && !b.disabled) pickCard(+b.dataset.card); };

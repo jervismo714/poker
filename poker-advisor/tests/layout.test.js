@@ -253,3 +253,17 @@ test('while a new scan waits for Apply, the old hand\'s seats are hidden', {skip
     assert.ok(await page.$eval('#seatsSec', (e) => e.classList.contains('hidden')));
   });
 });
+
+test('changing a hole card of a hand with no board does not open the flop picker, and the picker takes focus', {skip}, async () => {
+  await withPage({width: 390, height: 844}, async (page) => {
+    await page.tap('#holeSlots .slot[data-i="0"]');
+    assert.strictEqual(await page.evaluate(() => document.activeElement.id), 'editStatus', 'focus moves into the picker');
+    await page.tap('#cardGrid [aria-label="A of spades"]');
+    await page.tap('#cardGrid [aria-label="K of spades"]'); // hole filled; flop opens (it was filling)
+    await page.tap('#cardGrid [aria-label="2 of clubs"]');
+    await page.tap('#editDone');
+    await page.tap('#holeSlots .slot[data-i="0"]');
+    await page.tap('#cardGrid [aria-label="Q of spades"]'); // a change, not a fill
+    assert.ok(await page.$eval('#cardSheet', (e) => e.classList.contains('hidden')));
+  });
+});
