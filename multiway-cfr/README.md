@@ -19,6 +19,7 @@ python -m multiway_cfr.evaluate blueprint3.pkl --hands 2000
 - `train.py`: parallel workers with delta merging, resumable checkpoints (`.ckpt`).
 - `agent.py` / `bots.py` / `evaluate.py`: play the strategy (pot-odds fallback for unseen infosets) against
   station / random / TAG / maniac bots, rotating the agent through every seat per deal.
+- `merge.py`: combine checkpoints trained on different machines (see `COLLABORATE.md`).
 - `cloud/run_training.sh`: one-command long training on a rented many-core VM.
 
 ## Limits

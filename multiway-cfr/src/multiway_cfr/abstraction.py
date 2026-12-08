@@ -15,11 +15,24 @@ from functools import lru_cache
 
 from .cards import evaluate
 
+ABSTRACTION_VERSION = 1  # bump by hand when bucketing logic or infoset keys change
 DRAW_LEVELS = 3
 TEXTURES = 2  # 0 dry, 1 wet (paired board, or three or more of one suit)
 EHS_BUCKETS = {3: 5, 4: 5, 5: 7}
 _SAMPLES = {0: 48, 3: 24, 4: 24, 5: 32}
 _N_DECKS = 64
+
+
+def signature() -> str:
+    """Fingerprint of everything that decides which bucket a hand falls in.
+
+    Checkpoints record it so that strategies trained under different abstractions
+    are never merged (their infoset keys would silently mean different things).
+    The constants are hashed automatically; ``ABSTRACTION_VERSION`` covers code changes.
+    """
+    import hashlib
+    parts = (ABSTRACTION_VERSION, DRAW_LEVELS, TEXTURES, sorted(EHS_BUCKETS.items()), sorted(_SAMPLES.items()), _N_DECKS)
+    return hashlib.sha256(repr(parts).encode()).hexdigest()[:12]
 
 
 def _decks() -> list[list[int]]:

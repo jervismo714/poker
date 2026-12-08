@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import multiprocessing as mp
+import os
 import pickle
 import random
 import time
@@ -22,6 +23,7 @@ from pathlib import Path
 from . import abstraction
 from .game import Config, initial_state
 from .mccfr import MCCFR, Node
+from .merge import fingerprint
 
 _SOLVER: MCCFR | None = None
 _CFG: Config | None = None
@@ -58,20 +60,35 @@ def _merge(solver: MCCFR, results) -> None:
         node.regret_sum = [r if r > 0.0 else 0.0 for r in node.regret_sum]
 
 
-def save_checkpoint(solver: MCCFR, cfg: Config, path: Path) -> None:
-    """Full training state (regrets + strategy sums) so training can resume."""
+def save_checkpoint(solver: MCCFR, cfg: Config, path: Path, base_fp: str | None = None) -> None:
+    """Full training state (regrets + strategy sums) so training can resume.
+
+    ``base_fp`` is the fingerprint of the shared checkpoint this run started from; the
+    merge tool uses it to catch work that descends from a stale base. The extra keys
+    are ignored by older readers.
+    """
     state = {"cfg": asdict(cfg), "iteration": solver.iteration,
+             "abstraction": abstraction.signature(),
              "nodes": {k: (n.regret_sum, n.strategy_sum) for k, n in solver.nodes.items()}}
+    if base_fp is not None:
+        state["base_fp"] = base_fp
     tmp = path.with_suffix(".tmp")
     tmp.write_bytes(pickle.dumps(state, protocol=pickle.HIGHEST_PROTOCOL))
     tmp.replace(path)
 
 
+def read_checkpoint(path: Path) -> dict:
+    return pickle.loads(path.read_bytes())
+
+
+def _config(raw: dict) -> Config:
+    return Config(**{k: tuple(tuple(x) if isinstance(x, list) else x for x in v) if isinstance(v, (list, tuple)) else v
+                     for k, v in raw.items()})
+
+
 def load_checkpoint(path: Path) -> tuple[dict, int, Config]:
-    state = pickle.loads(path.read_bytes())
-    cfg = Config(**{k: tuple(tuple(x) if isinstance(x, list) else x for x in v) if isinstance(v, (list, tuple)) else v
-                    for k, v in state["cfg"].items()})
-    return state["nodes"], state["iteration"], cfg
+    state = read_checkpoint(path)
+    return state["nodes"], state["iteration"], _config(state["cfg"])
 
 
 def save_strategy(solver: MCCFR, cfg: Config, path: Path) -> None:
@@ -83,9 +100,7 @@ def save_strategy(solver: MCCFR, cfg: Config, path: Path) -> None:
 
 def load_strategy(path: Path) -> tuple[dict[str, list[float]], Config]:
     state = pickle.loads(path.read_bytes())
-    cfg = Config(**{k: tuple(tuple(x) if isinstance(x, list) else x for x in v) if isinstance(v, (list, tuple)) else v
-                    for k, v in state["cfg"].items()})
-    return state["strategy"], cfg
+    return state["strategy"], _config(state["cfg"])
 
 
 def main() -> None:
@@ -98,16 +113,29 @@ def main() -> None:
     parser.add_argument("--out", type=Path, default=Path("blueprint.pkl"))
     parser.add_argument("--checkpoint", type=Path, default=None,
                         help="resume from / save to this file (default: <out>.ckpt)")
-    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--seed", type=int, default=None,
+                        help="sampling seed; random by default so two machines resuming from the "
+                             "same checkpoint never replay identical hands")
     parser.add_argument("--max-infosets", type=int, default=3_000_000)
     args = parser.parse_args()
 
+    if not hasattr(os, "fork"):
+        raise SystemExit("Training needs os.fork (Linux/macOS). On Windows, run it inside WSL2 "
+                         "(see COLLABORATE.md).")
+    if args.seed is None:
+        args.seed = random.SystemRandom().randrange(1 << 30)
+    print(f"seed {args.seed}")
     cfg = _CFG = Config(players=args.players)
     ckpt = args.checkpoint or args.out.with_suffix(".ckpt")
     abstraction.warm_up()  # build bucket tables once so forked workers inherit them
     solver = _SOLVER = MCCFR(lambda: None, cfg.players, seed=args.seed)
+    base_fp = None
     if ckpt.exists():
-        nodes, solver.iteration, _ = load_checkpoint(ckpt)
+        state = read_checkpoint(ckpt)  # unpickled once; its tables become the solver's
+        nodes, solver.iteration = state["nodes"], state["iteration"]
+        # Keep the original root when resuming our own checkpoint after an interruption.
+        base_fp = state.get("base_fp") or fingerprint(state["iteration"], nodes)
+        del state  # the parent keeps only the live tables
         for key, (reg, strat) in nodes.items():
             node = solver.nodes[key] = Node(len(reg))
             node.regret_sum, node.strategy_sum = reg, strat
@@ -130,9 +158,9 @@ def main() -> None:
             print("infoset limit reached; stopping to stay within memory")
             break
         if rnd % 5 == 0:
-            save_checkpoint(solver, cfg, ckpt)
+            save_checkpoint(solver, cfg, ckpt, base_fp)
             save_strategy(solver, cfg, args.out)
-    save_checkpoint(solver, cfg, ckpt)
+    save_checkpoint(solver, cfg, ckpt, base_fp)
     save_strategy(solver, cfg, args.out)
     print(f"saved {len(solver.nodes):,} infosets to {args.out}")
 
