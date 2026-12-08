@@ -1,0 +1,57 @@
+"""Simple rule-based opponents for benchmarking, as ``policy(state, player) -> action``."""
+
+from __future__ import annotations
+
+import random
+from collections.abc import Callable
+
+from .agent import _ehs, hand_equity, pot_odds_action
+from .game import CALL, FOLD, State
+
+Policy = Callable[[State, int], str]
+
+
+def calling_station(state: State, player: int) -> str:
+    return CALL
+
+
+def random_bot(rng: random.Random) -> Policy:
+    return lambda state, player: rng.choice(state.legal_actions())
+
+
+def _raises(state: State) -> list[str]:
+    return [a for a in state.legal_actions() if a not in (FOLD, CALL)]
+
+
+def tight_aggressive(rng: random.Random) -> Policy:
+    """Plays strong hands hard, calls on pot odds, folds the rest."""
+    def policy(state: State, player: int) -> str:
+        raises = _raises(state)
+        facing_bet = state.top > state.bets[player]
+        if state.street == 0:
+            strength = _ehs(state.deal.hole[player], ())
+            if strength > 0.66 and raises:
+                return raises[-1] if strength > 0.76 and len(raises) > 1 else raises[0]
+            if strength > 0.58:
+                return CALL if state.top <= 4 * state.cfg.big_blind else pot_odds_action(state, player)
+            return FOLD if facing_bet and state.top > state.cfg.big_blind else CALL
+        equity = hand_equity(state, player)
+        if equity > 0.7 and raises:
+            return raises[-1] if equity > 0.85 else raises[0]
+        if equity > 0.45 and not facing_bet and raises and rng.random() < 0.3:
+            return raises[0]
+        return pot_odds_action(state, player)
+    return policy
+
+
+def maniac(rng: random.Random) -> Policy:
+    """Raises the smallest size about 60% of the time, calls otherwise, never folds."""
+    def policy(state: State, player: int) -> str:
+        raises = _raises(state)
+        return raises[0] if raises and rng.random() < 0.6 else CALL
+    return policy
+
+
+def standard_bots(rng: random.Random) -> dict[str, Policy]:
+    return {"station": calling_station, "random": random_bot(rng),
+            "tag": tight_aggressive(rng), "maniac": maniac(rng)}
