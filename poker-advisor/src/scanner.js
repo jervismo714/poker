@@ -38,6 +38,35 @@
   // --- Card location -------------------------------------------------------
 
   /**
+   * White runs on row y. A run cut by a hairline of ink (the tip of a big pip grazing the row) is
+   * joined back up. The light grey shadow edge of an overlapping card, and the felt between cards,
+   * are not ink of that kind, so those still split runs.
+   */
+  function whiteRuns(data, w, y) {
+    const maxGap = Math.max(2, Math.round(w * 0.003));
+    const pipInk = (x) => {
+      const i = (y * w + x) * 4, r = data[i], g = data[i + 1], b = data[i + 2];
+      return Math.max(r, g, b) - Math.min(r, g, b) > 40 || 0.299 * r + 0.587 * g + 0.114 * b < 110;
+    };
+    const runs = [];
+    let start = -1;
+    for (let x = 0; x <= w; x++) {
+      const lit = x < w && isWhite(data, (y * w + x) * 4);
+      if (lit && start < 0) start = x;
+      if (!lit && start >= 0) {
+        const prev = runs[runs.length - 1];
+        const gapStart = prev ? prev.x + prev.w : 0;
+        let hairline = false;
+        if (prev && start - gapStart <= maxGap) for (let gx = gapStart; gx < start; gx++) hairline ||= pipInk(gx);
+        if (hairline) prev.w = x - prev.x;
+        else runs.push({x: start, w: x - start, y});
+        start = -1;
+      }
+    }
+    return runs;
+  }
+
+  /**
    * White card-width runs on one row in [fromFrac, toFrac) of the height: minN..maxN runs of similar
    * width, each starting within one card width of the previous. Of the rows that qualify, keeps the one
    * with the most runs, then the most white, which is a row through the cards' corners rather than one
@@ -48,17 +77,7 @@
     const step = Math.max(1, Math.round(h / 400));
     let best = [], bestWhite = 0;
     for (let y = Math.round(h * fromFrac); y < h * toFrac; y += step) {
-      const runs = [];
-      let start = -1;
-      for (let x = 0; x <= w; x++) {
-        const lit = x < w && isWhite(data, (y * w + x) * 4);
-        if (lit && start < 0) start = x;
-        if (!lit && start >= 0) {
-          const rw = x - start;
-          if (rw > w * 0.03 && rw < w * 0.14) runs.push({x: start, w: rw, y});
-          start = -1;
-        }
-      }
+      const runs = whiteRuns(data, w, y).filter((r) => r.w > w * 0.03 && r.w < w * 0.14);
       if (runs.length < minN || runs.length > maxN || runs.length < best.length) continue;
       const avg = runs.reduce((a, r) => a + r.w, 0) / runs.length;
       if (!runs.every((r) => Math.abs(r.w - avg) < avg * 0.35)) continue;
