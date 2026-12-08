@@ -1,0 +1,52 @@
+"""Play a trained strategy, with an equity fallback for unseen information sets."""
+
+from __future__ import annotations
+
+import random
+from functools import lru_cache
+
+from .abstraction import ehs
+from .game import CALL, FOLD, State
+
+
+@lru_cache(maxsize=200_000)
+def _ehs(hole: tuple[int, int], board: tuple[int, ...]) -> float:
+    return ehs(hole, board)
+
+
+def hand_equity(state: State, player: int) -> float:
+    """Rough equity against ``live`` random opponents: EHS raised to that power."""
+    hole = state.deal.hole[player]
+    board = state.deal.board[: (0, 3, 4, 5)[state.street]]
+    return _ehs(hole, board) ** max(state.live_opponents(player), 1)
+
+
+def pot_odds_action(state: State, player: int) -> str:
+    """Check when free, otherwise call only if equity beats the pot odds."""
+    to_call = state.top - state.bets[player]
+    if to_call == 0:
+        return CALL
+    needed = to_call / (state.pot + to_call)
+    return CALL if hand_equity(state, player) > 1.15 * needed else FOLD
+
+
+class StrategyAgent:
+    def __init__(self, strategy: dict[str, list[float]], seed: int = 0) -> None:
+        self.strategy = strategy
+        self.rng = random.Random(seed)
+        self.decisions = self.fallbacks = 0
+
+    @property
+    def fallback_rate(self) -> float:
+        return self.fallbacks / max(self.decisions, 1)
+
+    def choose(self, state: State, player: int) -> str:
+        actions = state.legal_actions()
+        if len(actions) == 1:
+            return actions[0]
+        self.decisions += 1
+        probs = self.strategy.get(state.infoset(player))
+        if probs is None or len(probs) != len(actions):
+            self.fallbacks += 1
+            return pot_odds_action(state, player)
+        return self.rng.choices(actions, weights=probs)[0]

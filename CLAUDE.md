@@ -21,8 +21,8 @@ Raise/call/fold advice for 2-10 players: position-based preflop ranges, Monte Ca
 Run: `node --test tests/core.test.js`, `python3 build.py`.
 The folder also contains hand-history and screenshot-scanner work added by a collaborator; leave it alone unless asked.
 
-### `multiway-cfr/` (Python) – 3-6 player MCCFR (open PR #1, not yet on main)
-Resumable parallel trainer, rule-based bots (station/random/TAG/maniac), `evaluate`. Trained overnight on Jervis's Mac with a dashboard and a 0-100 strength score (50 = break-even vs 2x TAG); currently about 31. No convergence guarantee in 3+ player games.
+### `multiway-cfr/` (Python) – 3-6 player MCCFR 
+Resumable parallel trainer, rule-based bots (station/random/TAG/maniac), `evaluate`, `cloud/run_training.sh` for any Linux VM. Trained overnight on Jervis's Mac with a dashboard and a 0-100 strength score (50 = break-even vs 2x TAG); currently about 31. No convergence guarantee in 3+ player games.
 
 ## Conventions
 - Python preferred: clean, typed, not tutorial-style. Keep functions small; tests with pytest.
