@@ -77,3 +77,32 @@ test('a scan fills pot, call and stack in big blinds and shows when the bot was 
     assert.match(await page.textContent('#built'), /^Page updated /);
   });
 });
+
+test('tapping a card opens its picker and a change applies at once; duplicates are refused', {skip}, async () => {
+  await withPage({width: 390, height: 844}, async (page) => {
+    await page.setInputFiles('#scanFile', SCREENSHOT); // hand Qd 6c, board 3c 5s As 3s
+    await page.waitForSelector('#scanFix');
+    const slot = (zone, i) => `#${zone}Slots .slot[data-i="${i}"]`;
+    const text = (sel) => page.evaluate((s) => document.querySelector(s).textContent.replace(/\s+/g, ''), sel);
+    await page.tap(slot('hole', 0));
+    await page.tap('#scanUI [data-s=h]');
+    await page.tap('#scanUI [data-r=K]');
+    assert.strictEqual(await text(slot('hole', 0)), 'K♥', 'hole card changed on the second tap');
+    await page.tap('#scanUI [data-s=c]'); // K♣ is free; switching suit applies again
+    assert.strictEqual(await text(slot('hole', 0)), 'K♣');
+    await page.tap('#scanUI [data-r="6"]'); // 6♣ is the other hole card
+    assert.strictEqual(await text(slot('hole', 0)), 'K♣', 'duplicate refused');
+    assert.match(await page.textContent('#editStatus'), /already in play/);
+    await page.tap(slot('board', 4)); // empty river slot: add a card
+    await page.tap('#scanUI [data-s=d]');
+    await page.tap('#scanUI [data-r="9"]');
+    assert.strictEqual(await text(slot('board', 4)), '9♦');
+    await page.tap('#editClear');
+    assert.strictEqual(await text(slot('board', 4)), '', 'river removed again');
+    await page.tap(slot('hole', 1));
+    await page.tap('#editDone');
+    assert.match(await page.textContent('#scanUI'), /K♣/, 'scan summary follows the change');
+    const bad = (await page.evaluate(tapTargets)).filter((t) => t.w < MIN || t.h < MIN);
+    assert.deepStrictEqual(bad, [], 'tap targets');
+  });
+});

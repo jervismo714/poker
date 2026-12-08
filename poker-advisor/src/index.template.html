@@ -18,8 +18,9 @@ button{font:inherit;color:var(--text);cursor:pointer;touch-action:manipulation}
 button:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .slots{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .sep{width:8px}
-.slot{width:52px;height:72px;border-radius:9px;border:2px dashed var(--line);background:transparent;color:var(--dim);font-size:24px;font-weight:700;padding:0}
+.slot{width:56px;height:78px;border-radius:9px;border:2px dashed var(--line);background:transparent;color:var(--dim);font-size:24px;font-weight:700;padding:0}
 .slot.filled{border-style:solid;background:#f4f6f8}
+.slot{cursor:pointer}.slot.editing{outline:4px solid var(--accent);outline-offset:2px}
 .suit-c,.suit-s{color:#111}.suit-d,.suit-h{color:#d52b2b}
 .slot{display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}
 .slot .r{font-size:24px}.slot .s{font-size:32px}
@@ -312,13 +313,19 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   const cardHtml = (c) => { const t = C.cardName(c); return `<span class="r suit-${t[1]}">${t[0] === 'T' ? '10' : t[0]}</span><span class="s suit-${t[1]}">${SUIT_SYM[t[1]]}</span>`; };
   const used = () => [...state.hole, ...state.board].filter((c) => c !== null);
 
+  const SUIT_WORD = { c: 'clubs', d: 'diamonds', h: 'hearts', s: 'spades' };
+  const cardWords = (c) => { const t = C.cardName(c); return `${t[0] === 'T' ? '10' : t[0]} of ${SUIT_WORD[t[1]]}`; };
+  let edit = null; // the slot being changed by hand: {zone: 'hole' | 'board', i, rank, suit}
+
   function renderSlots() {
     for (const [zone, el, cards] of [['hole', $('holeSlots'), state.hole], ['board', $('boardSlots'), state.board]]) {
       el.innerHTML = '';
       cards.forEach((c, i) => {
         if (zone === 'board' && (i === 3 || i === 4)) { const s = document.createElement('span'); s.className = 'sep'; if (i === 3) el.appendChild(s); }
         const b = document.createElement('button');
-        b.className = 'slot' + (c !== null ? ' filled' : '');
+        b.className = 'slot' + (c !== null ? ' filled' : '') + (edit && edit.zone === zone && edit.i === i ? ' editing' : '');
+        b.dataset.zone = zone; b.dataset.i = i;
+        b.setAttribute('aria-label', `${zone === 'hole' ? 'Your card' : 'Board card'} ${i + 1}: ${c !== null ? cardWords(c) : 'empty'}. Tap to ${c !== null ? 'change' : 'set'} it`);
         b.innerHTML = c !== null ? cardHtml(c) : '';
         if (c !== null) b.style.color = '#111';
         el.appendChild(b);
@@ -427,7 +434,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   $('newHand').onclick = () => {
     const seats = C.positionNames(clampInt(state.players, 2, 10)).length;
     state.posIndex = (state.posIndex + seats - 1) % seats;
-    state.facing = 'none'; state.toCall = 0; state.seatUnsure = false; save();
+    state.facing = 'none'; state.toCall = 0; state.seatUnsure = false; edit = null; scan = null; save();
     state.hole = [null, null]; state.board = [null, null, null, null, null];
     $('scanUI').classList.add('hidden');
     renderSlots(); syncInputs(); update();
@@ -626,12 +633,66 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   }
 
   function applyScan() {
+    edit = null;
     const toCard = (c) => RANK_INDEX[c.rank] * 4 + SUIT_INDEX[c.suit];
     state.hole = scan.cards.slice(0, scan.nHole).map(toCard);
     state.board = [null, null, null, null, null];
     scan.cards.slice(scan.nHole).forEach((c, i) => { state.board[i] = toCard(c); });
     scanSummary();
     renderSlots(); update();
+  }
+
+  // ---- tap a card to change it: opens that card's picker, applies as soon as rank and suit are both set
+  const CARD_RANK_CHARS = '23456789TJQKA';
+  const slotName = (zone, i) => (zone === 'hole' ? `Your card ${i + 1}` : `Board card ${i + 1} (${i < 3 ? 'flop' : i === 3 ? 'turn' : 'river'})`);
+
+  function editCard(zone, i) {
+    const cards = zone === 'hole' ? state.hole : state.board;
+    if (zone === 'board') i = Math.min(i, boardCount()); // board cards are added in order
+    const c = cards[i];
+    const name = c !== null ? C.cardName(c) : '';
+    edit = { zone, i, rank: name[0] || null, suit: name[1] || null };
+    renderSlots(); renderCardEditor();
+  }
+
+  function renderCardEditor(message = '') {
+    const ui = $('scanUI');
+    ui.classList.remove('hidden');
+    const {zone, i, rank, suit} = edit;
+    const canClear = zone === 'board' && i === boardCount() - 1;
+    ui.innerHTML = `<div class="scanTitle" id="editStatus">${message || slotName(zone, i)}</div>` +
+      `<div class="scanCards"><div class="scanCard">` +
+      `<div class="scanSuits">${['c', 'd', 'h', 's'].map((x) =>
+        `<button class="suit-${x}${suit === x ? ' on' : ''}" data-s="${x}" aria-label="${SUIT_WORD[x]}">${SUIT_SYM[x]}</button>`).join('')}</div>` +
+      `<div class="scanRanks">${SCAN_RANKS.map((r) =>
+        `<button class="${rank === r ? 'on' : ''}" data-r="${r}">${rankLabel(r)}</button>`).join('')}</div></div></div>` +
+      `<div class="row">${canClear ? '<button class="reset" id="editClear">Remove card</button>' : ''}<button class="big" id="editDone">Done</button></div>`;
+    ui.onclick = (e) => {
+      const t = e.target;
+      if (t.id === 'editDone') { closeEditor(); return; }
+      if (t.id === 'editClear') { state.board[i] = null; closeEditor(); renderSlots(); update(); return; }
+      if (t.dataset.s) edit.suit = t.dataset.s; else if (t.dataset.r) edit.rank = t.dataset.r; else return;
+      if (!edit.rank || !edit.suit) { renderCardEditor(); return; }
+      const card = CARD_RANK_CHARS.indexOf(edit.rank) * 4 + SUIT_INDEX[edit.suit];
+      const cards = zone === 'hole' ? state.hole : state.board;
+      if (used().some((u) => u === card && u !== cards[i])) { renderCardEditor('That card is already in play. Pick another.'); return; }
+      cards[i] = card;
+      renderSlots(); update(); renderCardEditor(`${slotName(zone, i)} set to ${cardWords(card)}.`);
+    };
+  }
+
+  function closeEditor() {
+    edit = null; renderSlots();
+    if (scan && !state.hole.includes(null)) {
+      // Keep the scan summary in step with the hand changes.
+      scan.cards = [...state.hole, ...state.board.filter((c) => c !== null)].map((c) => ({rank: CARD_RANK_CHARS[c >> 2], suit: 'cdhs'[c & 3]}));
+      scan.nHole = 2; scan.holeFound = true;
+      scanSummary();
+    } else $('scanUI').classList.add('hidden');
+  }
+
+  for (const zone of ['holeSlots', 'boardSlots']) {
+    $(zone).onclick = (e) => { const b = e.target.closest('.slot'); if (b) editCard(b.dataset.zone, +b.dataset.i); };
   }
 
   renderSlots(); syncInputs(); update();
