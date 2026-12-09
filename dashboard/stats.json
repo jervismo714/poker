@@ -1,12 +1,12 @@
 {
  "host": {
-  "at": 1796856799.4330573,
+  "at": 1796860540.3008573,
   "cores": 2,
-  "cpu_percent": 50.25,
+  "cpu_percent": 100.0,
   "memory_total_gb": 11.65,
-  "memory_used_gb": 0.76,
+  "memory_used_gb": 1.29,
   "swap_used_gb": 0.0,
-  "uptime_seconds": 79006
+  "uptime_seconds": 82746
  },
  "host_history": [
   {
@@ -854,14 +854,86 @@
    "cpu_percent": 50.25,
    "memory_used_gb": 0.76,
    "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796857140.3429017,
+   "cpu_percent": 89.0,
+   "memory_used_gb": 1.16,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796857449.759874,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 1.29,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796857760.3168652,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 1.34,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796858069.8338416,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 1.26,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796858377.89385,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 1.29,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796858686.673852,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 1.28,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796858995.675853,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 1.29,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796859304.8848543,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 1.24,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796859614.192853,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 1.31,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796859922.9758499,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 1.36,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796860231.1588628,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 1.25,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796860540.3008573,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 1.29,
+   "swap_used_gb": 0.0
   }
  ],
  "pool": {
   "contributors": 2,
-  "created": "2026-12-09T21:48:50+00:00",
-  "infosets": 2659641,
-  "iterations": 7635350,
-  "version": 14
+  "created": "2026-12-09T22:54:35+00:00",
+  "infosets": 2665782,
+  "iterations": 7926500,
+  "version": 15
  },
  "slumbot": null,
  "strength": {
@@ -870,7 +942,7 @@
    "source": "first version scored",
    "version": 5
   },
-  "at": 1796853194.3932793,
+  "at": 1796857138.5079713,
   "history": [
    {
     "at": 1796813259.0341277,
@@ -994,51 +1066,62 @@
     "mean": 39.39,
     "se": 25.21,
     "version": 14
+   },
+   {
+    "anchor_mean": -11.95,
+    "anchor_se": 20.58,
+    "anchor_version": 5,
+    "at": 1796857138.5079362,
+    "hands": 1000,
+    "iterations": 7926500,
+    "mean": 11.47,
+    "se": 24.3,
+    "version": 15
    }
   ],
   "tables": [
    {
     "fallback": 0.0,
     "hands": 1000,
-    "mean": 39.39,
+    "mean": 11.47,
     "role": "rule",
-    "se": 25.21,
+    "se": 24.3,
     "table": "2 TAG"
    },
    {
     "fallback": 0.001,
     "hands": 1000,
-    "mean": 425.68,
+    "mean": 371.26,
     "role": "rule",
-    "se": 49.28,
+    "se": 46.21,
     "table": "2 stations"
    },
    {
     "fallback": 0.0,
     "hands": 1000,
-    "mean": 300.88,
+    "mean": 293.61,
     "role": "rule",
-    "se": 51.45,
+    "se": 49.61,
     "table": "2 random"
    },
    {
     "fallback": 0.0,
     "hands": 1000,
-    "mean": 8.06,
+    "mean": -11.95,
     "role": "anchor",
-    "se": 20.8,
+    "se": 20.58,
     "table": "vs anchor (v5)"
    },
    {
     "fallback": 0.0,
     "hands": 1000,
-    "mean": 11.75,
+    "mean": 7.89,
     "role": "previous",
-    "se": 20.48,
-    "table": "vs previous (v13)"
+    "se": 20.33,
+    "table": "vs previous (v14)"
    }
   ],
-  "version": 14
+  "version": 15
  },
- "updated": "2026-12-09T22:53:19+00:00"
+ "updated": "2026-12-09T23:55:40+00:00"
 }
