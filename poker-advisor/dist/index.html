@@ -131,7 +131,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
 <body>
 <main>
   <h1><span>♠</span> Hold'em Table Advisor</h1>
-  <div id="tbStamp" class="botStamp" data-time="1796813322" data-iterations="4627900"></div>
+  <div id="tbStamp" class="botStamp" data-time="1796845043" data-iterations="7039400"></div>
 
   <section id="result" class="hidden">
     <div id="headline"></div><div id="sub"></div>
@@ -228,7 +228,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       <li>It ignores position postflop, stack-to-pot ratio beyond all-in cases, and player history. Treat it as a second opinion, not an oracle.</li>
     </ul>
   </details>
-<footer id="built" data-built="2026-12-09T19:29Z"></footer>
+<footer id="built" data-built="2026-12-09T19:48Z"></footer>
 <footer><a href="../../dashboard/">Training dashboard →</a></footer>
 </main>
 <div class="sheet hidden" id="cardSheet" role="dialog" aria-modal="true" aria-label="Pick a card"><div class="padCard cardCard">
@@ -2402,7 +2402,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
 
   function load() {
     if (loading) return;
-    loading = T.loadBlueprint('blueprint.mwb.gz?v=534cdd1b02').then((bp) => {
+    loading = T.loadBlueprint('blueprint.mwb.gz?v=3377f52884').then((bp) => {
       blueprint = bp;
       abstraction = T.makeAbstraction(bp.header, C.evaluate);
       $('tbMeta').textContent = bp.header.signed === false ? '(abstraction unverified)' : '';
