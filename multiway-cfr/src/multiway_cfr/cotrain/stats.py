@@ -33,6 +33,8 @@ HOST_KEEP = 288  # samples kept: 24 hours at one every 5 minutes
 LOW_MEMORY_MARGIN_GB = 1.0
 SCORING_TIMEOUT = 3600  # seconds; a hung scorer must not stop the publisher
 STRENGTH_KEEP = 200  # one per shared version
+EQUITY_SAMPLES = 32  # board completions per all-in hand; 0 scores the board that fell
+ATTACK_ITERATIONS = 30_000  # traversals the best-attacker opponent trains for (a few minutes)
 
 
 def _linux_sample(window: float) -> dict:
@@ -108,11 +110,16 @@ def _low_memory(path: Path) -> str | None:
     return f"low memory ({free:.1f} GB free, {need:.1f} GB needed)" if free < need else None
 
 
-def measure_strength(strategy_path: Path, hands: int, opponents: tuple[tuple[str, str, Path], ...] = ()) -> list[dict]:
+def measure_strength(strategy_path: Path, hands: int, opponents: tuple[tuple[str, str, Path], ...] = (),
+                     attack_iterations: int = 0, equity_samples: int = 0) -> list[dict]:
     """Score the strategy at each fixed table and against ``(role, label, path)`` older versions of itself.
 
     bb/100 and its standard error; the same seeds every time. An older version is skipped when its game rules differ.
+    ``equity_samples`` > 0 settles all-in hands by equity. ``attack_iterations`` > 0 adds the harder tests of
+    ``adversaries``: a trained best attacker and bots that bet sizes outside the abstraction (both reported apart
+    from the index).
     """
+    from ..adversaries import hard_rows
     from ..agent import StrategyAgent
     from ..bots import standard_bots
     from ..evaluate import TABLES as KINDS
@@ -124,7 +131,7 @@ def measure_strength(strategy_path: Path, hands: int, opponents: tuple[tuple[str
     rows = []
     for table in TABLES:
         agent = StrategyAgent(strategy, seed=5)
-        mean, se = match(agent.choose, [bots[k] for k in KINDS[table]], hands, cfg, seed=1)
+        mean, se = match(agent.choose, [bots[k] for k in KINDS[table]], hands, cfg, seed=1, equity_samples=equity_samples)
         rows.append({"table": table, "role": "rule", "mean": round(mean, 2), "se": round(se, 2), "hands": hands,
                      "fallback": round(agent.fallback_rate, 3)})
     for role, label, path in opponents:
@@ -137,19 +144,23 @@ def measure_strength(strategy_path: Path, hands: int, opponents: tuple[tuple[str
             del other
             continue
         agent, rival = StrategyAgent(strategy, seed=5), StrategyAgent(other, seed=9)
-        mean, se = match(agent.choose, [rival.choose] * (cfg.players - 1), hands, cfg, seed=1)
+        mean, se = match(agent.choose, [rival.choose] * (cfg.players - 1), hands, cfg, seed=1, equity_samples=equity_samples)
         rows.append({"table": label, "role": role, "mean": round(mean, 2), "se": round(se, 2), "hands": hands,
                      "fallback": round(agent.fallback_rate, 3)})
         del other, rival
+    if attack_iterations > 0:
+        rows += hard_rows(strategy, cfg, hands, attack_iterations, equity_samples)
     return rows
 
 
-def measure_in_subprocess(strategy_path: Path, hands: int, opponents: tuple[tuple[str, str, Path], ...] = ()) -> list[dict]:
+def measure_in_subprocess(strategy_path: Path, hands: int, opponents: tuple[tuple[str, str, Path], ...] = (),
+                          attack_iterations: int = ATTACK_ITERATIONS, equity_samples: int = EQUITY_SAMPLES) -> list[dict]:
     """The strategy is millions of Python objects: score it in a short-lived process so its memory is given back."""
     env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(Path(__file__).resolve().parents[2]), os.environ.get("PYTHONPATH", "")])}
     try:
         extra = [f"{role}|{label}|{path}" for role, label, path in opponents]
-        done = subprocess.run([sys.executable, "-m", "multiway_cfr.cotrain.stats", str(strategy_path), str(hands), *extra],
+        done = subprocess.run([sys.executable, "-m", "multiway_cfr.cotrain.stats", str(strategy_path), str(hands), str(attack_iterations),
+                               str(equity_samples), *extra],
                               capture_output=True, text=True, env=env, timeout=SCORING_TIMEOUT,
                               preexec_fn=(lambda: os.nice(19)) if hasattr(os, "nice") else None)
     except subprocess.TimeoutExpired as exc:
@@ -298,6 +309,9 @@ def build(previous: dict | None, release: Release, workdir: Path, hands: int) ->
                  "mean": tag["mean"], "se": tag["se"], "hands": hands}
         if fixed := next((r for r in rows if r.get("role") == "anchor" and "mean" in r), None):
             entry |= {"anchor_mean": fixed["mean"], "anchor_se": fixed["se"], "anchor_version": anchor["version"]}
+        for role, key in (("attacker", "attack"), ("offtree", "offtree")):
+            if hard := next((r for r in rows if r.get("role") == role and "mean" in r), None):
+                entry |= {f"{key}_mean": hard["mean"], f"{key}_se": hard["se"]}
         history.append(entry)
         strength = {"version": pool["version"], "at": time.time(), "tables": rows, "anchor": anchor,
                     "history": history[-STRENGTH_KEEP:]}
@@ -355,5 +369,5 @@ def run(release: Release, workdir: Path, hands: int, every_minutes: float | None
 
 
 if __name__ == "__main__":
-    rivals = tuple((role, label, Path(path)) for role, label, path in (arg.split("|", 2) for arg in sys.argv[3:]))
-    print(json.dumps(measure_strength(Path(sys.argv[1]), int(sys.argv[2]), rivals)))
+    rivals = tuple((role, label, Path(path)) for role, label, path in (arg.split("|", 2) for arg in sys.argv[5:]))
+    print(json.dumps(measure_strength(Path(sys.argv[1]), int(sys.argv[2]), rivals, int(sys.argv[3]), int(sys.argv[4]))))

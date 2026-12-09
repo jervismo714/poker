@@ -45,3 +45,21 @@ def test_field_ev_weights_by_precision():
 def test_different_hands_blocks_promotion():
     champ = {"field_ev": 10.0, "field_se": 3.0, "hands": 1000}
     assert not champion.should_promote(champ, 50.0, 3.0, {"mean": 90.0, "se": 15.0}, hands=2000)[0]
+
+
+def test_composite_blends_parts_and_skips_missing_ones():
+    base = [{"role": "field", "mean": 20.0, "se": 3.0}]
+    assert champion.composite_ev(base) == champion.field_ev(base)
+    full = base + [{"role": "offtree", "mean": 40.0, "se": 4.0}, {"role": "attacker", "mean": -60.0, "se": 4.0}]
+    ev, se = champion.composite_ev(full)
+    assert abs(ev - (0.5 * 20 + 0.25 * 40 - 0.25 * 60)) < 1e-9
+    assert se < 3.0
+    skipped = base + [{"role": "attacker", "skipped": "low memory"}]
+    assert abs(champion.composite_ev(skipped)[0] - 20.0) < 1e-9
+
+
+def test_gate_uses_composite_when_champion_has_one():
+    champ = {"field_ev": 10.0, "field_se": 3.0, "composite_ev": 40.0, "composite_se": 3.0}
+    ok, why = champion.should_promote(champ, 10.0, 3.0, {"mean": 40.0, "se": 15.0})
+    assert not ok and "composite" in why
+    assert champion.should_promote(champ, 39.0, 3.0, {"mean": 40.0, "se": 15.0})[0]
