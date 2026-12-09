@@ -26,6 +26,7 @@ from .workflow import CoTrainError
 ASSET = "stats.json"
 TABLES = ("2 TAG", "2 stations", "2 random")
 HOST_KEEP = 288  # samples kept: 24 hours at one every 5 minutes
+SCORING_TIMEOUT = 3600  # seconds; a hung scorer must not stop the publisher
 STRENGTH_KEEP = 200  # one per shared version
 
 
@@ -114,8 +115,12 @@ def measure_strength(strategy_path: Path, hands: int) -> list[dict]:
 def measure_in_subprocess(strategy_path: Path, hands: int) -> list[dict]:
     """The strategy is millions of Python objects: score it in a short-lived process so its memory is given back."""
     env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(Path(__file__).resolve().parents[2]), os.environ.get("PYTHONPATH", "")])}
-    done = subprocess.run([sys.executable, "-m", "multiway_cfr.cotrain.stats", str(strategy_path), str(hands)],
-                          capture_output=True, text=True, env=env, preexec_fn=(lambda: os.nice(19)) if hasattr(os, "nice") else None)
+    try:
+        done = subprocess.run([sys.executable, "-m", "multiway_cfr.cotrain.stats", str(strategy_path), str(hands)],
+                              capture_output=True, text=True, env=env, timeout=SCORING_TIMEOUT,
+                              preexec_fn=(lambda: os.nice(19)) if hasattr(os, "nice") else None)
+    except subprocess.TimeoutExpired as exc:
+        raise GitHubError(f"scoring the strategy took more than {SCORING_TIMEOUT // 60} minutes") from exc
     if done.returncode != 0:
         raise GitHubError(f"scoring the strategy failed: {done.stderr.strip()[-300:]}")
     return json.loads(done.stdout)
