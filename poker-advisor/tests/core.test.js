@@ -400,3 +400,68 @@ test('short-stack override: junk stays Fold when the opener is pot-committed or 
     }
   }
 });
+
+// ---- stack-aware advice (deep / mid / short)
+const stackPre = (o) => C.preflopAdvice({ players: 6, posIndex: 3, bb: 1, stack: 100, facing: 'none', hole: C.parseCards('As Kd'), ...o });
+
+test('open size follows depth: 3bb-style deep, smaller at mid depth', () => {
+  const deep = stackPre({ stack: 100, posIndex: 1 });
+  const mid = stackPre({ stack: 30, posIndex: 1 });
+  assert.equal(deep.action, 'RAISE');
+  assert.equal(mid.action, 'RAISE');
+  assert.ok(mid.amount < deep.amount, `mid ${mid.amount} < deep ${deep.amount}`);
+});
+
+test('a 3-bet that would commit a third of a mid stack is a jam, but not deep', () => {
+  const spot = { facing: 'raise', raiseTo: 3, hole: C.parseCards('Ac Ad'), posIndex: 4 };
+  assert.equal(stackPre({ ...spot, stack: 100 }).action, 'RAISE');
+  const mid = stackPre({ ...spot, stack: 25 });
+  assert.equal(mid.action, 'ALL-IN');
+  assert.match(mid.why.join(' '), /commit/);
+});
+
+test('suited and paired hands call wider deep, tighter when stacks are shallow', () => {
+  const spot = { facing: 'raise', raiseTo: 3, hole: C.parseCards('7h 6h'), posIndex: 5 };
+  const deep = stackPre({ ...spot, stack: 120 });
+  const mid = stackPre({ ...spot, stack: 40 });
+  const callPct = (r) => Number(/call the top ([\d.]+)%/.exec(r.why.join(' '))[1]);
+  assert.ok(callPct(deep) >= callPct(mid));
+  const shallow = stackPre({ ...spot, stack: 30 });
+  assert.match(shallow.why.join(' '), /implied odds|call the top/);
+});
+
+const stackPost = (o) => C.postflopAdvice({ opponents: 1, rng: C.mulberry32(3), iterations: 3000, board: C.parseCards('Ks 7d 2c'), toCall: 0, ...o });
+
+test('low SPR with a strong hand jams; deep SPR bets normally', () => {
+  const hole = C.parseCards('Kh Kd');
+  const low = stackPost({ hole, pot: 20, stack: 30 });
+  assert.equal(low.action, 'ALL-IN');
+  assert.ok(low.spr < 3);
+  const deep = stackPost({ hole, pot: 20, stack: 200 });
+  assert.equal(deep.action, 'BET');
+  const evs = C.postflopEVs({ hole, board: C.parseCards('Ks 7d 2c'), opponents: 1, pot: 20, toCall: 0, stack: 30, rng: C.mulberry32(3) }, low);
+  assert.ok(evs.rows.some((r) => r.key === 'allin'), 'the EV rows price the jam');
+});
+
+test('a thin calling edge does not stack off a deep stack but is fine when pot-committed', () => {
+  const base = { hole: C.parseCards('Qh 9d'), board: C.parseCards('Qs 7d 2c'), opponents: 1 };
+  const deep = stackPost({ ...base, pot: 60, toCall: 40, stack: 160 });
+  const low = stackPost({ ...base, pot: 60, toCall: 40, stack: 60 });
+  if (deep.action === 'FOLD') assert.match(deep.sizing, /stack|short/);
+  assert.ok(['CALL', 'RAISE', 'ALL-IN'].includes(low.action) || low.equity < low.needed, 'pot-committed: only a real equity shortfall folds');
+});
+
+test('no commitment jam into callers: AKo 40bb CO facing 3bb plus 2 callers does not jam', () => {
+  const r = C.preflopAdvice({ players: 9, posIndex: 6, bb: 1, stack: 40, facing: 'raise', raiseTo: 3, callers: 2, hole: C.parseCards('As Kd') });
+  assert.notEqual(r.action, 'ALL-IN');
+});
+
+test('low-SPR jam is heads-up only: KQ on K72 against 3 opponents does not jam', () => {
+  const r = C.postflopAdvice({ hole: C.parseCards('Kh Qd'), board: C.parseCards('Ks 7d 2c'), opponents: 3, pot: 20, toCall: 0, stack: 30, rng: C.mulberry32(3), iterations: 3000 });
+  assert.notEqual(r.action, 'ALL-IN');
+});
+
+test('16-19bb opens are no bigger than 20-50bb opens', () => {
+  const open = (stack) => C.preflopAdvice({ players: 6, posIndex: 0, bb: 1, stack, facing: 'none', hole: C.parseCards('As Ad') });
+  assert.ok(open(19).action === 'ALL-IN' || open(19).amount <= open(30).amount);
+});

@@ -229,7 +229,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       <li>Postflop equity is Monte Carlo against those ranges. An opponent who bet is narrowed to hands that would plausibly bet that size; callers are not narrowed.</li>
       <li>"Scan screenshot" finds your hand and the board on a portrait table screenshot, reads each rank from the card corner and each suit from its colour (four-colour decks) or corner pip shape (two-colour decks), and fills them in. You are asked only for cards it could not read. You can also paste a screenshot (Ctrl+V).</li>
       <li>Expected values are a rough model in big blinds, measured against folding now (chips already in the pot are sunk): call = equity × pot after the call − price; a bet or raise adds the chance everyone still in the hand folds (at most half of each player, less for big bets), a chance of being re-raised, and the equity against the stronger hands that call. Rake is ignored. They ignore later streets, position and how well each hand realises its equity, and the suggestion comes from the rules above, so the model can rate another action higher; it says so when it does. The trained-bot panel's own numbers are not included.</li>
-      <li>It ignores position postflop, stack-to-pot ratio beyond all-in cases, and player history. Treat it as a second opinion, not an oracle.</li>
+      <li>Stack depth changes open and re-raise sizes, calling ranges and the postflop jam threshold (stack-to-pot ratio). It ignores position postflop and player history. Treat it as a second opinion, not an oracle.</li>
     </ul>
   </details>
 <footer id="built" data-built="/*BUILD_TIME*/"></footer>
