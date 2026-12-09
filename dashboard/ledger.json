@@ -64,5 +64,49 @@
   "platform": "Linux aarch64, 2 cores",
   "train_seconds": 3678,
   "who": "oracle"
+ },
+ {
+  "base_version": 7,
+  "cpu_seconds": 7386,
+  "finished": "2026-12-09T15:13:15+00:00",
+  "iterations": 301900,
+  "merged": 8,
+  "name": "contrib-v0007-oracle-20261209T151227Z-dab4a1.ckpt.xz",
+  "platform": "Linux aarch64, 2 cores",
+  "train_seconds": 3693,
+  "who": "oracle"
+ },
+ {
+  "base_version": 8,
+  "cpu_seconds": 7362,
+  "finished": "2026-12-09T16:18:46+00:00",
+  "iterations": 301950,
+  "merged": 9,
+  "name": "contrib-v0008-oracle-20261209T161759Z-e5c944.ckpt.xz",
+  "platform": "Linux aarch64, 2 cores",
+  "train_seconds": 3681,
+  "who": "oracle"
+ },
+ {
+  "base_version": 9,
+  "cpu_seconds": 7376,
+  "finished": "2026-12-09T17:24:29+00:00",
+  "iterations": 301100,
+  "merged": 10,
+  "name": "contrib-v0009-oracle-20261209T172342Z-5bfff1.ckpt.xz",
+  "platform": "Linux aarch64, 2 cores",
+  "train_seconds": 3688,
+  "who": "oracle"
+ },
+ {
+  "base_version": 10,
+  "cpu_seconds": 7380,
+  "finished": "2026-12-09T18:30:13+00:00",
+  "iterations": 302600,
+  "merged": 11,
+  "name": "contrib-v0010-oracle-20261209T182925Z-18a05d.ckpt.xz",
+  "platform": "Linux aarch64, 2 cores",
+  "train_seconds": 3690,
+  "who": "oracle"
  }
 ]
