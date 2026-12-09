@@ -66,3 +66,14 @@ Adding a real fixture: save it under `tests/fixtures/`, add its cards to `FIXTUR
 
 ## Chip labels on mirror frames
 On a ~914px-wide mirror frame the "B" of a "2BB" chip label scores 0.70 (blurred), below the 0.75 bar, so no bets were read. `src/seats.js` now also accepts a glyph at >=0.65 with a >=0.08 lead when it is >=14px tall; the label must still spell digits + "BB". Fixture: `mirror-pokerstars-5c2s-Qc7c4sKd.png` (test in `tests/seats.test.js`).
+
+## Mirror frames: the badge, the time bar, checks (src/hud.js)
+
+- **Hand badge.** ClubGG prints the hero's cards again in a green pill at the top left (white pip over a rank letter). `readHandBadge` reads it
+  with the same templates (6 of 6 real fixtures exact). `mergeHole` fills an unread rank/suit from it, drops both reads when they disagree,
+  and stands in for the card images when they were not found at all (QuickTime controls over the hand). A badge card already on the board is not trusted.
+- **Time bar.** A thin bright stripe under a plate = that player is to act. Under the hero = hero's turn: the overlay shows YOUR TURN and,
+  with a pot or bet unread, fills them from the chips on the table or a stated default instead of going blank (assumptions listed).
+  Pinned on the 5 real frames that carry a bar (hero true, every opponent false).
+- **Checks.** A seat whose stack figure vanishes with no chip label and nothing bet this street is a *guessed* check (`checked`), not "not readable".
+  Chips-mode tables (pot/stack in chips, not BB) are still not converted: the message says to switch the table to BB.

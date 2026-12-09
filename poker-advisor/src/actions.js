@@ -11,7 +11,8 @@
  *    place is all-in; with no chips it is `unknown`, which the page/helper shows as a seat to set by hand.
  *
  * Every action carries `certainty`: 'read' (seen on screen), 'guess' (inferred from a missing sign) or
- * 'unknown' (cannot be told; counted as still in). A check is not separate: "no bet this street" is `in`.
+ * 'unknown' (cannot be told; counted as still in). A check is `in` with `checked: true`: seen as a seat whose
+ * stack figure is covered by the action banner while nothing is bet this street (a guess, never firmer).
  *
  * Deterministic; state lives in the tracker instance and nothing here touches the screen.
  */
@@ -27,7 +28,7 @@
   const ALLIN_MIN_SHARE = 0.8;  // ...and must be at least this share of the stack it last showed
 
   const sameSeat = (a, b) => a.x !== undefined && b.x !== undefined && Math.hypot(a.x - b.x, a.y - b.y) <= SAME_SEAT;
-  const certain = (action, amount, certainty) => ({action, amount, certainty});
+  const certain = (action, amount, certainty, extra) => ({action, amount, certainty, ...extra});
 
   class ActionTracker {
     constructor() { this.reset(); }
@@ -110,7 +111,10 @@
         const chip = (seats.labels || []).find((l) => !l.taken && width && m.x !== undefined
           && Math.hypot(l.x - m.x * width, l.y - m.y * height) <= ALLIN_NEAR * width && l.value >= ALLIN_MIN_SHARE * (m.stack || 0));
         out.seats.push({hero: false, hasCards: true, backsUnclear: false, bet: chip ? chip.value : null, stack: 0, stackBefore: m.stack, unit: 'BB', x: m.x, y: m.y, lost: true});
-        out.actions.push(chip ? certain('allin', chip.value, 'guess') : certain('in', 0, 'unknown'));
+        // No chips anywhere and nothing bet this street: the plate's stack figure was replaced by the action
+        // banner and nothing was put in, so the player checked. A bet in front of someone else means it cannot be told.
+        const checked = !chip && postflop && this.top === 0;
+        out.actions.push(chip ? certain('allin', chip.value, 'guess') : checked ? certain('in', 0, 'guess', {checked: true}) : certain('in', 0, 'unknown'));
       }
       return out;
     }

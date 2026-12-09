@@ -209,7 +209,8 @@ test('diagnose: QuickTime controls over the hand (real frame) say so instead of 
   assert.match(problems[0], /board is visible but your cards are not.*mouse pointer/);
   assert.strictEqual(new Analyzer().analyze(COVERED), null); // first look only; second confirms
   const state = (() => { const a = new Analyzer(); a.analyze(COVERED); return a.analyze(COVERED); })();
-  assert.ok(state.problems.some((p) => /mouse pointer/.test(p)), 'problem reaches the overlay state');
+  // The top-left badge still shows the hand the QuickTime controls cover, so it is read from there.
+  assert.strictEqual(state.shown.hole, '5c 2s');
 });
 
 test('diagnose names each unread piece', () => {

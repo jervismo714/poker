@@ -10,7 +10,13 @@ const PROFILES = Object.keys(C.PROFILES);
 const BB_ONLY = (x) => (x && x.unit === 'BB' ? x.value : null);
 const known = (cards) => cards.length > 0 && cards.every((c) => c.rank && c.suit);
 const toInts = (cards) => cards.map((c) => C.parseCard(c.rank + c.suit));
-const label = (cards) => cards.map((c) => `${c.rank || '?'}${c.suit || '?'}`).join(' ');
+/** "Ks Tc"; a card not read says so ("(unread)") and a half-read one shows what was read ("K(suit unread)"). */
+const label = (cards) => cards.map((c) => (c.rank || c.suit ? `${c.rank || '(rank unread)'}${c.suit || '(suit unread)'}` : '(unread)')).join(' ');
+/** Which part of the cards is missing, in plain words, for the waiting message. */
+const missingWords = (cards, what) => {
+  const bad = cards.map((c, i) => (c.rank && c.suit ? null : `${what} card ${i + 1}${c.duplicate ? ' (read twice)' : c.conflict ? ' (two reads disagree)' : ''}`)).filter(Boolean);
+  return bad.join(', ');
+};
 const clamp = (x, lo, hi) => Math.min(Math.max(x, lo), hi);
 
 /** Position names for `players`, with the requested one if it exists there (else the button). */
@@ -31,7 +37,7 @@ function readTable(seats, postflop, actions = Table.defaultActions(seats, {postf
 /** One entry per opponent seat, left to right: `{n, action, amount, certainty}` for the overlay (n counts from 1). */
 function opponentList(seats, actions) {
   const out = [];
-  seats.forEach((s, i) => { if (!s.hero && actions[i]) out.push({n: out.length + 1, action: actions[i].action, amount: actions[i].amount || 0, certainty: actions[i].certainty || 'read'}); });
+  seats.forEach((s, i) => { if (!s.hero && actions[i]) out.push({n: out.length + 1, action: actions[i].action, amount: actions[i].amount || 0, certainty: actions[i].certainty || 'read', checked: Boolean(actions[i].checked)}); });
   return out;
 }
 
@@ -43,13 +49,25 @@ function opponentList(seats, actions) {
  */
 function buildSpot(scan, amounts, seats, opts = {}, actions, size = null) {
   const hole = scan.hole, board = scan.board.filter((c) => c.rank || c.suit);
-  if (hole.length !== 2) return {status: 'waiting', reason: 'No hand found. Is the table on screen?'};
-  if (!known(hole)) return {status: 'waiting', reason: `Reading your hand… (${label(hole)})`};
-  if (![0, 3, 4, 5].includes(board.length) || (board.length && !known(board))) {
-    return {status: 'waiting', reason: `Reading the board… (${label(board)})`};
+  const turn = Boolean(opts.heroTurn);
+  const turnNote = turn ? ' It is your turn, but advice needs both cards.' : '';
+  if (hole.length !== 2) return {status: 'waiting', reason: `No hand found (no cards under your name). Is the table on screen?${turnNote}`, heroTurn: turn};
+  if (!known(hole)) return {status: 'waiting', reason: `Reading your hand: ${missingWords(hole, 'your')} not read yet (${label(hole)}).${turnNote}`, shown: {hole: label(hole), board: ''}, heroTurn: turn};
+  // Cards of the board that are fully read, in order, up to the first gap; advice may use 3, 4 or 5 of them.
+  const readRun = board.findIndex((c) => !(c.rank && c.suit));
+  const usable = [5, 4, 3, 0].find((n) => n <= (readRun < 0 ? board.length : readRun));
+  const boardOk = [0, 3, 4, 5].includes(board.length) && (!board.length || known(board));
+  const boardNote = [];
+  if (!boardOk) {
+    // On the hero's turn the cards that are read are enough when they make at least a flop; never an unread card.
+    if (!(turn && usable >= 3)) {
+      return {status: 'waiting', reason: `Reading the board: ${board.length} cards seen, ${missingWords(board, 'board') || 'count looks wrong'} (${label(board) || 'none'}).${turnNote}`, shown: {hole: label(hole), board: ''}, heroTurn: turn};
+    }
+    boardNote.push(`board not fully read: advised on the first ${usable} cards (${label(board.slice(0, usable))})`);
   }
-  if (amounts.chips) return {status: 'partial', reason: 'Amounts are in chips, not big blinds, so there is no advice yet (see the note below).', shown: {hole: label(hole), board: label(board)}};
-  const assumptions = [];
+  if (amounts.chips) return {status: 'partial', reason: `Amounts are in chips, not big blinds, so there is no advice yet (see the note below).${turn ? ' It is your turn.' : ''}`, shown: {hole: label(hole), board: label(board)}, heroTurn: turn};
+  const used = boardOk ? board : board.slice(0, usable);
+  const assumptions = [...(opts.notes || []), ...boardNote];
   const heroStack = BB_ONLY(amounts.hero);
   const seated = heroStack !== null && seats.some((s) => s.hero);
   const players = clamp(seated ? seats.length : opts.players ?? 6, 2, 10);
@@ -64,24 +82,39 @@ function buildSpot(scan, amounts, seats, opts = {}, actions, size = null) {
   const unsure = oppList.filter((o) => o.certainty === 'unknown');
   if (unsure.length) assumptions.push(`${unsure.length === 1 ? 'one opponent' : `${unsure.length} opponents`} could not be read (counted as still in: set them below)`);
 
-  if (!board.length) {
+  if (!used.length) {
     const seen = seated && size ? Seats.heroPositionIndex(seats, size) : null; // from the dealer button, not assumed
     const pos = seen === null ? pickPosition(players, opts.position) : {index: seen, name: C.positionNames(players)[seen]};
     if (seen === null) assumptions.push(`you are ${pos.name} (the table's dealer button was not found on screen)`);
     if (!derived) assumptions.push(seated ? 'no opponent seen holding cards: treated as unopened' : 'no raise seen (seats not read)');
     else if (derived.facing === 'none') assumptions.push('limpers not detected (1BB chips read as blinds)');
     const {opps, ...facing} = derived || {facing: 'none'};
-    return {status: 'ready', kind: 'preflop', position: {name: pos.name, fromButton: seen !== null}, inp: {...common, players, posIndex: pos.index, bb: 1, stack, ...facing}, assumptions, shown, opponents: oppList};
+    return {status: 'ready', kind: 'preflop', position: {name: pos.name, fromButton: seen !== null}, inp: {...common, players, posIndex: pos.index, bb: 1, stack, ...facing}, assumptions, shown, opponents: oppList, heroTurn: turn};
   }
 
-  const pot = BB_ONLY(amounts.pot);
+  let pot = BB_ONLY(amounts.pot), toCallBB = toCall;
+  const chips = [amounts.pot, amounts.toCall].some((x) => x && x.unit && x.unit !== 'BB');
   const missing = [pot === null && 'pot', toCall === null && 'bet to call', !seated && 'your stack'].filter(Boolean);
-  if (missing.length) return {status: 'partial', reason: `Cards read; could not read the ${missing.join(', ')}.`, shown};
+  const fromSeats = derived && Number.isFinite(derived.toCall) ? derived.toCall : null;
+  // Chips-mode numbers are never advised on (the person must switch to BB); on the hero's turn a pot can be estimated,
+  // but a bet to call that is neither read nor worked out from the chips would make "check" look safe while facing a bet.
+  const unsafe = chips || (toCallBB === null && fromSeats === null);
+  if (missing.length && (!turn || unsafe)) {
+    const why = chips ? 'amounts are in chips: switch the table to show big blinds (BB)' : `could not read the ${missing.join(', ')}`;
+    return {status: 'partial', reason: `Cards read; ${why}.${turn ? ' It is your turn.' : ''}`, shown, heroTurn: turn};
+  }
+  // The hero's turn must always get advice: fill each missing number from the chips on the table, or a stated default.
+  if (toCallBB === null) { toCallBB = fromSeats; assumptions.push(`bet to call ${toCallBB}BB (worked out from the opponents' chips)`); }
+  if (pot === null) {
+    const bets = seats.reduce((a, s) => a + (s.bet || 0), 0);
+    pot = Math.max(3, 2 * bets + toCallBB);
+    assumptions.push(`pot ${pot}BB (not read: estimated from the chips in front of players)`);
+  }
   const opponents = clamp(derived ? derived.opps : 1, 1, 9);
   if (!derived) assumptions.push('1 opponent (no one seen holding cards)');
-  const inp = {...common, board: toInts(board), opponents, pot: Math.max(pot, toCall), toCall, stack, preflopRaised: opts.preflopRaised ?? true};
+  const inp = {...common, board: toInts(used), opponents, pot: Math.max(pot, toCallBB), toCall: toCallBB, stack, preflopRaised: opts.preflopRaised ?? true};
   assumptions.push(`pre-flop was ${inp.preflopRaised ? 'raised' : 'limped'} (not tracked)`);
-  return {status: 'ready', kind: 'postflop', inp, assumptions, shown, opponents: oppList};
+  return {status: 'ready', kind: 'postflop', inp, assumptions, shown, opponents: oppList, heroTurn: turn};
 }
 
 /** Runs the advisor's rules + Monte Carlo on a 'ready' spot. */
@@ -98,11 +131,11 @@ function advise(spot, {iterations = 5000} = {}) {
 
 /** Plain summary for the overlay and the terminal. */
 function summarize(spot, advice) {
-  if (spot.status !== 'ready') return {status: spot.status, message: spot.reason, shown: spot.shown || null};
+  if (spot.status !== 'ready') return {status: spot.status, message: spot.reason, shown: spot.shown || null, heroTurn: Boolean(spot.heroTurn)};
   const {res, notes, evs} = advice;
   return {
     status: 'ready', street: spot.kind, shown: spot.shown, assumptions: spot.assumptions, position: spot.position || null,
-    action: res.action, headline: res.headline, opponents: spot.opponents || [],
+    action: res.action, headline: res.headline, opponents: spot.opponents || [], heroTurn: Boolean(spot.heroTurn),
     why: Array.isArray(res.why) ? res.why : [res.why].filter(Boolean),
     notes, ev: evs ? evs.rows.map((r) => ({label: r.label, bb: +(r.ev).toFixed(2), best: r.key === evs.baseline})) : [],
   };

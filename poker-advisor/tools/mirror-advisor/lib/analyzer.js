@@ -4,6 +4,7 @@ const {scan} = require('../../../src/scanner.js');
 const amountsReader = require('../../../src/amounts.js');
 const seatsReader = require('../../../src/seats.js');
 const {ActionTracker} = require('../../../src/actions.js');
+const hudReader = require('../../../src/hud.js');
 const {buildSpot, advise, summarize, POSITIONS, PROFILES} = require('./advice.js');
 const {diagnose} = require('./diagnose.js');
 const {isBlank} = require('./frame.js');
@@ -45,27 +46,32 @@ class Analyzer {
   analyze(img) {
     if (isBlank(img)) return this.pause('The mirror picture is black: unlock the phone, or restart the recording (QuickTime: stop and start the Movie Recording).');
     if (img.width < MIN_WIDTH) return this.pause(`Window too small (${img.width}px wide): enlarge the mirror window to at least ${MIN_WIDTH}px (about half the screen height on a Retina Mac).`);
-    const cards = scan(img);
-    const seen = seatsReader.readSeats(img, cards);
+    const raw = scan(img);
+    const seen = seatsReader.readSeats(img, raw);
+    const badge = hudReader.mergeHole(raw.hole, hudReader.readHandBadge(img), raw.board.filter((c) => c.rank && c.suit));
+    const cards = {...raw, hole: badge.hole};
+    const bars = hudReader.readTimeBars(img, seen);
+    const heroIndex = seen.findIndex((s) => s.hero);
+    const heroTurn = heroIndex >= 0 ? bars[heroIndex] : hudReader.readHeroBarByCards(img, raw.hole);
     const before = this.tracker.hands;
     const {seats, actions} = this.tracker.observe({seats: seen, boardCount: cards.board.filter((c) => c.rank || c.suit).length, handKey: handKey(cards.hole)});
     if (this.tracker.hands !== before) this.overrides = []; // a new hand: hand-set seats no longer apply
-    return this.advance({cards, amounts: amountsReader.read(img, cards), seats, actions, size: {width: img.width, height: img.height}});
+    return this.advance({cards, amounts: amountsReader.read(img, raw), seats, actions, heroTurn, notes: badge.notes, size: {width: img.width, height: img.height}});
   }
 
   /** Debounces one reading of the table (cards, amounts, seats): advises once it has been seen twice in a row. */
   advance(read) {
     this.read = read;
     const spot = this.spotFor(read);
-    const key = JSON.stringify([spot.status, spot.shown, spot.reason, spot.inp, spot.assumptions, spot.opponents]); // all of it: any change in the spot (a raise arriving) is re-advised
+    const key = JSON.stringify([spot.status, spot.shown, spot.reason, spot.inp, spot.assumptions, spot.opponents, Boolean(spot.heroTurn)]); // all of it: any change in the spot (a raise arriving) is re-advised
     if (key !== this.candidate) { this.candidate = key; return null; } // wait for a second matching frame
     if (key === this.stableKey) return null;
     this.stableKey = key;
     return this.publish(spot);
   }
 
-  spotFor({cards, amounts, seats, actions, size}) {
-    return buildSpot(cards, amounts, seats, this.settings, actions && this.applyOverrides(seats, actions), size);
+  spotFor({cards, amounts, seats, actions, heroTurn, notes, size}) {
+    return buildSpot(cards, amounts, seats, {...this.settings, heroTurn, notes}, actions && this.applyOverrides(seats, actions), size);
   }
 
   /** The tracker's actions with the person's hand-set seats on top (opponent n = n-th non-hero seat). */
