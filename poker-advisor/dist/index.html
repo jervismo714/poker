@@ -228,7 +228,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       <li>It ignores position postflop, stack-to-pot ratio beyond all-in cases, and player history. Treat it as a second opinion, not an oracle.</li>
     </ul>
   </details>
-<footer id="built" data-built="2026-12-09T15:41Z"></footer>
+<footer id="built" data-built="2026-12-09T19:24Z"></footer>
 <footer><a href="../../dashboard/">Training dashboard →</a></footer>
 </main>
 <div class="sheet hidden" id="cardSheet" role="dialog" aria-modal="true" aria-label="Pick a card"><div class="padCard cardCard">
@@ -754,13 +754,20 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   const FACING_FOLD = 0.8; // a player who already bet folds less to a raise
   const REALIZE = 0.9; // preflop: a hand realises about this share of its raw equity when it is not the aggressor in position
   // Opening a pot: the blinds defend far more often than players with position on the field, so folding is not
-  // (1 - call%) per player. Weak offsuit hands also realise less of their raw equity once called.
-  const BLIND_DEFEND = { BB: 3, SB: 1.5 }; // times the profile's call share; the big blind defends even more against a small-blind open
-  const openFoldShare = (P, players, posIndex) => {
+  // (1 - call%) per player, and the range that calls is as wide as the defence frequency (a big blind defending
+  // a third of the time holds far more than the top 12%). `callPct` is that range, weighted by who is likely to call.
+  const BLIND_DEFEND = { BB: 3, SB: 1 }; // times the profile's call share; the big blind defends more against a small-blind open
+  const openDefence = (P, players, posIndex) => {
     const names = positionNames(players);
-    let fold = 1;
-    for (let i = posIndex + 1; i < players; i++) fold *= 1 - Math.min(0.6, (P.call / 100) * (names[i] === 'BB' && names[posIndex] === 'SB' ? 4 : BLIND_DEFEND[names[i]] ?? 1));
-    return fold;
+    let fold = 1, weight = 0, pctSum = 0;
+    for (let i = posIndex + 1; i < players; i++) {
+      const mult = names[i] === 'BB' && names[posIndex] === 'SB' ? 4 : BLIND_DEFEND[names[i]] ?? 1;
+      const defend = Math.min(0.6, (P.call / 100) * mult);
+      const w = fold * defend; // chance this seat is the first to continue
+      fold *= 1 - defend;
+      weight += w; pctSum += w * defend * 100;
+    }
+    return { fold, callPct: weight ? pctSum / weight : P.call };
   };
   const foldShare = (add, pot, overbet = 1) => Math.min(MAX_FOLD, add / (pot + add)) * Math.min(1, (overbet * pot) / Math.max(add, 1e-9));
   const aggressiveEV = ({ pAll, pot, reRaise = 0, eqCalled, finalPot, put, lostIfReraised = 0, reRaiseEV = -lostIfReraised }) =>
@@ -841,31 +848,36 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     // Raise to R: `fold` is the chance everyone who must act folds, `reRaise` the share of continuing hands that re-raise.
     // When re-raised (to `reRaiseMult` times R, by `reRaiseRange`), we fold or call, whichever is better.
     const cls = classOf(hole);
-    const calledRealize = (cls.pair ? REALIZE : cls.suited ? 0.8 : 0.7) * (pos === 'SB' ? 0.85 : 1); // offsuit junk gets outplayed once called, and the small blind is out of position
+    // Opening a pot: how much of its raw equity the hand realises once played postflop (offsuit junk is outplayed, the blinds are out of position).
+    const openRealize = (cls.pair ? 1 : (cls.suited ? 0.97 : 0.9) - (cls.suited ? 0.2 : 0.35) * (cls.pct / 100)) * (isBB || pos === 'SB' ? 0.9 : 1);
+    let calledRealize = REALIZE;
     const raiseRow = (R, pot, theirBet, fold, reRaise, calledRanges, reRaiseRange, reRaiseMult) => {
       R = Math.min(R, stack);
       const add = R - posted;
       const R2 = Math.min(stack, reRaiseMult * R);
       const callRaise = eqVs([reRaiseRange]) * (pot + (R2 - posted) + (R2 - theirBet)) - (R2 - posted);
       return { key: R >= stack ? 'allin' : 'raise', amount: R, label: R >= stack ? `All-in ${bbLabel(stack)}` : `Raise to ${bbLabel(R)}`,
-        ev: aggressiveEV({ pAll: fold, pot, reRaise, eqCalled: eqVs(calledRanges, calledRealize), finalPot: pot + add + (R - theirBet), put: add, reRaiseEV: Math.max(-add, callRaise) }) };
+        ev: aggressiveEV({ pAll: fold, pot, reRaise, eqCalled: eqVs(calledRanges, R >= stack ? 1 : calledRealize), // a called jam has no postflop left to realise
+          finalPot: pot + add + (R - theirBet), put: add, reRaiseEV: Math.max(-add, callRaise) }) };
     };
 
     if (facing === 'none' || facing === 'limp') {
       const pot = 1.5 * bb + limpers * bb;
       const inPot = Math.max(1, limpers + Math.min(3, Math.ceil(behind * 0.4))); // opponents we expect to play against if we just limp / check
-      const eqLimp = eqVs(Array(inPot).fill(55)); // eqVs already applies REALIZE
+      calledRealize = openRealize;
+      const eqLimp = eqVs(Array(inPot).fill(55), openRealize);
       const cost = Math.max(0, bb - posted);
       if (isBB) rows.push({ key: 'check', label: 'Check', ev: eqLimp * pot });
       else {
         rows.push({ key: 'fold', label: 'Fold', ev: 0 });
         rows.push({ key: 'call', label: isSB ? 'Complete' : 'Limp', ev: eqLimp * (pot + cost) - cost });
       }
-      const size = res.action === 'RAISE' || res.action === 'ALL-IN' ? res.amount : (posIndex >= players - 3 ? 2.5 : 3) * bb + limpers * bb;
+      const size = res.action === 'RAISE' || res.action === 'ALL-IN' ? res.amount : Math.round((posIndex >= players - 3 ? 2.5 : 3) * bb + limpers * bb); // whole chips, as the headline shows them
       const add = Math.min(size, stack) - posted;
       const scale = Math.min(1, (1.5 * pot) / Math.max(add, 1e-9)); // a bigger raise is folded to less often
-      const fold = openFoldShare(P, players, posIndex) * Math.pow(0.5 * scale, limpers);
-      rows.push(raiseRow(size, pot, limpers ? bb : 0.5 * bb, fold, P.threeBet / (P.threeBet + P.call), [limpers ? 25 : P.call], P.threeBet, 3));
+      const defence = openDefence(P, players, posIndex);
+      const fold = defence.fold * Math.pow(0.5 * scale, limpers);
+      rows.push(raiseRow(size, pot, limpers ? bb : 0.5 * bb, fold, P.threeBet / (P.threeBet + defence.callPct), [limpers ? 25 : defence.callPct], P.threeBet, 3));
       baseline = { FOLD: 'fold', CHECK: isBB ? 'check' : 'fold', CALL: 'call', RAISE: 'raise', 'ALL-IN': 'allin' }[res.action];
     } else {
       const pot = inp.pot ?? 1.5 * bb + raiseTo * (1 + callers) + limpers * bb;
@@ -886,6 +898,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     return { rows, baseline: rows.some((r) => r.key === baseline) ? baseline : null };
   }
 
+  const MARGINAL_BB = 0.15; // below this a positive raise EV is within the model's noise and gets no note
   const EV_OVERRIDE_BB = 0.5; // an unopened-pot fold becomes a raise when the EV model rates the raise at least this many bb above folding
 
   /**
@@ -906,7 +919,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       return { ...res, action: jam ? 'ALL-IN' : 'RAISE', amount, headline: jam ? `All-in for ${amount}` : `Raise to ${amount}`, evOverride: true,
         why: [`EV override: the chart says fold, but the EV model rates this raise +${gain.toFixed(1)}bb, so it is the better play. Chart view: ${chart}`, ...res.why.slice(2)] };
     }
-    if (gain > 0.05) return { ...res, why: [...res.why, `Marginal: the EV model rates a raise about +${gain.toFixed(1)}bb, too thin to override the chart's fold (needs +${EV_OVERRIDE_BB}bb).`] };
+    if (gain > MARGINAL_BB) return { ...res, why: [...res.why, `Marginal: the EV model rates a raise about +${gain.toFixed(1)}bb, too thin to override the chart's fold (needs +${EV_OVERRIDE_BB}bb).`] };
     return res;
   }
 

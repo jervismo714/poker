@@ -286,3 +286,36 @@ test('reconcilePreflop leaves raises, calls and spots facing a raise alone', () 
   const r2 = C.preflopAdvice(f);
   assert.strictEqual(C.reconcilePreflop(f, r2, C.preflopEVs(f, r2)), r2);
 });
+
+test('open-raise EV agrees with the chart: chart opens are not worse than folding or limping, short jams pay', () => {
+  const rate = (hole, extra) => {
+    const inp = { hole: C.parseCards(hole), bb: 1, stack: 100, facing: 'none', iterations: 1200, rng: C.mulberry32(7), ...extra };
+    const res = C.preflopAdvice(inp);
+    const by = Object.fromEntries(C.preflopEVs(inp, res).rows.map((r) => [r.key, r.ev]));
+    return { res, by };
+  };
+  for (const [name, extra, hands] of [
+    ['6-max CO', { players: 6, posIndex: 2 }, ['Ah Qd', 'Kh Qd', 'Ah 9d', 'Th 9h', '6h 5h', '8h 8d']],
+    ['6-max BTN', { players: 6, posIndex: 3 }, ['Ah Qd', 'Kh Jd', 'Ah 5d', 'Qh 9h']],
+    ['9-max UTG', { players: 9, posIndex: 0 }, ['Ah Qd', 'Ah Jd', 'Ah Ks', 'Th Td']],
+  ]) {
+    for (const h of hands) {
+      const { res, by } = rate(h, extra);
+      assert.strictEqual(res.action, 'RAISE', `${name} ${h} is a chart open`);
+      assert.ok(by.raise > 0 && by.raise >= by.call, `${name} ${h}: raise ${by.raise.toFixed(2)} vs limp ${by.call.toFixed(2)}`);
+    }
+  }
+  for (const h of ['Ah Kd', 'Ah Qd', 'Ah Jh']) {
+    const { by } = rate(h, { players: 6, posIndex: 3, stack: 15 });
+    assert.ok(by.allin > 0, `15bb BTN jam with ${h}: ${by.allin.toFixed(2)}`);
+  }
+});
+
+test('reconcilePreflop: the overriding raise is the amount the EV row shows (whole chips)', () => {
+  const inp = { hole: C.parseCards('Jd 6c'), players: 2, posIndex: 0, bb: 1, stack: 100, facing: 'none', profile: 'tight', iterations: 1500, rng: C.mulberry32(3) };
+  const res = C.preflopAdvice(inp);
+  const out = C.reconcilePreflop(inp, res, C.preflopEVs(inp, res));
+  assert.strictEqual(out.action, 'RAISE');
+  const row = C.preflopEVs(inp, out).rows.find((r) => r.key === 'raise');
+  assert.strictEqual(row.amount, out.amount);
+});
