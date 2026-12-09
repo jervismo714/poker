@@ -1,0 +1,47 @@
+"""The hosted dashboard page is built from the GitHub ledger alone."""
+
+import importlib.util
+import json
+from pathlib import Path
+
+import pytest
+
+from multiway_cfr.cotrain import ledger, workflow
+from multiway_cfr.cotrain import github
+
+SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "monitor.py"
+
+
+@pytest.fixture
+def monitor():
+    spec = importlib.util.spec_from_file_location("monitor_under_test", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def fake_entries():
+    return [ledger.entry("batch1.pkl", "c1a2b3c4", 3, 1000,
+                         {"finished_at": "2026-12-08T10:00:00+00:00", "train_seconds": 3600})]
+
+
+def test_static_page_lists_machines(monitor, monkeypatch, tmp_path):
+    monkeypatch.setattr(github, "find_token", lambda: "x")
+    monkeypatch.setattr(workflow, "ledger_snapshot", lambda release, workdir: fake_entries())
+    out = tmp_path / "site" / "index.html"
+    monitor.render_static(out, tmp_path / "ledger.json")
+    page = out.read_text()
+    assert "c1a2b3c4" in page and "UTC" in page and "location.reload" not in page
+    assert json.loads((tmp_path / "ledger.json").read_text())[0]["who"] == "c1a2b3c4"
+
+
+def test_static_page_not_written_when_github_unreachable(monitor, monkeypatch, tmp_path):
+    monkeypatch.setattr(github, "find_token", lambda: "x")
+
+    def fail(release, workdir):
+        raise SystemExit("offline")
+
+    monkeypatch.setattr(workflow, "ledger_snapshot", fail)
+    with pytest.raises(SystemExit):
+        monitor.render_static(tmp_path / "index.html")
+    assert not (tmp_path / "index.html").exists()
