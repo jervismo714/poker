@@ -1,0 +1,45 @@
+name: advisor-blueprint
+
+# Keeps the hosted advisor's trained bot current: every 2 hours (and on demand) it exports the shared pool on
+# the cotrain-data release to poker-advisor/dist/blueprint.mwb.gz, rebuilds dist/index.html and commits both to
+# main, which GitHub Pages serves. It commits only when the pool grew by 10% of its iterations since the
+# shipped blueprint (each export adds ~4 MB to git history); "force" skips that check.
+on:
+  schedule:
+    - cron: "23 */2 * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Export even if the pool has barely grown"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency: advisor-blueprint
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e multiway-cfr
+      - id: sync
+        working-directory: poker-advisor
+        run: python3 tools/sync_blueprint.py ${{ inputs.force && '--force' || '' }}
+      - name: Commit and push
+        if: steps.sync.outputs.changed == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add poker-advisor/dist/blueprint.mwb.gz poker-advisor/dist/index.html
+          git commit -m "Refresh advisor blueprint (${{ steps.sync.outputs.iterations }} iterations)"
+          git pull --rebase origin main
+          git push origin HEAD:main

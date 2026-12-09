@@ -14,5 +14,5 @@ Single-page full-table advisor: JS core (`src/core.js`, UMD, no deps), screensho
 - Scanner reliability: every real screenshot that ever scans wrong becomes a fixture in `tests/scanner.test.js`; thresholds must keep "right or unknown, never wrong" on `tests/fixtures/synthetic/` (regenerate with `tools/make_scan_fixtures.py`). History, probe results and coverage checklist: `SCANNER.md`.
 - Amounts are in big blinds by default (`bb = 1`).
 - `src/trained.js` must stay equal to `multiway_cfr.game` / `abstraction`; after changing either side, regenerate `tests/fixtures/trained-*` with `tools/make_trained_vectors.py` and run both test suites.
-- `dist/blueprint.mwb.gz` is the one trained artifact committed on purpose; refresh it with `tools/refresh_blueprint.py`.
+- `dist/blueprint.mwb.gz` is the one trained artifact committed on purpose; refresh it with `tools/refresh_blueprint.py` (a local snapshot) or let `.github/workflows/advisor-blueprint.yml` do it every 2 hours from the cotrain-data release (`tools/sync_blueprint.py`; skips when the pool grew <10%, fails above 40 MB, records the pool as unsigned until training signs it). Never edit the blueprint by hand.
 - The folder includes a collaborator's hand-history model and scanner. Keep it as is unless asked, and never sync the folder wholesale over `main` (that once overwrote their work).
