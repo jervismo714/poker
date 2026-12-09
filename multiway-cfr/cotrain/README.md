@@ -86,8 +86,8 @@ recommended (about 24 commits a day at hourly). Because `main` moves, run `git p
 ## Champion: keep the version with the best measured EV
 `python cotrain.py champion --every 30` (beside the trainer, one computer) scores each new shared version at 4 rule-based tables
 (2 TAG, TAG + maniac, 2 stations, 2 maniacs; 2,000 deals each, every seat rotated) and head-to-head against the current champion
-(1 copy against 2). A version replaces the champion only if it wins head-to-head and its field EV is not more than one standard
-error below the champion's. Files in `<workdir>/champion/`: `champion.pkl` (playable strategy), `champion.json`, `history.jsonl`.
+(1 copy against 2). A version replaces the champion only if it leads head-to-head by more than 2 standard errors (about 30 bb/100 at 2,000 deals) and its field EV (inverse-variance weighted, so noisy station tables count less) is not more than one standard
+error below the champion's. Head-to-head is self-play and can be non-transitive, and the field is rule-based bots, not an equilibrium-like opponent such as Slumbot; treat the champion as the best of what was measured, not proven strongest. The scorer runs at nice 19 with the highest OOM score, so a memory squeeze kills it, not the trainer. Files in `<workdir>/champion/`: `champion.pkl` (playable strategy), `champion.json`, `history.jsonl`.
 Training itself still minimises regret, so this is the selector, not a new objective; a true best response is not computed (3 players).
 
 ## Strength and host stats on the hosted dashboard

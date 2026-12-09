@@ -32,23 +32,31 @@ FIELD = ("2 TAG", "TAG + maniac", "2 stations", "2 maniacs")
 CHAMPION_FILE, CHAMPION_INFO, HISTORY = "champion.pkl", "champion.json", "history.jsonl"
 TIMEOUT = 3 * 3600
 FIELD_TOLERANCE_SE = 1.0  # a challenger may trail the champion's field EV by this many standard errors
+WIN_MARGIN_SE = 2.0  # head-to-head lead needed to take the title; at 2,000 deals one SE is ~15 bb/100
 
 
 def field_ev(rows: list[dict]) -> tuple[float, float]:
-    """Mean bb/100 over the field tables and the standard error of that mean (tables are independent)."""
-    cells = [r for r in rows if r.get("role") == "field"]
-    mean = sum(r["mean"] for r in cells) / len(cells)
-    return mean, math.sqrt(sum(r["se"] ** 2 for r in cells)) / len(cells)
+    """Inverse-variance weighted mean bb/100 over the field tables and its standard error.
+
+    Weighting keeps the noisy, huge calling-station results from drowning out the TAG table."""
+    cells = [r for r in rows if r.get("role") == "field" and r.get("se", 0) > 0]
+    if not cells:
+        raise ValueError("no field results to average")
+    weights = [1 / r["se"] ** 2 for r in cells]
+    total = sum(weights)
+    return sum(w * r["mean"] for w, r in zip(weights, cells)) / total, math.sqrt(1 / total)
 
 
-def should_promote(champion: dict | None, ev: float, ev_se: float, head: dict | None) -> tuple[bool, str]:
+def should_promote(champion: dict | None, ev: float, ev_se: float, head: dict | None, hands: int | None = None) -> tuple[bool, str]:
     """Decide from the field EV and the head-to-head row ``{"mean", "se"}`` (``None`` when it could not be played)."""
     if champion is None:
         return True, "first version scored"
+    if champion.get("hands") not in (None, hands):
+        return False, "champion was scored with a different number of deals"
     if head is None:
         return False, "head-to-head not played (low memory or different game rules)"
-    if head["mean"] <= 0:
-        return False, f"loses head-to-head ({head['mean']:+.1f} bb/100)"
+    if head["mean"] <= WIN_MARGIN_SE * head["se"]:
+        return False, f"head-to-head {head['mean']:+.1f} ± {head['se']:.1f} bb/100 is not a clear win (needs > {WIN_MARGIN_SE:.0f} SE)"
     slack = FIELD_TOLERANCE_SE * math.hypot(ev_se, champion.get("field_se", 0.0))
     if ev < champion["field_ev"] - slack:
         return False, f"wins head-to-head but field EV {ev:+.1f} trails champion {champion['field_ev']:+.1f}"
@@ -64,6 +72,8 @@ def measure(candidate: Path, champion: Path | None, hands: int) -> list[dict]:
     from ..evaluate import TABLES, match
     from ..train import load_strategy
 
+    if (short := stats._low_memory(candidate)):
+        raise MemoryError(short)
     strategy, cfg = load_strategy(candidate)
     bots = standard_bots(random.Random(7))
     rows = []
@@ -86,17 +96,32 @@ def measure(candidate: Path, champion: Path | None, hands: int) -> list[dict]:
     return rows
 
 
+def _scorer_first_to_die() -> None:
+    """In the scorer process: be the one the kernel kills when memory runs out, never the trainer."""
+    if hasattr(os, "nice"):
+        os.nice(19)
+    try:
+        Path("/proc/self/oom_score_adj").write_text("1000")
+    except OSError:
+        pass
+
+
 def measure_in_subprocess(candidate: Path, champion: Path | None, hands: int) -> list[dict]:
     env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(Path(__file__).resolve().parents[2]), os.environ.get("PYTHONPATH", "")])}
     cmd = [sys.executable, "-m", "multiway_cfr.cotrain.champion", str(candidate), str(hands), str(champion or "")]
     try:
         done = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=TIMEOUT,
-                              preexec_fn=(lambda: os.nice(19)) if hasattr(os, "nice") else None)
+                              preexec_fn=_scorer_first_to_die)
     except subprocess.TimeoutExpired as exc:
         raise GitHubError(f"scoring took more than {TIMEOUT // 60} minutes") from exc
     if done.returncode != 0:
         raise GitHubError(f"scoring failed: {done.stderr.strip()[-300:]}")
     return json.loads(done.stdout)
+
+
+def _log(out: Path, entry: dict) -> None:
+    with (out / HISTORY).open("a") as f:
+        f.write(json.dumps(entry) + "\n")
 
 
 def step(release: Release, workdir: Path, hands: int) -> dict | None:
@@ -107,27 +132,30 @@ def step(release: Release, workdir: Path, hands: int) -> dict | None:
     seen = {json.loads(line)["version"] for line in (out / HISTORY).read_text().splitlines()} if (out / HISTORY).exists() else set()
     if pool["version"] in seen:
         return None
-    path = stats._download_strategy(release, workdir)
+    path = stats._download_strategy(release, out)
     if path is None:
         return None
     champion = stats._read_json(out / CHAMPION_INFO)
     try:
         has_champion = champion is not None and (out / CHAMPION_FILE).exists()
-        rows = measure_in_subprocess(path, out / CHAMPION_FILE if has_champion else None, hands)
-        ev, ev_se = field_ev(rows)
+        try:
+            rows = measure_in_subprocess(path, out / CHAMPION_FILE if has_champion else None, hands)
+            ev, ev_se = field_ev(rows)
+        except (GitHubError, ValueError) as exc:  # record it so a version that cannot be scored is not retried forever
+            _log(out, {"version": pool["version"], "at": time.time(), "promoted": False, "why": f"not scored: {exc}"})
+            raise
         head = next((r for r in rows if r.get("role") == "champion" and "mean" in r), None)
-        promote, why = should_promote(champion if has_champion else None, ev, ev_se, head)
+        promote, why = should_promote(champion if has_champion else None, ev, ev_se, head, hands)
         if promote:
             shutil.copyfile(path, out / CHAMPION_FILE)
             info = {"version": pool["version"], "iterations": pool["iterations"], "field_ev": round(ev, 2),
-                    "field_se": round(ev_se, 2), "since": time.time()}
+                    "field_se": round(ev_se, 2), "hands": hands, "since": time.time()}
             (out / CHAMPION_INFO).write_text(json.dumps(info))
     finally:
         path.unlink(missing_ok=True)
     entry = {"version": pool["version"], "iterations": pool["iterations"], "at": time.time(), "field_ev": round(ev, 2),
              "field_se": round(ev_se, 2), "head_to_head": head, "promoted": promote, "why": why, "rows": rows}
-    with (out / HISTORY).open("a") as f:
-        f.write(json.dumps(entry) + "\n")
+    _log(out, entry)
     return entry
 
 
@@ -141,7 +169,7 @@ def run(release: Release, workdir: Path, hands: int, every_minutes: float | None
             if entry:
                 print(f"{time.strftime('%H:%M')} v{entry['version']}: field EV {entry['field_ev']:+.1f} ± {entry['field_se']:.1f} bb/100, "
                       f"{'NEW CHAMPION' if entry['promoted'] else 'not promoted'} ({entry['why']})", flush=True)
-        except (GitHubError, CoTrainError, OSError, KeyError, ValueError) as exc:
+        except (GitHubError, CoTrainError, OSError, KeyError, ValueError, MemoryError) as exc:
             if every_minutes is None:
                 raise
             print(f"{time.strftime('%H:%M')} champion check failed, will retry: {exc!r}", flush=True)
