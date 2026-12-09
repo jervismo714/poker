@@ -88,7 +88,9 @@ test('Analyzer on a real mirror frame reports the opponent\'s bet and lets an un
 test('a hand that ended preflop with no fold is a new hand when the hero\'s cards change', () => {
   const t = new ActionTracker();
   t.observe({boardCount: 0, handKey: 'AhKd', seats: frame([hero(), seat(0.4, {bet: 3}), seat(0.6)])});
-  const next = t.observe({boardCount: 0, handKey: '7c2d', seats: frame([hero(), seat(0.4, {bet: 1}), seat(0.6, {bet: 3})])});
+  const hand2 = () => t.observe({boardCount: 0, handKey: '7c2d', seats: frame([hero(), seat(0.4, {bet: 1}), seat(0.6, {bet: 3})])});
+  hand2(); // one frame with other cards could be a misread
+  const next = hand2();
   assert.deepStrictEqual(summary(next), [null, 'in read', 'raise 3 read']);
   const same = t.observe({boardCount: 0, handKey: null, seats: frame([hero(), seat(0.4, {bet: 1}), seat(0.6, {bet: 3})])});
   assert.strictEqual(summary(same)[2], 'raise 3 read', 'a hole card misread (null key) is not a new hand');

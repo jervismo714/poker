@@ -57,9 +57,13 @@
       const revived = seats.some((s, i) => { const m = this.find(s, i); return m && m.folded && !s.hero && s.hasCards; });
       // A new hand: the board got shorter, a folded seat holds cards again, or the hero's cards changed
       // (a hand that ended preflop leaves the board at 0 and nobody folded).
-      const dealt = handKey !== null && this.handKey !== null && handKey !== this.handKey;
+      // One frame with other cards may be a misread: it takes two in a row.
+      const differs = handKey !== null && this.handKey !== null && handKey !== this.handKey;
+      const dealt = differs && this.pendingKey === handKey;
+      this.pendingKey = differs ? handKey : null;
       if ((this.boardCount !== null && boardCount < this.boardCount) || revived || dealt) this.reset();
-      if (handKey !== null) this.handKey = handKey;
+      if (handKey !== null && !differs) this.handKey = handKey;
+      if (dealt) this.handKey = handKey; // the reset cleared it
       if (this.boardCount !== boardCount) { // a new street: last street's chips are in the pot
         this.top = 0; this.bettor = null;
         for (const m of this.memory) m.bet = 0;
