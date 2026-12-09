@@ -52,7 +52,7 @@ test('preflop a one big blind chip is a blind, not a raise', () => {
   assert.deepStrictEqual(summary(out), [null, 'in read', 'raise 3 read']);
 });
 
-test('a seat whose stack vanished next to a big chip label is all-in; without chips it is unknown', () => {
+test('a seat whose stack vanished next to a big chip label is all-in; without chips and bets it checked; with a bet in front it is unknown', () => {
   const t = new ActionTracker();
   t.observe({boardCount: 3, seats: frame([hero(), seat(0.4, {stack: 60}), seat(0.8)])});
   const after = () => frame([hero(), seat(0.8)], [{value: 60, x: 400, y: 1000}]);
@@ -62,7 +62,14 @@ test('a seat whose stack vanished next to a big chip label is all-in; without ch
   const t2 = new ActionTracker();
   t2.observe({boardCount: 3, seats: frame([hero(), seat(0.4, {stack: 60}), seat(0.8)])});
   t2.observe({boardCount: 3, seats: frame([hero(), seat(0.8)])});
-  assert.deepStrictEqual(summary(t2.observe({boardCount: 3, seats: frame([hero(), seat(0.8)])})).slice(2), ['in unknown']);
+  const checked = t2.observe({boardCount: 3, seats: frame([hero(), seat(0.8)])});
+  assert.deepStrictEqual(summary(checked).slice(2), ['in guess']);
+  assert.strictEqual(checked.actions[2].checked, true, 'nothing bet this street and no chips: a check');
+  const t3 = new ActionTracker();
+  t3.observe({boardCount: 3, seats: frame([hero(), seat(0.4, {stack: 60}), seat(0.8, {bet: 5})])});
+  t3.observe({boardCount: 3, seats: frame([hero(), seat(0.8, {bet: 5})])});
+  const open = t3.observe({boardCount: 3, seats: frame([hero(), seat(0.8, {bet: 5})])});
+  assert.deepStrictEqual(summary(open).slice(2), ['in unknown'], 'someone bet: a vanished seat cannot be told');
 });
 
 test('no seat is called lost when the frame has no hero (a bad frame)', () => {
@@ -78,7 +85,7 @@ test('Analyzer on a real mirror frame reports the opponent\'s bet and lets an un
   analyzer.analyze(img);
   const state = analyzer.analyze(img);
   assert.strictEqual(state.status, 'ready');
-  assert.deepStrictEqual(state.opponents, [{n: 1, action: 'raise', amount: 2, certainty: 'read'}]);
+  assert.deepStrictEqual(state.opponents, [{n: 1, action: 'raise', amount: 2, certainty: 'read', checked: false}]);
   assert.throws(() => analyzer.setOpponent(1, 'dance'), /action must be/);
   const set = analyzer.setOpponent(1, 'fold');
   assert.strictEqual(set.opponents[0].action, 'fold');

@@ -4,6 +4,7 @@ const {scan} = require('../../../src/scanner.js');
 const amountsReader = require('../../../src/amounts.js');
 const seatsReader = require('../../../src/seats.js');
 const {ActionTracker} = require('../../../src/actions.js');
+const hudReader = require('../../../src/hud.js');
 const {buildSpot, advise, summarize, POSITIONS, PROFILES} = require('./advice.js');
 const {diagnose} = require('./diagnose.js');
 const {isBlank} = require('./frame.js');
@@ -45,12 +46,17 @@ class Analyzer {
   analyze(img) {
     if (isBlank(img)) return this.pause('The mirror picture is black: unlock the phone, or restart the recording (QuickTime: stop and start the Movie Recording).');
     if (img.width < MIN_WIDTH) return this.pause(`Window too small (${img.width}px wide): enlarge the mirror window to at least ${MIN_WIDTH}px (about half the screen height on a Retina Mac).`);
-    const cards = scan(img);
-    const seen = seatsReader.readSeats(img, cards);
+    const raw = scan(img);
+    const seen = seatsReader.readSeats(img, raw);
+    const badge = hudReader.mergeHole(raw.hole, hudReader.readHandBadge(img), raw.board.filter((c) => c.rank && c.suit));
+    const cards = {...raw, hole: badge.hole};
+    const bars = hudReader.readTimeBars(img, seen);
+    const heroIndex = seen.findIndex((s) => s.hero);
+    const heroTurn = heroIndex >= 0 ? bars[heroIndex] : hudReader.readHeroBarByCards(img, raw.hole);
     const before = this.tracker.hands;
     const {seats, actions} = this.tracker.observe({seats: seen, boardCount: cards.board.filter((c) => c.rank || c.suit).length, handKey: handKey(cards.hole)});
     if (this.tracker.hands !== before) this.overrides = []; // a new hand: hand-set seats no longer apply
-    return this.advance({cards, amounts: amountsReader.read(img, cards), seats, actions});
+    return this.advance({cards, amounts: amountsReader.read(img, raw), seats, actions, heroTurn, notes: badge.notes});
   }
 
   /** Debounces one reading of the table (cards, amounts, seats): advises once it has been seen twice in a row. */
@@ -64,8 +70,8 @@ class Analyzer {
     return this.publish(spot);
   }
 
-  spotFor({cards, amounts, seats, actions}) {
-    return buildSpot(cards, amounts, seats, this.settings, actions && this.applyOverrides(seats, actions));
+  spotFor({cards, amounts, seats, actions, heroTurn, notes}) {
+    return buildSpot(cards, amounts, seats, {...this.settings, heroTurn, notes}, actions && this.applyOverrides(seats, actions));
   }
 
   /** The tracker's actions with the person's hand-set seats on top (opponent n = n-th non-hero seat). */
