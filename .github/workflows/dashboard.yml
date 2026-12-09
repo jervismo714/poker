@@ -17,6 +17,8 @@ on:
       - multiway-cfr/src/multiway_cfr/cotrain/strength_index.py
       - .github/workflows/dashboard.yml
   workflow_dispatch:
+  repository_dispatch:
+    types: [dashboard-refresh]
 
 permissions:
   contents: write
