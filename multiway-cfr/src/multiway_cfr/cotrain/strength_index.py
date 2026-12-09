@@ -54,4 +54,4 @@ def explain() -> str:
     return (f"3-player index: {TAG_WEIGHT:.0%} against 2 tight-aggressive bots (−{-TAG_LOW:.0f} bb/100 scores 0, "
             f"+{TAG_HIGH:.0f} scores 100) plus {1 - TAG_WEIGHT:.0%} against 2 copies of an older, fixed version of "
             f"itself, the anchor (−{ANCHOR_SPAN:.0f} scores 0, break-even 50, +{ANCHOR_SPAN:.0f} scores 100). "
-            "50 therefore means: beats the rule-based bot by about 0 and only matches its old self.")
+            "50 means break-even against both.")
