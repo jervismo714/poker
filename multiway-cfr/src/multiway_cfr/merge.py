@@ -25,7 +25,7 @@ import math
 import pickle
 from pathlib import Path
 
-from . import safe_pickle
+from . import checkpoint, safe_pickle
 
 _TOL = 1e-6
 
@@ -75,6 +75,10 @@ def load_raw(path: Path) -> dict:
     state = safe_pickle.loads(Path(path).read_bytes())
     if not isinstance(state, dict):
         raise MergeError(f"{path} is not a training checkpoint")
+    try:
+        checkpoint.expand(state)  # a packed checkpoint becomes the plain dict this module works on
+    except (ValueError, KeyError, TypeError, AttributeError, UnicodeDecodeError) as exc:
+        raise MergeError(f"{path} is a damaged packed checkpoint: {exc}") from exc
     missing = {"cfg", "iteration", "nodes"} - set(state)
     if missing:
         raise MergeError(f"{path} is not a training checkpoint (missing {sorted(missing)}); "
@@ -87,6 +91,12 @@ def fingerprint(iteration: int, nodes: dict) -> str:
     """Identity of a checkpoint's content (order-independent), used to track lineage."""
     total = math.fsum(math.fsum(strat) for _, strat in nodes.values())
     return hashlib.sha256(f"{iteration}:{len(nodes)}:{total:.6f}".encode()).hexdigest()[:16]
+
+
+def table_fingerprint(iteration: int, table) -> str:
+    """``fingerprint`` of a ``NodeTable``, without building the dict."""
+    total = math.fsum(math.fsum(strat) for _, (_, strat) in table.pairs())
+    return hashlib.sha256(f"{iteration}:{len(table)}:{total:.6f}".encode()).hexdigest()[:16]
 
 
 def state_fingerprint(state: dict) -> str:
