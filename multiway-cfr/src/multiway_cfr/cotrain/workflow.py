@@ -23,12 +23,13 @@ import secrets
 import subprocess
 import sys
 import tempfile
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
 from .. import merge as merge_tool
 from ..train import read_checkpoint
-from . import machine, store
+from . import ledger, machine, store
 from .github import AlreadyExists, GitHubError, Release
 
 SRC_DIR = Path(__file__).resolve().parents[2]
@@ -173,7 +174,9 @@ def _upload_finished(release: Release, work: Path, info: dict) -> None:
         store.pack(work / "mine.ckpt", packed)
         _say(f"uploading {packed.stat().st_size / 1e6:.0f} MB...")
         meta = {"who": info["who"], "base_version": info["base_version"],
-                "iterations_added": info["iterations_added"], "infosets": info["infosets"]}
+                "iterations_added": info["iterations_added"], "infosets": info["infosets"],
+                "finished": _now(), "train_seconds": round(info.get("train_seconds", 0)),
+                "cpu_seconds": round(info.get("cpu_seconds", 0)), "platform": machine.describe()}
         release.upload(packed, name)
         release.upload(store.write_json(meta, work / "meta-upload.json"), store.meta_name(name))
     _save_round(work, {**info, "state": "uploaded"})
@@ -234,8 +237,15 @@ def contribute(release: Release, workdir: Path, who: str, minutes: float, worker
            "--workers", str(workers), "--round-seconds", str(round_seconds), "--max-infosets", str(max_infosets),
            "--out", str(work / "mine.pkl"), "--checkpoint", str(mine)]
     env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(SRC_DIR), os.environ.get("PYTHONPATH", "")])}
-    with machine.keep_awake():
-        code = subprocess.run(cmd, env=env).returncode
+    began = time.monotonic()
+    try:
+        with machine.keep_awake():
+            code = subprocess.run(cmd, env=env).returncode
+    finally:  # an interrupted round keeps the time it already used
+        spent = time.monotonic() - began
+        info = {**info, "train_seconds": info.get("train_seconds", 0) + spent,
+                "cpu_seconds": info.get("cpu_seconds", 0) + spent * workers}
+        _save_round(work, info)
     if code != 0:
         raise CoTrainError(f"training stopped with an error (code {code}). Your progress is saved: "
                            "run the same command again to continue.")
@@ -354,7 +364,7 @@ def merge(release: Release, workdir: Path, force: bool, dry_run: bool = False) -
         tmp = Path(tmp_name)
         base = merge_tool.load_raw(_unpacked(release, assets, store.base_name(current), workdir, tmp))
         merged = {k: (list(r), list(s)) for k, (r, s) in base["nodes"].items()}
-        increments, by_person, taken, seen = [], {}, [], set()
+        increments, by_person, taken, seen, entries = [], {}, [], set(), []
         refs = {current: base}
         for c in usable:
             digest = assets[c.name].get("digest")
@@ -372,6 +382,7 @@ def merge(release: Release, workdir: Path, force: bool, dry_run: bool = False) -
                 continue
             seen.add(digest)
             increments.append(gain)
+            entries.append(ledger.entry(c.name, c.who, c.base_version, gain, _read_meta(release, assets, c.name, workdir)))
             by_person[c.who] = by_person.get(c.who, 0) + gain
             taken.append(c)
         if not taken:
@@ -388,6 +399,7 @@ def merge(release: Release, workdir: Path, force: bool, dry_run: bool = False) -
             contributors[who] = contributors.get(who, 0) + gain
         meta = {"version": new_version, "iteration": state["iteration"], "infosets": len(merged),
                 "abstraction": state.get("abstraction"), "contributors": contributors,
+                "ledger": [*info.get("ledger", []), *({**e, "merged": new_version} for e in entries)],
                 "consumed": [c.name for c in taken], "created": _now(), **_fingerprints(state)}
         packed = tmp / store.base_name(new_version)
         store.pack(new_ckpt, packed)
@@ -442,7 +454,8 @@ def submit(release: Release, checkpoint: Path, workdir: Path, who: str, base_ver
     if base_version not in metas:
         raise CoTrainError(f"base v{base_version} is not on GitHub (available: {sorted(metas)})")
     meta = {"who": who, "base_version": base_version, "infosets": len(state["nodes"]),
-            "iterations_added": state["iteration"] - metas[base_version].get("iteration", 0)}
+            "iterations_added": state["iteration"] - metas[base_version].get("iteration", 0),
+            "finished": _now(), "platform": machine.describe()}
     del state
     name = store.contrib_name(base_version, who, secrets.token_hex(3))
     workdir.mkdir(parents=True, exist_ok=True)
@@ -480,3 +493,16 @@ def fetch_strategy(release: Release, out: Path) -> None:
     store.unpack(packed, out)
     packed.unlink()
     _say(f"wrote {out}; try: python -m multiway_cfr.evaluate {out} --hands 1000")
+
+
+def ledger_snapshot(release: Release, workdir: Path) -> list[dict]:
+    """Every contribution so far (merged or waiting), for the dashboard's Machines tab."""
+    workdir.mkdir(parents=True, exist_ok=True)
+    assets = release.assets()
+    version = _latest(assets)
+    metas = _metas(release, assets, workdir)
+    consumed = {n for m in metas.values() for n in m.get("consumed", [])}
+    waiting = [ledger.entry(c.name, c.who, c.base_version, meta.get("iterations_added", 0), meta)
+               for c in store.contributions(assets) if c.name not in consumed
+               for meta in [_read_meta(release, assets, c.name, workdir)]]
+    return ledger.collect(metas[version], version, waiting)

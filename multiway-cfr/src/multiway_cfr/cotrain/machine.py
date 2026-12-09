@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import ctypes
 import os
+import platform
 import subprocess
 import sys
 
@@ -30,6 +31,11 @@ def available_ram_gb() -> float:
                     return int(line.split()[1]) / 2**20
     total = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30
     return total * 0.6  # macOS: no cheap "available" figure; assume the rest is in use
+
+
+def describe() -> str:
+    """Kind of computer, shown beside its contributions (nothing that names the owner)."""
+    return f"{platform.system()} {platform.machine()}, {os.cpu_count() or '?'} cores"
 
 
 def can_fork() -> bool:
