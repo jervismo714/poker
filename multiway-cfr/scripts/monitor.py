@@ -397,14 +397,14 @@ def overview_tab(doc: dict | None, now: float) -> str:
     if not doc:
         return ('<section><h2>Strength and host</h2><p class="empty">No stats published yet. They appear once '
                 "<code>python cotrain.py stats --every 5</code> is running on a training computer.</p></section>")
-    pool, host = doc.get("pool", {}), doc.get("host") or {}
-    strength_doc = doc.get("strength", {})
-    history = [{**r, "table": "2 TAG"} for r in strength_doc.get("history", [])]
+    pool, host = doc.get("pool") or {}, doc.get("host") or {}
+    strength_doc = doc.get("strength") or {}
+    history = [{**r, "table": "2 TAG"} for r in strength_doc.get("history") or []]
     updated = datetime.fromisoformat(doc["updated"]).timestamp() if doc.get("updated") else 0
     age = (now - updated) / 60 if updated else None
     stale = (f'<p class="empty">⚠ The training computer last reported {duration(age)} ago; the host figures may be out of date.</p>'
              if age is not None and age > STALE_MINUTES else "")
-    samples = [(s["at"], s) for s in doc.get("host_history", [])]
+    samples = [(s["at"], s) for s in doc.get("host_history") or []]
     t0 = samples[0][0] if samples else 0
 
     def series(key: str) -> list[tuple[float, float]]:
@@ -412,7 +412,7 @@ def overview_tab(doc: dict | None, now: float) -> str:
 
     tag = history[-1] if history else None
     tiles = "".join([
-        tile("Shared bot", f"v{pool['version']}" if pool else "–", f"{pool.get('iterations', 0):,} iterations"),
+        tile("Shared bot", f"v{int(pool['version'])}" if pool.get("version") is not None else "–", f"{pool.get('iterations', 0):,} iterations"),
         tile("Situations learned", f"{pool.get('infosets', 0) / 1e6:.2f} M", f"cap {CAP / 1e6:.1f} M"),
         tile("CPU", f"{host['cpu_percent']:.0f} %" if host else "–", f"{host.get('cores', '?')} cores" if host else ""),
         tile("Memory", f"{host['memory_used_gb']:.1f} GB" if host else "–",
@@ -422,7 +422,7 @@ def overview_tab(doc: dict | None, now: float) -> str:
         tile("Against 2 tight players", f"{tag['mean']:+.0f}" if tag else "Not run yet",
              f"± {1.96 * tag['se']:.0f} bb/100" if tag else ""),
     ])
-    tables = strength_doc.get("tables", [])
+    tables = strength_doc.get("tables") or []
     breakdown = ("<table><thead><tr><th>Opponents</th><th class=\"n\">bb/100</th><th class=\"n\">Hands</th></tr></thead><tbody>"
                  + "".join(f'<tr><td>{html.escape(r["table"])}</td><td class="n">{r["mean"]:+.0f} ± {1.96 * r["se"]:.0f}</td>'
                            f'<td class="n">{r["hands"]:,}</td></tr>' for r in tables) + "</tbody></table>") if tables else ""
@@ -549,7 +549,11 @@ def render_static(out: Path, entries_out: Path | None = None, stats_out: Path | 
             doc = None  # the ledger page must still publish
     now = time.time()
     body = machines_tab(entries, [], now, "")
-    overview = overview_tab(doc, now)
+    try:
+        overview = overview_tab(doc, now)
+    except Exception as exc:  # partly filled stats.json: the ledger page must still publish
+        print(f"stats not shown: {exc!r}", file=sys.stderr)
+        doc, overview = None, overview_tab(None, now)
     stamp = datetime.fromtimestamp(now, timezone.utc).strftime("%b %d %H:%M UTC")
     script = SCRIPT.replace("setInterval(() => { if (Date.now() - moved > 15000) location.reload(); }, 15000);", "")
     page = ('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'

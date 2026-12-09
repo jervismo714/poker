@@ -85,7 +85,7 @@ recommended (about 24 commits a day at hourly). Because `main` moves, run `git p
 
 ## Strength and host stats on the hosted dashboard
 On a training computer (e.g. the Oracle VM) run `python cotrain.py stats --every 5` beside the trainer
-(nice 19, so training comes first). Each tick uploads `stats.json` to the `cotrain-data` release: CPU, memory,
+(nice 19, so training comes first; Linux, macOS and Windows with `psutil` installed; run it on one computer only, since two would mix their samples). Each tick uploads `stats.json` to the `cotrain-data` release: CPU, memory,
 swap, uptime, the shared version and situation count, and the strength of each new shared version against the
 fixed `evaluate.py` tables (`--hands`, default 1000 per table, once per version). The `dashboard` workflow reads it
 every 30 minutes and the page is republished at least hourly. The Overview tab shows it; the raw copy is `dashboard/stats.json`.
