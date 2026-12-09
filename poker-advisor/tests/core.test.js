@@ -188,3 +188,31 @@ test('hand descriptions', () => {
   assert.equal(d('7h Kd', 'As 7c 2d'), 'Middle pair');
   assert.match(d('Ah 5h', 'Kh 7h 2d'), /flush draw/);
 });
+
+test('postflop action EVs: fold is 0, call and check follow the pot odds formula, the suggestion is a row', () => {
+  const inp = { hole: C.parseCards('Qd 6c'), board: C.parseCards('3c 5s As 3s'), opponents: 1, pot: 4, toCall: 2, stack: 99, rng: C.mulberry32(2) };
+  const res = C.postflopAdvice(inp);
+  const ev = C.postflopEVs(inp, res);
+  const by = Object.fromEntries(ev.rows.map((r) => [r.key, r.ev]));
+  assert.strictEqual(by.fold, 0);
+  assert.ok(Math.abs(by.call - (res.equity * 6 - 2)) < 1e-9, 'call = equity * (pot + price) - price');
+  assert.strictEqual(ev.baseline, 'fold');
+  const nuts = { ...inp, hole: C.parseCards('Ad Ac'), toCall: 0, pot: 2, rng: C.mulberry32(3) };
+  const r2 = C.postflopAdvice(nuts);
+  const e2 = C.postflopEVs(nuts, r2);
+  const check = e2.rows.find((r) => r.key === 'check').ev;
+  assert.ok(Math.abs(check - r2.equity * 2) < 1e-9, 'check = equity * pot');
+  assert.ok(e2.rows.some((r) => r.key === e2.baseline), 'the suggested bet size is one of the rows');
+  assert.ok(e2.rows.find((r) => r.key === e2.baseline).ev > check, 'betting the nuts beats checking in the model');
+});
+
+test('preflop action EVs: aces facing a raise rate raise > call > fold; the baseline is the suggestion', () => {
+  const inp = { hole: C.parseCards('Ah As'), players: 9, posIndex: 5, bb: 1, stack: 100, facing: 'raise', raiseTo: 3, callers: 0, rng: C.mulberry32(5) };
+  const res = C.preflopAdvice(inp);
+  const ev = C.preflopEVs(inp, res);
+  const by = Object.fromEntries(ev.rows.map((r) => [r.key, r.ev]));
+  assert.ok(by.raise > by.call && by.call > by.fold, JSON.stringify(by));
+  assert.strictEqual(ev.baseline, 'raise');
+  const trash = C.preflopEVs({ ...inp, hole: C.parseCards('7d 2c'), rng: C.mulberry32(5) }, C.preflopAdvice({ ...inp, hole: C.parseCards('7d 2c') }));
+  assert.ok(trash.rows.find((r) => r.key === 'call').ev < 0, '72o calling a raise loses');
+});
