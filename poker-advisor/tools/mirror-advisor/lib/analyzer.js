@@ -8,6 +8,8 @@ const hudReader = require('../../../src/hud.js');
 const {buildSpot, advise, summarize, POSITIONS, PROFILES} = require('./advice.js');
 const {diagnose} = require('./diagnose.js');
 const {isBlank} = require('./frame.js');
+const {readReveal} = require('./showdown.js');
+const {profileForSpot} = require('./villain.js');
 
 const WAITING = {status: 'waiting', message: 'Looking for the table…'};
 const MIN_WIDTH = 850; // below this the scanner stops reading hole cards (SCANNER.md probes)
@@ -37,7 +39,8 @@ const handKey = (hole) => (hole.length === 2 && hole.every((c) => c.rank && c.su
 
 class Analyzer {
   /** `settings`: {position, profile, players, iterations}; position and profile can change live via `configure`. */
-  constructor(settings = {}) {
+  constructor(settings = {}, {profiler = null} = {}) {
+    this.profiler = profiler; // an OpponentProfiler, or null for no opponent tracking
     this.settings = {iterations: 5000, position: 'BTN', profile: 'normal', ...settings};
     for (const key of Object.keys(CHOICES)) this.settings[key] = checkSetting(key, this.settings[key]);
     this.state = WAITING;
@@ -73,7 +76,23 @@ class Analyzer {
     const before = this.tracker.hands;
     const {seats, actions} = this.tracker.observe({seats: seen, boardCount: cards.board.filter((c) => c.rank || c.suit).length, handKey: handKey(cards.hole)});
     if (this.tracker.hands !== before) this.overrides = []; // a new hand: hand-set seats no longer apply
+    if (this.profiler) this.track(img, seats, actions, cards);
     return this.advance({cards, amounts, seats, actions, heroTurn, notes: badge.notes, size: {width: img.width, height: img.height}});
+  }
+
+  /** Feeds the opponent profiler this frame: what each seat did, and any hole cards turned face up. */
+  track(img, seats, actions, cards) {
+    const profiler = this.profiler;
+    const boardCount = cards.board.filter((c) => c.rank || c.suit).length;
+    profiler.observe({hand: this.tracker.hands, seats, actions, boardCount});
+    const showdown = boardCount >= 3 || actions.some((a) => a && a.action === 'allin');
+    if (!showdown) return;
+    const taken = [...cards.hole, ...cards.board].filter((c) => c.rank && c.suit).map((c) => c.rank + c.suit);
+    for (const s of seats) {
+      if (s.hero || s.hasCards || !s.plate || profiler.shownAlready(s.x, s.y)) continue; // face-down cards or none: nothing to read
+      const shown = readReveal(img, s, taken);
+      if (shown) profiler.reveal(s.x, s.y, shown);
+    }
   }
 
   /** Debounces one reading of the table (cards, amounts, seats): advises once it has been seen twice in a row. */
@@ -88,7 +107,42 @@ class Analyzer {
   }
 
   spotFor({cards, amounts, seats, actions, heroTurn, notes, size}) {
-    return buildSpot(cards, amounts, seats, {...this.settings, heroTurn, notes, handSet: this.overrides.length > 0}, actions && this.applyOverrides(seats, actions), size);
+    const acts = actions && this.applyOverrides(seats, actions);
+    const {profile, notes: readNotes} = this.opponentRead(seats, acts);
+    return buildSpot(cards, amounts, seats, {...this.settings, profile, profileNotes: readNotes, heroTurn, notes, handSet: this.overrides.length > 0}, acts, size);
+  }
+
+  /** The profile to advise against: a read of the opponents still in the hand when they have enough hands counted, else the setting. */
+  opponentRead(seats, actions) {
+    if (!this.profiler || !actions) return {profile: this.settings.profile, notes: []};
+    const stats = this.profiler.statsAt(seats.filter((s) => !s.hero));
+    const villains = seats.filter((s) => !s.hero).map((s, n) => ({n: n + 1, s, stats: stats[n]}));
+    const live = villains.filter(({s}) => { const a = actions[seats.indexOf(s)]; return a && a.action !== 'fold'; });
+    return profileForSpot(live.map((v) => ({stats: v.stats, label: this.profiler.find(v.s.x, v.s.y)?.nickname || `Player ${v.n}`})), this.settings.profile);
+  }
+
+  /** What the overlay shows about each opponent (left to right, like "Player n"): counted habits, or null for a new seat. */
+  profilingView() {
+    if (!this.profiler || !this.read) return [];
+    return this.profiler.statsAt(this.read.seats.filter((s) => !s.hero)).map((st, i) => st && {
+      n: i + 1, nickname: st.nickname, hands: st.hands, reliable: st.reliable, vpip: st.vpip, pfr: st.pfr, threeBet: st.threeBet,
+      cbet: st.cbet, af: st.af, showdown: st.showdown,
+    });
+  }
+
+  /** Names opponent `n` (a nickname shown instead of "Player n"; the screen's names are not read). */
+  setNickname(n, name) {
+    const seat = this.profiler && this.read && this.read.seats.filter((s) => !s.hero)[n - 1];
+    if (!seat) throw new Error(`no opponent ${n} to name`);
+    this.profiler.setNickname(seat.x, seat.y, name);
+    return this.read ? this.publish(this.spotFor(this.read)) : this.state;
+  }
+
+  /** Forgets everything counted about the opponents, now. */
+  wipeProfiles() {
+    if (!this.profiler) throw new Error('opponent tracking is off');
+    this.profiler.wipe();
+    return this.read ? this.publish(this.spotFor(this.read)) : this.state;
   }
 
   /** The tracker's actions with the person's hand-set seats on top (opponent n = n-th non-hero seat). */
@@ -125,7 +179,7 @@ class Analyzer {
 
   publish(spot) {
     const advice = spot.status === 'ready' ? advise(spot, this.settings) : null;
-    this.state = {...summarize(spot, advice), problems: this.read ? diagnose(this.read) : [], at: Date.now()};
+    this.state = {...summarize(spot, advice), profiling: this.profilingView(), problems: this.read ? diagnose(this.read) : [], at: Date.now()};
     return this.state;
   }
 
