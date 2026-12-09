@@ -40,6 +40,8 @@
   select { background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; font: inherit; }
   .opp { display: inline-block; margin: 3px 6px 3px 0; padding: 3px 10px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); font-size: 13px; }
   .opp.unknown { border-color: var(--warn); color: var(--warn); } .opp.guess { border-style: dashed; color: var(--dim); }
+  #problems { color: var(--warn); margin: 8px 0 0; padding-left: 18px; font-size: 13px; } #problems:empty { display: none; }
+  #frozen { color: var(--bad); font-weight: 600; margin-top: 8px; display: none; }
   #stale { color: var(--warn); display: none; margin-top: 10px; font-weight: 600; }
 </style></head><body>
 <div id="cards" class="muted">—</div>
@@ -48,6 +50,8 @@
 <ul id="why"></ul><div id="ev"></div>
 <div id="opps"></div>
 <small id="assume"></small>
+<ul id="problems"></ul>
+<div id="frozen"></div>
 <div class="row">
   <span id="seat" hidden>You are <b></b> <span>(read from the dealer button)</span></span>
   <label id="posLabel">You are <select id="position"></select></label>
@@ -72,7 +76,10 @@ function cardSvg(rank, suit) {
 }
 const cardRow = (str) => String(str || '').split(/\s+/).filter(Boolean).map((c) => cardSvg(c[0], c[1])).join('');
 const actOf = (label) => (/^fold/i.test(label) ? 'FOLD' : /^(call|check|complete|limp)/i.test(label) ? 'CALL' : 'RAISE');
-function render({state: s, settings}) {
+let frameAt = null, skew = 0;
+function render({state: s, settings, frameAt: f, now}) {
+  frameAt = f; skew = now ? Date.now() - now : 0;
+  $('problems').innerHTML = (s.problems || []).map((p) => `<li>${text(p)}</li>`).join('');
   $('position').value = settings.position || 'BTN'; $('profile').value = settings.profile || 'normal';
   const fromButton = s.status === 'ready' && s.position && s.position.fromButton;
   $('seat').hidden = !fromButton; $('posLabel').hidden = fromButton;
@@ -103,6 +110,11 @@ function oppsHtml(list) {
 }
 $('opps').onchange = (e) => { if (e.target.dataset.n && e.target.value) fetch('/seat', {method: 'POST', body: JSON.stringify({n: +e.target.dataset.n, action: e.target.value})}); };
 $('ev').onclick = (e) => { const b = e.target.closest('.ev'); if (b) b.setAttribute('aria-expanded', b.getAttribute('aria-expanded') !== 'true'); };
+setInterval(() => { // frames stopped arriving: the mirror is frozen, the phone locked or the window hidden
+  const age = frameAt ? (Date.now() - skew - frameAt) / 1000 : 0;
+  $('frozen').style.display = age > 4 ? 'block' : 'none';
+  $('frozen').textContent = `No new picture for ${Math.round(age)}s: is the phone unlocked and the mirror window visible?`;
+}, 1000);
 const push = () => fetch('/config', {method: 'POST', body: JSON.stringify({position: $('position').value, profile: $('profile').value})});
 $('position').onchange = $('profile').onchange = push;
 const es = new EventSource('/events');

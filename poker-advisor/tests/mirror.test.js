@@ -142,7 +142,7 @@ test('pause drops the old advice, and the same hand is advised again when frames
 });
 
 test('a window narrower than the scanner can read asks to be enlarged', () => {
-  const small = {width: MIN_WIDTH - 1, height: 1800, data: new Uint8ClampedArray((MIN_WIDTH - 1) * 1800 * 4)};
+  const small = {width: MIN_WIDTH - 1, height: 1800, data: new Uint8ClampedArray((MIN_WIDTH - 1) * 1800 * 4).fill(90)};
   assert.match(new Analyzer().analyze(small).message, /Window too small/);
 });
 
@@ -187,4 +187,107 @@ test('Analyzer: a frame that stops moving still gets advised once fed again (the
   assert.ok(analyzer.settled);
   assert.strictEqual(state.shown.hole, 'Ks Tc');
   assert.strictEqual(state.shown.board, '2d 5h 5c');
+});
+
+// ---- speed + reliability pass ----
+const {diagnose} = require('../tools/mirror-advisor/lib/diagnose.js');
+const {isBlank} = require('../tools/mirror-advisor/lib/frame.js');
+const {runLoop, CONFIRM_DELAY_MS, RESCAN_MS} = require('../tools/mirror-advisor/lib/loop.js');
+const amountsReader = require('../src/amounts.js');
+const seatsReader = require('../src/seats.js');
+
+const readFrame = (img) => { const cards = scan(img); return {cards, amounts: amountsReader.read(img, cards), seats: seatsReader.readSeats(img, cards)}; };
+const COVERED = decodePng(path.join(__dirname, 'fixtures', 'mirror-quicktime-controls-over-hand.png'));
+const FLOP = decodePng(path.join(__dirname, 'fixtures', 'mirror-pokerstars-5c2s-Qc7c4sKd.png'));
+
+test('diagnose: a fully read table has no problems', () => {
+  assert.deepStrictEqual(diagnose(readFrame(FLOP)), []);
+});
+
+test('diagnose: QuickTime controls over the hand (real frame) say so instead of "no hand"', () => {
+  const problems = diagnose(readFrame(COVERED));
+  assert.match(problems[0], /board is visible but your cards are not.*mouse pointer/);
+  assert.strictEqual(new Analyzer().analyze(COVERED), null); // first look only; second confirms
+  const state = (() => { const a = new Analyzer(); a.analyze(COVERED); return a.analyze(COVERED); })();
+  assert.ok(state.problems.some((p) => /mouse pointer/.test(p)), 'problem reaches the overlay state');
+});
+
+test('diagnose names each unread piece', () => {
+  const read = {cards: {hole: [{rank: '5', suit: null}, {rank: 'K', suit: 's'}], board: [{rank: 'Q', suit: 'c'}, {rank: '7', suit: null}, {rank: '4', suit: 's'}]},
+    amounts: {pot: null, toCall: null, hero: {value: 100, unit: 'chips'}}, seats: [{hero: false, backsUnclear: true}]};
+  const text = diagnose(read).join('\n');
+  for (const re of [/card 1 \(suit\)/, /Board only partly read: card 2/, /chips, not big blinds/, /No seats|Your seat was not found/, /card backs are unclear/]) assert.match(text, re);
+  assert.deepStrictEqual(diagnose({cards: {hole: [], board: []}, amounts: {}, seats: []}).slice(0, 2).map((p) => p.slice(0, 25)), ['Your cards were not found', 'Your stack was not read.']);
+});
+
+test('a black picture is reported as black, not as "window too small"', () => {
+  const black = {width: 700, height: 480, data: new Uint8ClampedArray(700 * 480 * 4)};
+  assert.ok(isBlank(black) && !isBlank(TABLE));
+  assert.match(new Analyzer().analyze(black).message, /picture is black/);
+});
+
+test('fingerprint moves when only a small label changes', () => {
+  const copy = {...FLOP, data: new Uint8ClampedArray(FLOP.data)};
+  const before = fingerprint(copy);
+  for (let y = 1000; y < 1014; y += 2) for (let x = 300; x < 330; x += 3) copy.data[(y * copy.width + x) * 4] ^= 0x80;
+  assert.notStrictEqual(fingerprint(copy), before);
+});
+
+/** A fake clock + frame source for the capture loop. `frames[i]` is the capture at tick i (an Error throws). */
+function harness(frames, {analyzerSettled = true, interval = 500, windowsList = [{id: 7, owner: 'QuickTime Player', title: 'Movie Recording', layer: 0, w: 400, h: 900}], listDelay = 0} = {}) {
+  let t = 0, i = 0, listCalls = 0; const sleeps = [], broadcasts = [], logs = [], signal = {stopped: false};
+  const analyzer = new Analyzer();
+  const windows = {
+    listWindows: async () => { listCalls++; t += listDelay; return windowsList; },
+    pickWindow: (list) => list[0] || null,
+    captureWindow: async () => { const f = frames[Math.min(i++, frames.length - 1)]; t += 50; if (f instanceof Error) throw f; return f; },
+  };
+  const deps = {analyzer, broadcast: (s) => broadcasts.push(s), windows, prepareFrame: (x) => x, fingerprint: (x) => x.id, now: () => t, log: (m) => logs.push(m),
+    sleep: async (ms) => { sleeps.push(ms); t += ms; if (i >= frames.length + 1 || sleeps.length > 40) signal.stopped = true; }};
+  return {deps, signal, sleeps, broadcasts, logs, analyzer, listCalls: () => listCalls, run: () => runLoop(deps, {interval, trimTop: 0}, signal)};
+}
+
+const still = () => ({id: 'a', width: 10, height: 10, data: new Uint8ClampedArray(400).fill(80)});
+
+test('loop: frame time counts toward the interval', async () => {
+  const h = harness([still()], {interval: 500});
+  Object.defineProperty(h.analyzer, 'settled', {get: () => true});
+  await h.run();
+  assert.strictEqual(h.sleeps[0], 450, 'captured in 50 ms, so only 450 ms remain of the 500 ms interval');
+});
+
+test('loop: while a new reading waits for its second look, the next frame is taken fast', async () => {
+  const h = harness([still()], {interval: 500});
+  Object.defineProperty(h.analyzer, 'settled', {get: () => false});
+  h.analyzer.analyze = () => null;
+  await h.run();
+  assert.ok(h.sleeps.length && h.sleeps.every((ms) => ms <= CONFIRM_DELAY_MS), `waits: ${h.sleeps.slice(0, 4)}`);
+});
+
+test('loop: an unchanged frame is skipped, but still re-scanned every RESCAN_MS', async () => {
+  const h = harness([still()], {interval: 500});
+  let scans = 0, t = 0;
+  Object.defineProperty(h.analyzer, 'settled', {get: () => true});
+  h.analyzer.analyze = () => { scans++; return null; };
+  h.deps.now = () => t;
+  h.deps.sleep = async (ms) => { t += ms + 50; if (t > 6000) h.signal.stopped = true; }; // 50 ms to capture + the wait
+  await h.run();
+  assert.ok(scans >= 2 && scans <= 6, `scans over 6 s of an unchanged picture (about one per ${RESCAN_MS} ms): ${scans}`);
+});
+
+test('loop: a capture failure shows the reason, relists windows at once, and recovers', async () => {
+  const ok = {id: 'a', width: 10, height: 10, data: new Uint8ClampedArray(400).fill(80)};
+  const h = harness([ok, new Error('screencapture failed: could not create image'), ok]);
+  await h.run();
+  const failure = h.analyzer.state;
+  assert.ok(h.logs.some((m) => /grant Screen Recording/.test(m)));
+  assert.ok(h.listCalls() >= 2, 'window list re-read after the failure');
+  assert.ok(failure.status === 'waiting');
+});
+
+test('loop: no window found says so once and keeps looking', async () => {
+  const h = harness([{id: 'x', width: 10, height: 10, data: new Uint8ClampedArray(400)}], {windowsList: []});
+  await h.run();
+  assert.strictEqual(h.logs.filter((m) => /No mirrored iPhone window/.test(m)).length, 1);
+  assert.match(h.analyzer.state.message, /No mirrored iPhone window/);
 });
