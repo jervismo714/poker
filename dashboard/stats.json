@@ -1,12 +1,12 @@
 {
  "host": {
-  "at": 1796822902.6199741,
+  "at": 1796828505.8359032,
   "cores": 2,
-  "cpu_percent": 50.0,
+  "cpu_percent": 100.0,
   "memory_total_gb": 11.65,
-  "memory_used_gb": 4.09,
+  "memory_used_gb": 6.14,
   "swap_used_gb": 0.0,
-  "uptime_seconds": 45109
+  "uptime_seconds": 50712
  },
  "host_history": [
   {
@@ -200,14 +200,122 @@
    "cpu_percent": 50.0,
    "memory_used_gb": 4.09,
    "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796823211.578865,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 6.64,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796823520.232856,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 6.78,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796823829.0138488,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 6.83,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796824139.1058562,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 6.94,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796824447.8718443,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 4.92,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796824757.9128528,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 7.01,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796825068.0967722,
+   "cpu_percent": 53.73,
+   "memory_used_gb": 7.39,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796825377.400111,
+   "cpu_percent": 0.5,
+   "memory_used_gb": 3.19,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796825720.4129848,
+   "cpu_percent": 50.5,
+   "memory_used_gb": 7.01,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796826029.6418672,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 6.49,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796826339.4198475,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 4.5,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796826648.2758772,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 6.74,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796826957.353858,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 4.72,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796827267.3708584,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 6.93,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796827577.1888597,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 6.98,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796827887.4488559,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 7.17,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796828196.9278762,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 5.66,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796828505.8359032,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 6.14,
+   "swap_used_gb": 0.0
   }
  ],
  "pool": {
   "contributors": 2,
-  "created": "2026-12-09T13:02:14+00:00",
-  "infosets": 2597618,
-  "iterations": 5234700,
-  "version": 6
+  "created": "2026-12-09T14:08:14+00:00",
+  "infosets": 2606663,
+  "iterations": 5533900,
+  "version": 7
  },
  "slumbot": null,
  "strength": {
@@ -216,7 +324,7 @@
    "source": "first version scored",
    "version": 5
   },
-  "at": 1796821662.8916876,
+  "at": 1796825718.3619044,
   "history": [
    {
     "at": 1796813259.0341277,
@@ -252,43 +360,62 @@
     "mean": -3.89,
     "se": 26.68,
     "version": 6
+   },
+   {
+    "anchor_mean": -7.58,
+    "anchor_se": 24.0,
+    "anchor_version": 5,
+    "at": 1796825718.3618386,
+    "hands": 1000,
+    "iterations": 5533900,
+    "mean": -5.78,
+    "se": 25.39,
+    "version": 7
    }
   ],
   "tables": [
    {
     "fallback": 0.0,
     "hands": 1000,
-    "mean": -3.89,
+    "mean": -5.78,
     "role": "rule",
-    "se": 26.68,
+    "se": 25.39,
     "table": "2 TAG"
    },
    {
     "fallback": 0.003,
     "hands": 1000,
-    "mean": 469.18,
+    "mean": 436.16,
     "role": "rule",
-    "se": 52.43,
+    "se": 52.2,
     "table": "2 stations"
    },
    {
     "fallback": 0.0,
     "hands": 1000,
-    "mean": 234.99,
+    "mean": 335.42,
     "role": "rule",
-    "se": 50.61,
+    "se": 56.22,
     "table": "2 random"
    },
    {
     "fallback": 0.0,
     "hands": 1000,
-    "mean": 38.28,
+    "mean": -7.58,
     "role": "anchor",
-    "se": 22.77,
+    "se": 24.0,
     "table": "vs anchor (v5)"
+   },
+   {
+    "fallback": 0.0,
+    "hands": 1000,
+    "mean": -25.89,
+    "role": "previous",
+    "se": 21.53,
+    "table": "vs previous (v6)"
    }
   ],
-  "version": 6
+  "version": 7
  },
- "updated": "2026-12-09T13:28:22+00:00"
+ "updated": "2026-12-09T15:01:45+00:00"
 }
