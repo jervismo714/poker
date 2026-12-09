@@ -45,3 +45,14 @@ def test_static_page_not_written_when_github_unreachable(monitor, monkeypatch, t
     with pytest.raises(SystemExit):
         monitor.render_static(tmp_path / "index.html")
     assert not (tmp_path / "index.html").exists()
+
+
+def test_static_page_before_cotraining_started(monitor, monkeypatch, tmp_path):
+    monkeypatch.setattr(github, "find_token", lambda: "x")
+
+    def not_started(release, workdir):
+        raise github.GitHubError("co-training has not been started yet: run `python cotrain.py init`")
+
+    monkeypatch.setattr(workflow, "ledger_snapshot", not_started)
+    monitor.render_static(tmp_path / "index.html")
+    assert "No contributions yet" in (tmp_path / "index.html").read_text()

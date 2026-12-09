@@ -483,12 +483,17 @@ def render_static(out: Path, entries_out: Path | None = None) -> None:
     import tempfile
     from multiway_cfr.cotrain import workflow
     from multiway_cfr.cotrain.__main__ import DEFAULT_REPO, TAG
-    from multiway_cfr.cotrain.github import Release, find_token
+    from multiway_cfr.cotrain.github import GitHubError, Release, find_token
     os.environ["TZ"] = "UTC"
     time.tzset()
     with tempfile.TemporaryDirectory() as work:
-        entries = workflow.ledger_snapshot(Release(os.environ.get("COTRAIN_REPO", DEFAULT_REPO), TAG, find_token()),
-                                           Path(work))
+        try:
+            entries = workflow.ledger_snapshot(Release(os.environ.get("COTRAIN_REPO", DEFAULT_REPO), TAG, find_token()),
+                                               Path(work))
+        except GitHubError as exc:
+            if "has not been started" not in str(exc):  # no release yet just means nobody has contributed
+                raise
+            entries = []
     now = time.time()
     body = machines_tab(entries, [], now, "")
     stamp = datetime.fromtimestamp(now, timezone.utc).strftime("%b %d %H:%M UTC")
