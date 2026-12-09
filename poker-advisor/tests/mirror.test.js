@@ -172,3 +172,18 @@ test('overlay server: serves the page, streams state, rejects settings from othe
     server.close();
   }
 });
+
+test('Analyzer: a frame that stops moving still gets advised once fed again (the stale-advice bug)', () => {
+  const analyzer = new Analyzer({iterations: 300});
+  const preflop = decodePng(path.join(__dirname, 'fixtures', 'clubgg-QsTd-preflop.png'));
+  const flop = decodePng(path.join(__dirname, 'fixtures', 'mirror-clubgg-KsTc-2d5h5c-flop.png'));
+  analyzer.analyze(preflop); analyzer.analyze(preflop);
+  assert.ok(analyzer.settled);
+  analyzer.analyze(preflop); // last animation frame, then the screen stops changing
+  analyzer.analyze(flop);
+  assert.ok(!analyzer.settled, 'a new reading waits for its confirming look');
+  const state = analyzer.analyze(flop); // the live loop re-feeds the unchanged frame while unsettled
+  assert.ok(analyzer.settled);
+  assert.strictEqual(state.shown.hole, 'Ks Tc');
+  assert.strictEqual(state.shown.board, '2d 5h 5c');
+});
