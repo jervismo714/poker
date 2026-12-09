@@ -24,13 +24,12 @@ import argparse
 import gzip
 import json
 import lzma
-import pickle
 import struct
 from collections import defaultdict
 from dataclasses import asdict
 from pathlib import Path
 
-from . import abstraction
+from . import abstraction, safe_pickle
 from .game import Config
 from .train import _config
 
@@ -45,7 +44,7 @@ UNIFORM_TOLERANCE = 0.5 / 255
 def load_pickle(path: Path) -> dict:
     opener = lzma.open if path.suffix == ".xz" else open
     with opener(path, "rb") as f:
-        return pickle.load(f)
+        return safe_pickle.loads(f.read())
 
 
 def _quantise(probs: list[float]) -> bytes:

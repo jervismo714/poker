@@ -270,8 +270,9 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     const its = /^\d+$/.test(stampEl.dataset.iterations) ? ` · ${new Intl.NumberFormat('en', {notation: 'compact', maximumFractionDigits: 2}).format(+stampEl.dataset.iterations)} iterations` : '';
     stampEl.textContent = `Bot last updated ${localTime(new Date(+stampEl.dataset.time * 1000))}${its}`;
   }
+  const botStamp = stampEl.textContent ? ` · ${stampEl.textContent}` : '';
   const builtEl = document.getElementById('built');
-  if (/^\d{4}-/.test(builtEl.dataset.built)) builtEl.textContent = `Page updated ${localTime(new Date(builtEl.dataset.built))}`;
+  if (/^\d{4}-/.test(builtEl.dataset.built)) builtEl.textContent = `Page updated ${localTime(new Date(builtEl.dataset.built))}${botStamp}`;
   const $ = (id) => document.getElementById(id);
   const SEATS = ['BTN', 'SB', 'BB'];
   const bb = (chips, cfg) => +(chips / cfg.big_blind).toFixed(2);

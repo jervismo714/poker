@@ -31,7 +31,7 @@ def test_static_page_lists_machines(monitor, monkeypatch, tmp_path):
     out = tmp_path / "site" / "index.html"
     monitor.render_static(out, tmp_path / "ledger.json")
     page = out.read_text()
-    assert "c1a2b3c4" in page and "UTC" in page and "location.reload" not in page
+    assert "c1a2b3c4" in page and "Paris" in page and "Singapore" in page and "UTC" not in page and "location.reload" not in page
     assert json.loads((tmp_path / "ledger.json").read_text())[0]["who"] == "c1a2b3c4"
 
 
@@ -56,3 +56,11 @@ def test_static_page_before_cotraining_started(monitor, monkeypatch, tmp_path):
     monkeypatch.setattr(workflow, "ledger_snapshot", not_started)
     monitor.render_static(tmp_path / "index.html")
     assert "No contributions yet" in (tmp_path / "index.html").read_text()
+
+
+def test_both_shows_paris_and_singapore(monitor):
+    from datetime import datetime, timezone
+    winter = datetime(2026, 12, 9, 11, 15, tzinfo=timezone.utc)
+    assert monitor.both(winter) == "12:15 Paris · 19:15 Singapore"
+    assert monitor.both(datetime(2026, 12, 9, 20, 0, tzinfo=timezone.utc), date=True) == "Dec 09 21:00 Paris · Dec 10 04:00 Singapore"
+    assert monitor.both(winter.timestamp()) == "12:15 Paris · 19:15 Singapore"
