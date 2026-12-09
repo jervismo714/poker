@@ -385,3 +385,18 @@ test('short-stack override stays off above 15bb and for trash', () => {
   const r2 = C.preflopAdvice(trash);
   assert.strictEqual(C.reconcilePreflop(trash, r2, C.preflopEVs(trash, r2)), r2);
 });
+
+test('short-stack override: junk stays Fold when the opener is pot-committed or callers are behind', () => {
+  const base = { players: 6, posIndex: 5, bb: 1, stack: 8, facing: 'raise', raiseTo: 3, iterations: 1500, rng: C.mulberry32(3) };
+  for (const [name, extra, hands] of [
+    ['BB 8bb vs 3bb', {}, ['7d 2c', '3d 2c', 'Qd 2c', 'Jd 2c']],
+    ['BB 10bb vs 3bb + 3 callers, loose', { players: 9, posIndex: 8, stack: 10, callers: 3, profile: 'loose' }, ['7d 2c', 'Qd 2c']],
+    ['BB 15bb vs 6bb open', { stack: 15, raiseTo: 6 }, ['7d 2s', '5d 2c']],
+  ]) {
+    for (const h of hands) {
+      const inp = { ...base, ...extra, hole: C.parseCards(h) };
+      const res = C.preflopAdvice(inp);
+      assert.strictEqual(C.reconcilePreflop(inp, res, C.preflopEVs(inp, res)).action, res.action, `${name}: ${h} stays ${res.action}`);
+    }
+  }
+});

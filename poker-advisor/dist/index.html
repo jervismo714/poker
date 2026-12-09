@@ -232,7 +232,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       <li>It ignores position postflop, stack-to-pot ratio beyond all-in cases, and player history. Treat it as a second opinion, not an oracle.</li>
     </ul>
   </details>
-<footer id="built" data-built="2026-12-09T20:10Z"></footer>
+<footer id="built" data-built="2026-12-09T20:29Z"></footer>
 <footer><a href="../../dashboard/">Training dashboard →</a></footer>
 </main>
 <div class="sheet hidden" id="cardSheet" role="dialog" aria-modal="true" aria-label="Pick a card"><div class="padCard cardCard">
@@ -759,6 +759,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   const SIZE_FRACS = [1 / 3, 0.5, 2 / 3, 0.75, 1, 1.25, 1.5, 2]; // postflop bet sizes tried in the ladder, as fractions of the pot
   const JAM_ROW_SPR = 2; // facing a bet, an all-in row is shown only below this stack-to-pot ratio (or when it is the suggestion)
   const FACING_FOLD = 0.8; // a player who already bet folds less to a raise
+  const PRICE_FOLD = 1.2; // facing a raise: the opener folds to a re-raise about this many times the share their pot odds ask of them
   const REALIZE = 0.9; // preflop: a hand realises about this share of its raw equity when it is not the aggressor in position
   // Opening a pot: the blinds defend far more often than players with position on the field, so folding is not
   // (1 - call%) per player, and the range that calls is as wide as the defence frequency (a big blind defending
@@ -913,7 +914,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       const R2 = Math.min(stack, reRaiseMult * R);
       const callRaise = eqVs([reRaiseRange]) * (pot + (R2 - posted) + (R2 - theirBet)) - (R2 - posted);
       return { key: R >= stack ? 'allin' : 'raise', amount: R, label: R >= stack ? `All-in ${bbLabel(stack)}` : `Raise to ${bbLabel(R)}`,
-        ev: aggressiveEV({ pAll: fold, pot, reRaise: R >= stack ? 0 : reRaise, eqCalled: eqVs(calledRanges, R >= stack ? 1 : calledRealize), // nobody can re-raise a jam // a called jam has no postflop left to realise
+        ev: aggressiveEV({ pAll: fold, pot, reRaise: R >= stack ? 0 : reRaise, eqCalled: eqVs(calledRanges, R >= stack ? 1 : calledRealize), // nobody can re-raise a jam; a called jam has no postflop left to realise
           finalPot: pot + add + (R - theirBet), put: add, reRaiseEV: Math.max(-add, callRaise) }) };
     };
 
@@ -952,15 +953,20 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       rows.push({ key: 'call', label: `Call ${bbLabel(cost)}`, ev: eqVs([vs, ...Array(callers).fill(30)]) * (pot + cost) - cost });
       if (raiseTo < stack) {
         const size = res.action === 'RAISE' || res.action === 'ALL-IN' ? res.amount : (posIndex >= players - 3 ? 3 : 4) * raiseTo;
-        const add = Math.min(size, stack) - posted;
-        const scale = Math.min(1, (1.5 * pot) / Math.max(add, 1e-9)); // a bigger re-raise is folded to less often
-        const fold = Math.min(0.6, (1 - cont / vs) * scale) * Math.pow(0.7 * scale, callers) * Math.pow(1 - P.continue / 100, behind);
         const reRaiseShare = facing === 'raise' ? P.fourBet / P.continue : 0.5, reRaiseRange = facing === 'raise' ? P.fourBet : P.fourBet / 2;
-        rows.push(raiseRow(size, pot, raiseTo, fold, reRaiseShare, [cont], reRaiseRange, 2.3));
-        ladderAt = (R) => {
-          const sh = sizeShift(Math.min(R, stack) - posted, add);
-          return raiseRow(R, pot, raiseTo, 1 - Math.min(1, (1 - fold) * sh.cont), reRaiseShare, [Math.max(2, cont * sh.range)], reRaiseRange, 2.3);
+        // Priced at one size: the opener folds less the better the price they are getting (a jam into a pot-committed
+        // opener is called by most of their range), and the callers behind can call too.
+        const rowAt = (R) => {
+          const add = Math.min(R, stack) - posted;
+          const scale = Math.min(1, (1.5 * pot) / Math.max(add, 1e-9)); // a bigger re-raise is folded to less often
+          const price = Math.max(Math.min(R, stack) - raiseTo, 0) / (pot + add + Math.max(Math.min(R, stack) - raiseTo, 0)); // the opener's pot odds to call
+          const first = Math.min(0.6, (1 - cont / vs) * scale, PRICE_FOLD * price);
+          const callPct = Math.max(cont, vs * (1 - first));
+          const fold = first * Math.pow(0.7 * scale, callers) * Math.pow(1 - P.continue / 100, behind);
+          return raiseRow(R, pot, raiseTo, fold, reRaiseShare, [callPct, ...Array(callers).fill(30)], reRaiseRange, 2.3);
         };
+        rows.push(rowAt(size));
+        ladderAt = rowAt;
         ladderTags = [...REPEAT_MULTS.map((m) => [`${m}x`, m * raiseTo]), ['pot', raiseTo + pot + cost]];
       }
       baseline = { FOLD: 'fold', CALL: 'call', RAISE: 'raise', 'ALL-IN': 'allin' }[res.action];
