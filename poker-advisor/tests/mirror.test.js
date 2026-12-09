@@ -84,8 +84,8 @@ test('preflop: the small blind in an unopened pot is not facing a limp', () => {
   const seats = [seat({hero: true}), seat({bet: 1})];
   const spot = buildSpot({hole, board: []}, {pot: null, toCall: BB(0.5), hero: BB(100), others: [BB(100)]}, seats, {position: 'SB/BTN'});
   assert.strictEqual(spot.inp.facing, 'none');
-  const limped = buildSpot({hole, board: []}, {pot: null, toCall: BB(0.5), hero: BB(100), others: [BB(100)]}, [seat({hero: true}), seat({bet: 3})]);
-  assert.strictEqual(limped.inp.facing, 'raise');
+  const raised = buildSpot({hole, board: []}, {pot: null, toCall: BB(0.5), hero: BB(100), others: [BB(100)]}, [seat({hero: true}), seat({bet: 3})]);
+  assert.strictEqual(raised.inp.facing, 'raise');
 });
 
 test('Analyzer advises only after a reading repeats, and re-advises when the position changes', () => {
@@ -99,6 +99,20 @@ test('Analyzer advises only after a reading repeats, and re-advises when the pos
   const moved = analyzer.configure({position: 'UTG'});
   assert.match(moved.assumptions.join(' '), /you are SB\/BTN/); // heads-up: no UTG seat, falls back to the button
   assert.strictEqual(moved.street, 'preflop');
+});
+
+test('a raise arriving with the same cards is re-advised', () => {
+  const analyzer = new Analyzer({iterations: 300});
+  const cards = {hole: [card('Q', 's'), card('T', 'd')], board: []};
+  const amounts = {pot: null, toCall: BB(0.5), hero: BB(100), others: [BB(100)]};
+  const table = (bet) => ({cards, amounts, seats: [seat({hero: true}), seat({bet})]});
+  assert.strictEqual(analyzer.advance(table(1)), null);
+  const unopened = analyzer.advance(table(1));
+  assert.strictEqual(unopened.headline, 'Raise to 3');
+  assert.strictEqual(analyzer.advance(table(3)), null);
+  const facingRaise = analyzer.advance(table(3));
+  assert.ok(facingRaise, 'advice must change when only the action changes');
+  assert.notStrictEqual(facingRaise.headline, unopened.headline);
 });
 
 test('an unknown profile or position is rejected and changes nothing, so advice keeps working', () => {

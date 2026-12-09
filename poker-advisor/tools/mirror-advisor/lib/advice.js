@@ -55,6 +55,8 @@ function buildSpot(scan, amounts, seats, opts = {}) {
   if (!board.length) {
     const pos = pickPosition(players, opts.position);
     assumptions.push(`you are ${pos.name} (the table's dealer button is not read)`);
+    if (!derived) assumptions.push(seated ? 'no opponent seen holding cards: treated as unopened' : 'no raise seen (seats not read)');
+    else if (derived.facing === 'none') assumptions.push('limpers not detected (1BB chips read as blinds)');
     const {opps, ...facing} = derived || {facing: 'none'};
     return {status: 'ready', kind: 'preflop', inp: {...common, players, posIndex: pos.index, bb: 1, stack, ...facing}, assumptions, shown};
   }

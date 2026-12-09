@@ -31,9 +31,14 @@ class Analyzer {
   analyze(img) {
     if (img.width < MIN_WIDTH) return this.pause(`Window too small (${img.width}px wide): enlarge the mirror window to at least ${MIN_WIDTH}px (about half the screen height on a Retina Mac).`);
     const cards = scan(img);
-    this.read = {cards, amounts: amountsReader.read(img, cards), seats: seatsReader.readSeats(img, cards)};
-    const spot = this.spotFor(this.read);
-    const key = JSON.stringify([spot.status, spot.shown, spot.reason, spot.inp && [spot.inp.pot, spot.inp.toCall, spot.inp.stack, spot.inp.players, spot.inp.opponents]]);
+    return this.advance({cards, amounts: amountsReader.read(img, cards), seats: seatsReader.readSeats(img, cards)});
+  }
+
+  /** Debounces one reading of the table (cards, amounts, seats): advises once it has been seen twice in a row. */
+  advance(read) {
+    this.read = read;
+    const spot = this.spotFor(read);
+    const key = JSON.stringify([spot.status, spot.shown, spot.reason, spot.inp, spot.assumptions]); // all of it: any change in the spot (a raise arriving) is re-advised
     if (key !== this.candidate) { this.candidate = key; return null; } // wait for a second matching frame
     if (key === this.stableKey) return null;
     this.stableKey = key;
