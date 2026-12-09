@@ -3,7 +3,8 @@ name: dashboard
 # Publishes the co-training dashboard at https://<owner>.github.io/poker/dashboard/ by committing
 # dashboard/index.html to main (GitHub Pages already serves main). Reads the contributions from the
 # cotrain-data release, so no local computer is needed. Commits only when the ledger or monitor.py changed, or the
-# page is over 6 hours old (its "last 24 hours" chart moves with the clock).
+# page is over 1 hour old (host figures from stats.json, published by `cotrain.py stats`, and the "last 24 hours" chart move
+# with the clock).
 on:
   schedule:
     - cron: "7,37 * * * *"
@@ -12,6 +13,7 @@ on:
     paths:
       - multiway-cfr/scripts/monitor.py
       - multiway-cfr/src/multiway_cfr/cotrain/ledger.py
+      - multiway-cfr/src/multiway_cfr/cotrain/stats.py
       - .github/workflows/dashboard.yml
   workflow_dispatch:
 
@@ -33,17 +35,18 @@ jobs:
         with:
           python-version: "3.12"
       - name: Build the page
-        run: python multiway-cfr/scripts/monitor.py --static /tmp/site/index.html --entries /tmp/site/ledger.json
+        run: python multiway-cfr/scripts/monitor.py --static /tmp/site/index.html --entries /tmp/site/ledger.json --stats /tmp/site/stats.json
       - name: Commit if changed
         run: |
           mkdir -p dashboard
           age=$(( $(date +%s) - $(cat dashboard/built-at.txt 2>/dev/null || echo 0) ))
           code=$(sha256sum multiway-cfr/scripts/monitor.py | cut -c1-16)
-          if cmp -s /tmp/site/ledger.json dashboard/ledger.json && [ "$age" -lt 21600 ] \
+          if cmp -s /tmp/site/ledger.json dashboard/ledger.json && [ "$age" -lt 3600 ] \
              && [ "$code" = "$(cat dashboard/built-from.txt 2>/dev/null)" ]; then
             echo "nothing new"; exit 0
           fi
           cp /tmp/site/index.html /tmp/site/ledger.json dashboard/
+          cp /tmp/site/stats.json dashboard/ 2>/dev/null || true
           date +%s > dashboard/built-at.txt
           echo "$code" > dashboard/built-from.txt
           git config user.name "github-actions[bot]"
