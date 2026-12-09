@@ -542,6 +542,8 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
         res = C.preflopAdvice(inp);
         notes = C.preflopEquityNotes(inp);
         evs = C.preflopEVs(inp, res);
+        const fixed = C.reconcilePreflop(inp, res, evs);
+        if (fixed !== res) { res = fixed; evs = C.preflopEVs(inp, res); }
       } else {
         const inp = { ...common, board, opponents: clampInt(state.opps, 1, 9), pot: state.potIncl ? Math.max(state.pot, state.toCall, 0) : Math.max(state.pot, 0) + Math.max(state.toCall, 0), toCall: Math.max(state.toCall, 0), stack: Math.max(state.stack, 1), preflopRaised: state.raised };
         res = C.postflopAdvice(inp);

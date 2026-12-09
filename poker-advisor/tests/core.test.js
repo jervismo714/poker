@@ -254,3 +254,35 @@ test('EV model: facing a bet the jam row is hidden when deep, shown when shallow
     assert.ok(shallow.by.allin > -12, `${name}: a shallow jam cannot lose more than the stack`);
   }
 });
+
+test('preflop headline never disagrees with the EV rows: K3o on the 6-max button keeps its Fold with a marginal note', () => {
+  const inp = { hole: C.parseCards('Kd 3c'), players: 6, posIndex: 3, bb: 2, stack: 200, facing: 'none', iterations: 1500, rng: C.mulberry32(3) };
+  const res = C.preflopAdvice(inp);
+  const ev = C.preflopEVs(inp, res);
+  const out = C.reconcilePreflop(inp, res, ev);
+  const gain = ev.rows.find((r) => r.key === 'raise').ev / inp.bb;
+  assert.ok(gain < 0.5, `K3o BTN raise is thin in the model: ${gain.toFixed(2)}bb`);
+  assert.strictEqual(out.action, 'FOLD');
+  assert.ok(out.why[0].includes('top 57%'), 'the chart view stays visible');
+});
+
+test('EV override: a Fold headline flips to the raise when the model rates it 0.5bb above folding, and keeps the chart view', () => {
+  const inp = { hole: C.parseCards('Jd 6c'), players: 2, posIndex: 0, bb: 2, stack: 200, facing: 'none', profile: 'tight', iterations: 1500, rng: C.mulberry32(3) };
+  const res = C.preflopAdvice(inp);
+  assert.strictEqual(res.action, 'FOLD');
+  const ev = C.preflopEVs(inp, res);
+  const out = C.reconcilePreflop(inp, res, ev);
+  assert.strictEqual(out.action, 'RAISE');
+  assert.ok(out.evOverride && /^Raise to \d+/.test(out.headline));
+  assert.ok(out.why[0].startsWith('EV override') && out.why[0].includes('top'), out.why[0]);
+  assert.ok(C.preflopEVs(inp, out).baseline === 'raise', 'the suggested row follows the new headline');
+});
+
+test('reconcilePreflop leaves raises, calls and spots facing a raise alone', () => {
+  const inp = { hole: C.parseCards('Ah As'), players: 6, posIndex: 3, bb: 2, stack: 200, facing: 'none', iterations: 800, rng: C.mulberry32(3) };
+  const res = C.preflopAdvice(inp);
+  assert.strictEqual(C.reconcilePreflop(inp, res, C.preflopEVs(inp, res)), res);
+  const f = { ...inp, hole: C.parseCards('7d 2c'), facing: 'raise', raiseTo: 6 };
+  const r2 = C.preflopAdvice(f);
+  assert.strictEqual(C.reconcilePreflop(f, r2, C.preflopEVs(f, r2)), r2);
+});
