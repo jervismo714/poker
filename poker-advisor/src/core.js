@@ -497,7 +497,8 @@
   // Ignored: later streets, position, how well each hand realises its equity, rake. The final pot counts one
   // caller, while equity is measured against everyone who calls.
 
-  const MAX_FOLD = 0.5;
+  const MAX_FOLD = 0.5; // postflop: the most that folds to one bet, however big (a jam is not folded to like a pot-sized bet)
+  const FACING_FOLD = 0.8; // a player who already bet folds less to a raise
   const REALIZE = 0.9; // preflop: a hand realises about this share of its raw equity when it is not the aggressor in position
   const foldShare = (add, pot, overbet = 1) => Math.min(MAX_FOLD, add / (pot + add)) * Math.min(1, (overbet * pot) / Math.max(add, 1e-9));
   const aggressiveEV = ({ pAll, pot, reRaise = 0, eqCalled, finalPot, put, lostIfReraised = 0, reRaiseEV = -lostIfReraised }) =>
@@ -513,15 +514,20 @@
     const betToPot = facing && prior > 0 ? toCall / prior : 1;
     const eq = res.equity;
     const iterations = Math.min(inp.iterations ?? 10000, 2500);
-    const calledEq = (fold) => equity({
+    // How often everyone folds is capped (opponents do not fold to big bets as often as minimum defence says), but
+    // the range that does call shrinks with the size of the bet: `defend` = pot / (pot + what they must call), so a
+    // jam of ten pots is called by about the top tenth of their range. That mix is deliberately pessimistic about
+    // aggression: it stops a huge jam from looking like a free win with strong hands.
+    const calledEq = (defend) => equity({
       hole, board, iterations, rng: inp.rng,
-      ranges: Array.from({ length: opponents }, (_, i) => buildRange(Math.max(1, rangePct * (1 - fold)), dead, i === 0 && facing ? bettorWeight(board, betToPot) : null)),
+      ranges: Array.from({ length: opponents }, (_, i) => buildRange(Math.max(1, rangePct * defend), dead, i === 0 && facing ? bettorWeight(board, betToPot) : null)),
     }).equity;
-    // A player who bet already shows strength (folds less to a raise); someone who continues re-raises now and then.
     const aggressive = (R) => {
       R = Math.min(R, stack);
-      const fold = clamp(foldShare(R - toCall, pot) * (facing ? 0.7 : 1), 0, MAX_FOLD);
-      return aggressiveEV({ pAll: Math.pow(fold, opponents), pot, reRaise: facing ? 0.2 : 0.1, lostIfReraised: R, eqCalled: calledEq(fold), finalPot: pot + 2 * R - toCall, put: R });
+      const add = Math.max(R - toCall, 0);
+      const fold = clamp(foldShare(add, pot, Infinity) * (facing ? FACING_FOLD : 1), 0, MAX_FOLD);
+      const allIn = R >= stack; // nobody can re-raise a jam: it is called or folded to
+      return aggressiveEV({ pAll: Math.pow(fold, opponents), pot, reRaise: allIn ? 0 : facing ? 0.2 : 0.1, lostIfReraised: R, eqCalled: calledEq(pot / (pot + add)), finalPot: pot + 2 * R - toCall, put: R });
     };
     const rows = [];
     let baseline;
@@ -582,7 +588,7 @@
     if (facing === 'none' || facing === 'limp') {
       const pot = 1.5 * bb + limpers * bb;
       const inPot = Math.max(1, limpers + Math.min(3, Math.ceil(behind * 0.4))); // opponents we expect to play against if we just limp / check
-      const eqLimp = REALIZE * eqVs(Array(inPot).fill(55));
+      const eqLimp = eqVs(Array(inPot).fill(55)); // eqVs already applies REALIZE
       const cost = Math.max(0, bb - posted);
       if (isBB) rows.push({ key: 'check', label: 'Check', ev: eqLimp * pot });
       else {

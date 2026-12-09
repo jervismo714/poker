@@ -243,3 +243,12 @@ test('EV model: a flush draw facing half pot does not rate a jam above calling; 
   const short = evOf({ hole: C.parseCards('Kh Kd'), board: C.parseCards('Ks 7c 2d'), opponents: 2, pot: 20, toCall: 0, stack: 8, iterations: 3000, rng: C.mulberry32(4) }, false);
   assert.strictEqual(short.ev.baseline, 'allin', 'a bet bigger than the stack becomes the all-in row');
 });
+
+test('EV model: a jam over a bet is called by a narrow range, cannot be re-raised and is never absurdly negative', () => {
+  for (const [name, hole] of [['top pair', 'Ah 9d'], ['pair + kicker', 'Ah 8d'], ['overpair', 'Qh Qd'], ['air', 'Tc 9c'], ['worst air', '7c 2d']]) {
+    const inp = { hole: C.parseCards(hole), board: C.parseCards('8h 4s 3d'), opponents: 1, pot: 9, toCall: 3, stack: 97, iterations: 3000, rng: C.mulberry32(6) };
+    const { res, ev, by } = evOf(inp, false);
+    assert.ok(by.allin > -inp.stack / 2, `${name}: jam ${by.allin.toFixed(1)} stays above -stack/2`);
+    if (name !== 'air' && name !== 'worst air') assert.ok(by.allin - by[ev.baseline] < 5, `${name}: jam ${by.allin.toFixed(1)} vs suggested ${by[ev.baseline].toFixed(1)} (${res.action})`);
+  }
+});
