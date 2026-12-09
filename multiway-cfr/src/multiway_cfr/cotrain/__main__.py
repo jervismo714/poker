@@ -6,13 +6,13 @@ import argparse
 import os
 from pathlib import Path
 
-from . import dashboard, stats, store, workflow
+from . import champion, dashboard, stats, store, workflow
 from .github import GitHubError, Release, find_token
 
 DEFAULT_REPO = "jervismo714/poker"
 TAG = os.environ.get("COTRAIN_TAG", "cotrain-data")
 DEFAULT_MINUTES = 120.0
-COMMANDS = {"run", "merge", "status", "init", "submit", "strategy", "dashboard", "stats", "slumbot"}
+COMMANDS = {"run", "merge", "status", "init", "submit", "strategy", "dashboard", "stats", "slumbot", "champion"}
 
 
 def build_parser(default_workdir: Path) -> argparse.ArgumentParser:
@@ -51,6 +51,10 @@ def build_parser(default_workdir: Path) -> argparse.ArgumentParser:
     pub.add_argument("--hands", type=int, default=1000, help="deals per table when a new shared version is scored")
     pub.add_argument("--every", type=float, default=None, metavar="MINUTES",
                      help="keep republishing at this interval (default: once)")
+    champ = sub.add_parser("champion", parents=[common], help="score each new shared version on EV and keep the best one as champion")
+    champ.add_argument("--hands", type=int, default=2000, help="deals per table (each played from every seat)")
+    champ.add_argument("--every", type=float, default=None, metavar="MINUTES",
+                       help="keep checking at this interval (default: once)")
     slumbot = sub.add_parser("slumbot", parents=[common], help="publish a Slumbot benchmark result (from holdem_cfr.slumbot --json)")
     slumbot.add_argument("result", type=Path)
     return parser
@@ -85,6 +89,8 @@ def main(argv: list[str] | None = None, default_workdir: Path = Path(".cotrain")
             dashboard.run(args.file, args.repo, args.every)
         elif args.command == "stats":
             stats.run(release, args.workdir / "stats", args.hands, args.every)
+        elif args.command == "champion":
+            champion.run(release, args.workdir, args.hands, args.every)
         elif args.command == "slumbot":
             result = stats.upload_slumbot(release, args.workdir / "stats", args.result)
             print(f"published Slumbot result: {result['bb100']:+.1f} bb/100 over {result['hands']:,} hands")

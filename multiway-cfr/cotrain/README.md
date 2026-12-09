@@ -83,6 +83,13 @@ https://jervismo714.github.io/poker/multiway-cfr/dashboard/ . Each publish is on
 to `main` (no force-push, no other file touched), which is why an hour or more between publishes is
 recommended (about 24 commits a day at hourly). Because `main` moves, run `git pull --rebase` before you push your own work. It is view-only. If `main` becomes protected the command says so.
 
+## Champion: keep the version with the best measured EV
+`python cotrain.py champion --every 30` (beside the trainer, one computer) scores each new shared version at 4 rule-based tables
+(2 TAG, TAG + maniac, 2 stations, 2 maniacs; 2,000 deals each, every seat rotated) and head-to-head against the current champion
+(1 copy against 2). A version replaces the champion only if it wins head-to-head and its field EV is not more than one standard
+error below the champion's. Files in `<workdir>/champion/`: `champion.pkl` (playable strategy), `champion.json`, `history.jsonl`.
+Training itself still minimises regret, so this is the selector, not a new objective; a true best response is not computed (3 players).
+
 ## Strength and host stats on the hosted dashboard
 On a training computer (e.g. the Oracle VM) run `python cotrain.py stats --every 5` beside the trainer
 (nice 19, so training comes first; Linux, macOS and Windows with `psutil` installed; run it on one computer only, since two would mix their samples). Each tick uploads `stats.json` to the `cotrain-data` release: CPU, memory,

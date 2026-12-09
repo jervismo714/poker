@@ -1,0 +1,31 @@
+"""Champion selection: promote only a version that wins head-to-head without a clearly worse field EV."""
+
+from multiway_cfr.cotrain import champion
+
+
+def rows(*means):
+    return [{"table": f"t{i}", "role": "field", "mean": m, "se": 3.0} for i, m in enumerate(means)]
+
+
+def test_field_ev_is_mean_with_combined_error():
+    ev, se = champion.field_ev(rows(10.0, 20.0, 30.0, 40.0) + [{"role": "champion", "mean": 99.0, "se": 1.0}])
+    assert ev == 25.0
+    assert abs(se - 1.5) < 1e-9  # sqrt(4 * 9) / 4
+
+
+def test_first_version_becomes_champion():
+    assert champion.should_promote(None, -5.0, 3.0, None)[0]
+
+
+def test_promotion_needs_head_to_head_win():
+    champ = {"field_ev": 10.0, "field_se": 3.0}
+    assert not champion.should_promote(champ, 50.0, 3.0, None)[0]
+    assert not champion.should_promote(champ, 50.0, 3.0, {"mean": -1.0, "se": 5.0})[0]
+    assert champion.should_promote(champ, 12.0, 3.0, {"mean": 4.0, "se": 5.0})[0]
+
+
+def test_head_to_head_win_with_clearly_worse_field_is_refused():
+    champ = {"field_ev": 40.0, "field_se": 3.0}
+    ok, why = champion.should_promote(champ, 20.0, 3.0, {"mean": 4.0, "se": 5.0})
+    assert not ok and "trails" in why
+    assert champion.should_promote(champ, 37.0, 3.0, {"mean": 4.0, "se": 5.0})[0]  # within one standard error
