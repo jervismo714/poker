@@ -232,7 +232,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       <li>It ignores position postflop, stack-to-pot ratio beyond all-in cases, and player history. Treat it as a second opinion, not an oracle.</li>
     </ul>
   </details>
-<footer id="built" data-built="2026-12-09T20:29Z"></footer>
+<footer id="built" data-built="2026-12-09T20:34Z"></footer>
 <footer><a href="../../dashboard/">Training dashboard →</a></footer>
 </main>
 <div class="sheet hidden" id="cardSheet" role="dialog" aria-modal="true" aria-label="Pick a card"><div class="padCard cardCard">
@@ -963,7 +963,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
           const first = Math.min(0.6, (1 - cont / vs) * scale, PRICE_FOLD * price);
           const callPct = Math.max(cont, vs * (1 - first));
           const fold = first * Math.pow(0.7 * scale, callers) * Math.pow(1 - P.continue / 100, behind);
-          return raiseRow(R, pot, raiseTo, fold, reRaiseShare, [callPct, ...Array(callers).fill(30)], reRaiseRange, 2.3);
+          return raiseRow(R, pot, raiseTo, fold, reRaiseShare, [callPct, ...Array(R >= stack ? callers : 0).fill(30)], reRaiseRange, 2.3);
         };
         rows.push(rowAt(size));
         ladderAt = rowAt;

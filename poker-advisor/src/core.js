@@ -699,7 +699,7 @@
         const size = res.action === 'RAISE' || res.action === 'ALL-IN' ? res.amount : (posIndex >= players - 3 ? 3 : 4) * raiseTo;
         const reRaiseShare = facing === 'raise' ? P.fourBet / P.continue : 0.5, reRaiseRange = facing === 'raise' ? P.fourBet : P.fourBet / 2;
         // Priced at one size: the opener folds less the better the price they are getting (a jam into a pot-committed
-        // opener is called by most of their range), and the callers behind can call too.
+        // opener is called by most of their range), and the callers behind can call too (only a jam is priced against them, since a smaller raise leaves the callers a choice we do not model).
         const rowAt = (R) => {
           const add = Math.min(R, stack) - posted;
           const scale = Math.min(1, (1.5 * pot) / Math.max(add, 1e-9)); // a bigger re-raise is folded to less often
@@ -707,7 +707,7 @@
           const first = Math.min(0.6, (1 - cont / vs) * scale, PRICE_FOLD * price);
           const callPct = Math.max(cont, vs * (1 - first));
           const fold = first * Math.pow(0.7 * scale, callers) * Math.pow(1 - P.continue / 100, behind);
-          return raiseRow(R, pot, raiseTo, fold, reRaiseShare, [callPct, ...Array(callers).fill(30)], reRaiseRange, 2.3);
+          return raiseRow(R, pot, raiseTo, fold, reRaiseShare, [callPct, ...Array(R >= stack ? callers : 0).fill(30)], reRaiseRange, 2.3);
         };
         rows.push(rowAt(size));
         ladderAt = rowAt;
