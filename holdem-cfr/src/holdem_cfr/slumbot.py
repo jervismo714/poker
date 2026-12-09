@@ -15,7 +15,10 @@ the service is free and shared.
 from __future__ import annotations
 
 import argparse
+import json
+import math
 import re
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -120,13 +123,26 @@ def parse_cards(texts: list[str]) -> tuple[int, ...]:
     return tuple(parse_card(t) for t in texts)
 
 
-def run(strategy_path: Path, hands: int, seed: int) -> None:
+def summarise(winnings: list[int], big_blind: int, bot: str, now: float | None = None) -> dict:
+    """bb/100 and its standard error over per-hand chip results, in the format the dashboard publishes."""
+    n = len(winnings)
+    if n == 0:
+        raise ValueError("no hands played")
+    per_hand = [w / big_blind for w in winnings]
+    mean = sum(per_hand) / n
+    var = sum((x - mean) ** 2 for x in per_hand) / max(n - 1, 1)
+    return {"at": now if now is not None else time.time(), "bb100": mean * 100,
+            "se": math.sqrt(var / n) * 100, "hands": n, "bot": bot}
+
+
+def run(strategy_path: Path, hands: int, seed: int, json_out: Path | None = None, bot: str = "heads-up bot") -> None:
     import requests  # imported lazily so the rest of the package needs no network stack
 
     agent = StrategyAgent(load_strategy(strategy_path), seed=seed)
     session = requests.Session()
     token = None
     total = 0
+    results: list[int] = []
 
     def post(endpoint: str, body: dict) -> dict:
         if token:
@@ -147,9 +163,12 @@ def run(strategy_path: Path, hands: int, seed: int) -> None:
             r = post("act", {"incr": to_slumbot(label, rp, seat)})
             token = r.get("token", token)
         total += r["winnings"]
+        results.append(r["winnings"])
         print(f"hand {n}: {r['winnings']:+d}   total {total:+d} chips "
               f"({total / n / DEFAULT_CONFIG.big_blind * 100:+.1f} bb/100)")
     print(f"fallback rate: {agent.fallback_rate:.0%}")
+    if json_out is not None:
+        json_out.write_text(json.dumps(summarise(results, DEFAULT_CONFIG.big_blind, bot)))
 
 
 def main() -> None:
@@ -157,8 +176,10 @@ def main() -> None:
     parser.add_argument("strategy", type=Path)
     parser.add_argument("--hands", type=int, default=20)
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--json", type=Path, default=None, help="write the result for `cotrain.py slumbot`")
+    parser.add_argument("--bot", default="heads-up bot", help="name shown next to the result on the dashboard")
     args = parser.parse_args()
-    run(args.strategy, args.hands, args.seed)
+    run(args.strategy, args.hands, args.seed, args.json, args.bot)
 
 
 if __name__ == "__main__":

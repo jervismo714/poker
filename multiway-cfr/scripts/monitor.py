@@ -20,7 +20,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
-from multiway_cfr.cotrain import ledger  # noqa: E402
+from multiway_cfr.cotrain import ledger, strength_index  # noqa: E402
 
 RUNS = ROOT / "runs"
 LEDGER_CACHE = RUNS / "ledger.json"
@@ -78,6 +78,14 @@ def memory_gb(pid: int | None) -> float:
 def duration(minutes: float) -> str:
     h, m = divmod(int(minutes), 60)
     return f"{h} h {m:02d} min" if h else f"{m} min"
+
+
+SLUMBOT_STALE_DAYS = 7
+
+
+def ago(minutes: float) -> str:
+    minutes = max(minutes, 0.0)  # a computer whose clock runs ahead must not print a negative age
+    return f"{minutes / 1440:.0f} days" if minutes >= 2880 else duration(minutes)
 
 
 def chart(title: str, points: list[tuple[float, float]], fmt, end: str = "into the run", top: float | None = None) -> str:
@@ -146,26 +154,20 @@ def strength(table: str, rows: list[dict], unit: str = "iterations this run") ->
             f'<text x="{w - 10}" y="{h - 4}" text-anchor="end">{max(r["iterations"] for r in rows):,} {unit}</text></svg></section>')
 
 
-LOSING, WINNING = -150.0, 50.0  # bb/100 against 2 tight players that score 0 and 100
-FOLDING = -50.0  # folding every hand at a 3-player table loses the blinds: 50 bb/100
+def score_range(row: dict, anchor_version: int | None = None) -> tuple[float, float, float]:
+    """(index, low, high) of a strength-history row: its result against 2 TAG and, when present, the anchor.
+
+    The anchor result counts only when it was measured against the current anchor, so a re-anchor never mixes."""
+    same = anchor_version is None or row.get("anchor_version") == anchor_version
+    return strength_index.index_range(row["mean"], row["se"], row.get("anchor_mean") if same else None,
+                                      row.get("anchor_se", 0.0))
 
 
-def points(bb: float) -> float:
-    return min(max((bb - LOSING) / (WINNING - LOSING) * 100, 0.0), 100.0)
-
-
-def score_range(row: dict) -> tuple[float, float, float]:
-    """(score, low, high) from a result against 2 TAG and its 95% interval."""
-    return (points(row["mean"]), points(row["mean"] - 1.96 * row["se"]), points(row["mean"] + 1.96 * row["se"]))
-
-
-def score_card(rows: list[dict], unit: str = "iterations this run") -> str:
-    explain = (f"0 = losing {-LOSING:.0f} or more big blinds per 100 hands to 2 tight players (about where this run "
-               f"started). 100 = winning {WINNING:.0f} or more. Folding every hand would score {points(FOLDING):.0f}, "
-               "so anything below that is worse than never playing.")
+def score_card(rows: list[dict], unit: str = "iterations this run", anchor_version: int | None = None) -> str:
+    explain = strength_index.explain()
     if not rows:
-        return f'<section><h2>Strength score (0 to 100)</h2><p>{explain}</p><p>No score yet.</p></section>'
-    score, low, high = score_range(rows[-1])
+        return f'<section><h2>Strength index (0 to 100)</h2><p>{explain}</p><p>No score yet.</p></section>'
+    score, low, high = score_range(rows[-1], anchor_version)
     w, h, left, bottom = 640, 220, 58, 22
     x1 = max(r["iterations"] for r in rows) or 1
 
@@ -178,18 +180,18 @@ def score_card(rows: list[dict], unit: str = "iterations this run") -> str:
     grid = "".join(
         f'<line class="grid" x1="{left}" x2="{w - 10}" y1="{y(v):.1f}" y2="{y(v):.1f}"/>'
         f'<text x="{left - 8}" y="{y(v) + 4:.1f}" text-anchor="end">{v}</text>' for v in (0, 25, 75, 100))
-    grid += (f'<line class="zero" x1="{left}" x2="{w - 10}" y1="{y(points(FOLDING)):.1f}" y2="{y(points(FOLDING)):.1f}"/>'
-             f'<text x="{w - 10}" y="{y(points(FOLDING)) - 5:.1f}" text-anchor="end">always folding</text>')
+    grid += f'<line class="zero" x1="{left}" x2="{w - 10}" y1="{y(50):.1f}" y2="{y(50):.1f}"/>'
+    grid += f'<text x="{w - 10}" y="{y(50) - 5:.1f}" text-anchor="end">break-even</text>'
     line, marks = [], ""
     for r in rows:
-        s, lo, hi = score_range(r)
+        s, lo, hi = score_range(r, anchor_version)
         cx = x(r["iterations"])
         line.append(f"{cx:.1f},{y(s):.1f}")
         marks += (f'<path class="err" d="M{cx:.1f} {y(hi):.1f}V{y(lo):.1f}M{cx - 4:.1f} {y(hi):.1f}h8'
                   f'M{cx - 4:.1f} {y(lo):.1f}h8"/><circle class="end" cx="{cx:.1f}" cy="{y(s):.1f}" r="5">'
-                  f"<title>Score {s:.0f} (range {lo:.0f} to {hi:.0f}) at "
+                  f"<title>Index {s:.0f} (range {lo:.0f} to {hi:.0f}) at "
                   f"{time.strftime('%H:%M', time.localtime(r['at']))}, {r['iterations']:,} iterations</title></circle>")
-    return (f'<section><h2>Strength score (0 to 100)</h2><div class="score">{score:.0f}'
+    return (f'<section><h2>Strength index (0 to 100)</h2><div class="score">{score:.0f}'
             f"<small> range {low:.0f} to {high:.0f}</small></div><p>{explain}</p>"
             f'<svg viewBox="0 0 {w} {h}" role="img" aria-label="Strength score over iterations">{grid}'
             f'<polyline points="{" ".join(line)}"/>{marks}<text x="{left}" y="{h - 4}">start of run</text>'
@@ -411,7 +413,17 @@ def overview_tab(doc: dict | None, now: float) -> str:
         return [((at - t0) / 60, s[key]) for at, s in samples]
 
     tag = history[-1] if history else None
+    slumbot = doc.get("slumbot") or {}
+    slumbot_age = (now - slumbot["at"]) / 60 if slumbot.get("at") else None
+    anchor_version = (strength_doc.get("anchor") or {}).get("version")
+    shown, low, high = score_range(tag, anchor_version) if tag else (None, None, None)
+    slumbot_old = slumbot_age is not None and slumbot_age > SLUMBOT_STALE_DAYS * 1440
     tiles = "".join([
+        tile("Strength index", f"{shown:.0f}" if tag else "–", f"range {low:.0f} to {high:.0f}" if tag else "not scored yet"),
+        tile("Against 2 tight players", f"{tag['mean']:+.0f}" if tag else "Not run yet",
+             f"± {1.96 * tag['se']:.0f} bb/100" if tag else ""),
+        tile("Against Slumbot (heads-up)", f"{slumbot['bb100']:+.0f}" if slumbot else "Not run yet",
+             f"± {1.96 * slumbot['se']:.0f} bb/100 · {ago(slumbot_age)} ago" + (" · OLD" if slumbot_old else "") if slumbot else "needs the Mac benchmark"),
         tile("Shared bot", f"v{int(pool['version'])}" if pool.get("version") is not None else "–", f"{pool.get('iterations', 0):,} iterations"),
         tile("Situations learned", f"{pool.get('infosets', 0) / 1e6:.2f} M", f"cap {CAP / 1e6:.1f} M"),
         tile("CPU", f"{host['cpu_percent']:.0f} %" if host else "–", f"{host.get('cores', '?')} cores" if host else ""),
@@ -419,18 +431,31 @@ def overview_tab(doc: dict | None, now: float) -> str:
              f"of {host['memory_total_gb']:.0f} GB" if host else ""),
         tile("Swap", f"{host['swap_used_gb']:.1f} GB" if host else "–", "in use"),
         tile("Uptime", duration(host["uptime_seconds"] / 60) if host else "–", "training computer"),
-        tile("Against 2 tight players", f"{tag['mean']:+.0f}" if tag else "Not run yet",
-             f"± {1.96 * tag['se']:.0f} bb/100" if tag else ""),
     ])
     tables = strength_doc.get("tables") or []
+    rows = "".join(f'<tr><td>{html.escape(r["table"])}</td><td class="n">{r["mean"]:+.0f} ± {1.96 * r["se"]:.0f}</td>'
+                   f'<td class="n">{r["hands"]:,}</td></tr>' if "mean" in r else
+                   f'<tr><td>{html.escape(r["table"])}</td><td class="n" colspan="2">skipped: {html.escape(str(r["skipped"]))}</td></tr>'
+                   for r in tables)
+    if slumbot:
+        rows += (f'<tr><td>vs Slumbot, heads-up ({html.escape(slumbot["bot"])}) · {ago(slumbot_age)} ago{" · OLD" if slumbot_old else ""}</td>'
+                 f'<td class="n">{slumbot["bb100"]:+.0f} ± {1.96 * slumbot["se"]:.0f}</td><td class="n">{slumbot["hands"]:,}</td></tr>')
+    anchor = strength_doc.get("anchor")
+    skipped_anchor = next((r for r in tables if r.get("role") == "anchor" and "skipped" in r), None)
+    note = (f" The anchor is v{anchor['version']} ({html.escape(anchor['source'])}); it never changes, so these rows stay comparable."
+            if anchor and not skipped_anchor else
+            f" The anchor was not played ({html.escape(str(skipped_anchor['skipped']))}), so that part of the index counts as break-even."
+            if skipped_anchor else "")
     breakdown = ("<table><thead><tr><th>Opponents</th><th class=\"n\">bb/100</th><th class=\"n\">Hands</th></tr></thead><tbody>"
-                 + "".join(f'<tr><td>{html.escape(r["table"])}</td><td class="n">{r["mean"]:+.0f} ± {1.96 * r["se"]:.0f}</td>'
-                           f'<td class="n">{r["hands"]:,}</td></tr>' for r in tables) + "</tbody></table>") if tables else ""
-    by_table = (f"<section><h2>Strength by opponent</h2><p>Latest shared version against each fixed table.</p>{breakdown}</section>"
-                if tables else "")
+                 + rows + "</tbody></table>") if rows else ""
+    heads_up = (f"Slumbot plays heads-up, so it tests the separate heads-up Hold'em bot, not this 3-player bot: "
+                f"{strength_index.SLUMBOT_LOW:.0f} bb/100 scores 0 and +{strength_index.SLUMBOT_HIGH:.0f} scores 100"
+                + (f" (now {strength_index.slumbot_points(slumbot['bb100']):.0f})." if slumbot else "."))
+    by_table = (f"<section><h2>Strength by opponent</h2><p>Latest shared version against each fixed opponent.{note}</p>"
+                f"{breakdown}<p>{heads_up}</p></section>" if rows else "")
     unit = "iterations in the shared bot"
     window = "of readings (last 24 h at most)"
-    return (stale + score_card(history, unit) + f'<div class="tiles">{tiles}</div>' + strength("2 TAG", history, unit) + by_table
+    return (stale + score_card(history, unit, anchor_version) + f'<div class="tiles">{tiles}</div>' + strength("2 TAG", history, unit) + by_table
             + chart("CPU used on the training computer (%)", series("cpu_percent"), lambda v: f"{v:.0f}%", window, 100)
             + chart("Memory used (GB)", series("memory_used_gb"), lambda v: f"{v:.1f} GB", window)
             + chart("Swap used (GB)", series("swap_used_gb"), lambda v: f"{v:.1f} GB", window))

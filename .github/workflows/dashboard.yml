@@ -14,6 +14,7 @@ on:
       - multiway-cfr/scripts/monitor.py
       - multiway-cfr/src/multiway_cfr/cotrain/ledger.py
       - multiway-cfr/src/multiway_cfr/cotrain/stats.py
+      - multiway-cfr/src/multiway_cfr/cotrain/strength_index.py
       - .github/workflows/dashboard.yml
   workflow_dispatch:
 
