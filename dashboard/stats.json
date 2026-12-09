@@ -1,12 +1,12 @@
 {
  "host": {
-  "at": 1796845389.477902,
+  "at": 1796856182.1608598,
   "cores": 2,
   "cpu_percent": 100.0,
   "memory_total_gb": 11.65,
-  "memory_used_gb": 6.46,
+  "memory_used_gb": 7.08,
   "swap_used_gb": 0.0,
-  "uptime_seconds": 67596
+  "uptime_seconds": 78388
  },
  "host_history": [
   {
@@ -632,14 +632,224 @@
    "cpu_percent": 100.0,
    "memory_used_gb": 6.46,
    "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796845699.4942334,
+   "cpu_percent": 50.25,
+   "memory_used_gb": 7.06,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796846008.304529,
+   "cpu_percent": 50.0,
+   "memory_used_gb": 3.93,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796846317.0768778,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 6.66,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796846626.1708922,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 4.51,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796846936.3288577,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 6.87,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796847245.8028574,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 6.92,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796847555.1388667,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 7.05,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796847869.9195914,
+   "cpu_percent": 50.75,
+   "memory_used_gb": 7.49,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796848179.8908582,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 5.02,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796848488.9488559,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 6.78,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796848797.6576622,
+   "cpu_percent": 50.25,
+   "memory_used_gb": 4.18,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796849140.8688824,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 4.71,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796849451.288869,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 6.52,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796849761.0788617,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 6.73,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796850070.230857,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 6.84,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796850379.132866,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 4.9,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796850689.6778476,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 6.63,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796850999.3688533,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 6.84,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796851308.8418505,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 4.75,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796851617.85985,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 7.79,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796851927.998867,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 7.06,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796852236.7678745,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 7.1,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796852545.4419465,
+   "cpu_percent": 50.25,
+   "memory_used_gb": 7.56,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796852854.890825,
+   "cpu_percent": 50.25,
+   "memory_used_gb": 0.75,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796853196.2488754,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 3.6,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796853506.0658796,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 7.54,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796853815.5468585,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 4.48,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796854124.0738657,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 6.75,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796854432.4668624,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 6.86,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796854741.182874,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 6.93,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796855049.9056284,
+   "cpu_percent": 50.5,
+   "memory_used_gb": 3.6,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796855358.4708824,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 4.4,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796855667.794861,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 6.81,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796855977.071872,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 4.73,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796856182.1608598,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 7.08,
+   "swap_used_gb": 0.0
   }
  ],
  "pool": {
   "contributors": 2,
-  "created": "2026-12-09T19:37:23+00:00",
-  "infosets": 2646538,
-  "iterations": 7039400,
-  "version": 12
+  "created": "2026-12-09T21:48:50+00:00",
+  "infosets": 2659641,
+  "iterations": 7635350,
+  "version": 14
  },
  "slumbot": null,
  "strength": {
@@ -648,7 +858,7 @@
    "source": "first version scored",
    "version": 5
   },
-  "at": 1796845387.534014,
+  "at": 1796853194.3932793,
   "history": [
    {
     "at": 1796813259.0341277,
@@ -750,51 +960,73 @@
     "mean": -15.53,
     "se": 25.1,
     "version": 12
+   },
+   {
+    "anchor_mean": -16.83,
+    "anchor_se": 20.47,
+    "anchor_version": 5,
+    "at": 1796849138.9774654,
+    "hands": 1000,
+    "iterations": 7337100,
+    "mean": 7.88,
+    "se": 25.44,
+    "version": 13
+   },
+   {
+    "anchor_mean": 8.06,
+    "anchor_se": 20.8,
+    "anchor_version": 5,
+    "at": 1796853194.39324,
+    "hands": 1000,
+    "iterations": 7635350,
+    "mean": 39.39,
+    "se": 25.21,
+    "version": 14
    }
   ],
   "tables": [
    {
     "fallback": 0.0,
     "hands": 1000,
-    "mean": -15.53,
+    "mean": 39.39,
     "role": "rule",
-    "se": 25.1,
+    "se": 25.21,
     "table": "2 TAG"
    },
    {
-    "fallback": 0.002,
+    "fallback": 0.001,
     "hands": 1000,
-    "mean": 446.51,
+    "mean": 425.68,
     "role": "rule",
-    "se": 49.49,
+    "se": 49.28,
     "table": "2 stations"
    },
    {
     "fallback": 0.0,
     "hands": 1000,
-    "mean": 329.76,
+    "mean": 300.88,
     "role": "rule",
-    "se": 49.79,
+    "se": 51.45,
     "table": "2 random"
    },
    {
     "fallback": 0.0,
     "hands": 1000,
-    "mean": -3.45,
+    "mean": 8.06,
     "role": "anchor",
-    "se": 22.87,
+    "se": 20.8,
     "table": "vs anchor (v5)"
    },
    {
     "fallback": 0.0,
     "hands": 1000,
-    "mean": 14.98,
+    "mean": 11.75,
     "role": "previous",
-    "se": 18.5,
-    "table": "vs previous (v11)"
+    "se": 20.48,
+    "table": "vs previous (v13)"
    }
   ],
-  "version": 12
+  "version": 14
  },
- "updated": "2026-12-09T19:43:09+00:00"
+ "updated": "2026-12-09T22:43:02+00:00"
 }
