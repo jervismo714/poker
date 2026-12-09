@@ -19,6 +19,7 @@ const HELP = `Usage: node tools/mirror-advisor/cli.js [options]
   --interval MS     time between captures (default 250, at least 100)
   --trim-top PX     extra pixels to cut off the top of the window (title bar), default 0
   --position NAME   your seat: UTG, UTG+1, LJ, HJ, CO, BTN, SB or BB (default BTN; can be changed on the page)
+  --bb CHIPS        chips in one big blind, for tables that show chips instead of BB (e.g. 2)
   --profile NAME    opponents: tight, normal or loose (default normal)
   --port N          overlay page port (default 8765)
   --open            open the overlay page in an app-style window
@@ -29,15 +30,16 @@ function parseArgs(argv) {
   const opts = {interval: 250, trimTop: 0, port: 8765, position: 'BTN', profile: 'normal'};
   const flags = {'--list': 'list', '--open': 'open', '--help': 'help', '-h': 'help'};
   const values = {'--window': 'window', '--image': 'image', '--interval': 'interval', '--trim-top': 'trimTop',
-    '--position': 'position', '--profile': 'profile', '--port': 'port', '--save-frames': 'saveFrames'};
+    '--position': 'position', '--profile': 'profile', '--bb': 'bb', '--port': 'port', '--save-frames': 'saveFrames'};
   for (let i = 0; i < argv.length; i++) {
     if (flags[argv[i]]) opts[flags[argv[i]]] = true;
     else if (values[argv[i]]) {
       if (i + 1 >= argv.length) throw new Error(`${argv[i]} needs a value`);
-      opts[values[argv[i]]] = ['interval', 'trimTop', 'port'].includes(values[argv[i]]) ? Number(argv[++i]) : argv[++i];
+      opts[values[argv[i]]] = ['interval', 'trimTop', 'port', 'bb'].includes(values[argv[i]]) ? Number(argv[++i]) : argv[++i];
     } else throw new Error(`unknown option ${argv[i]}`);
   }
   if (![opts.interval, opts.trimTop, opts.port].every(Number.isFinite)) throw new Error('numbers expected for --interval, --trim-top, --port');
+  if (opts.bb !== undefined && !(opts.bb > 0)) throw new Error('--bb needs a positive number of chips');
   opts.interval = Math.max(opts.interval, 100);
   opts.position = checkSetting('position', opts.position);
   opts.profile = checkSetting('profile', opts.profile);
@@ -51,7 +53,7 @@ const describe = (s) => (s.status === 'ready'
 const savePng = (dir, img, n) => fs.writeFileSync(path.join(dir, `frame-${String(n).padStart(5, '0')}.png`), encodePng(img));
 
 async function runOnce(file, opts) {
-  const analyzer = new Analyzer({position: opts.position, profile: opts.profile});
+  const analyzer = new Analyzer({position: opts.position, profile: opts.profile, bb: opts.bb});
   const img = prepareFrame(decodePngBuffer(fs.readFileSync(file)), {trimTop: opts.trimTop});
   analyzer.analyze(img);
   const state = analyzer.analyze(img) || analyzer.state; // a reading is confirmed on the second look
@@ -59,7 +61,7 @@ async function runOnce(file, opts) {
 }
 
 async function runLive(opts) {
-  const analyzer = new Analyzer({position: opts.position, profile: opts.profile});
+  const analyzer = new Analyzer({position: opts.position, profile: opts.profile, bb: opts.bb});
   const {broadcast, url} = await startServer(analyzer, opts.port).catch((err) => {
     throw new Error(err.code === 'EADDRINUSE' ? `Port ${opts.port} is busy (is another mirror-advisor running?). Use --port.` : err.message);
   });

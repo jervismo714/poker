@@ -60,6 +60,7 @@
 <div class="row">
   <span id="seat" hidden>You are <b></b> <span>(read from the dealer button)</span></span>
   <label id="posLabel">You are <select id="position"></select></label>
+  <label title="Only for tables that show chips instead of BB">1 BB = <input id="bb" type="number" min="1" step="any" placeholder="chips" style="width:4.5em"></label>
   <label>Opponents <select id="profile"><option>normal</option><option>tight</option><option>loose</option></select></label>
 </div>
 <div id="stale">Lost the helper connection. Is it still running?</div>
@@ -86,7 +87,7 @@ let frameAt = null, skew = 0;
 function render({state: s, settings, frameAt: f, now}) {
   frameAt = f; skew = now ? Date.now() - now : 0;
   $('problems').innerHTML = (s.problems || []).map((p) => `<li>${text(p)}</li>`).join('');
-  $('position').value = settings.position || 'BTN'; $('profile').value = settings.profile || 'normal';
+  $('position').value = settings.position || 'BTN'; $('profile').value = settings.profile || 'normal'; if (document.activeElement !== $('bb')) $('bb').value = settings.bb || '';
   const fromButton = s.status === 'ready' && s.position && s.position.fromButton;
   $('seat').hidden = !fromButton; $('posLabel').hidden = fromButton;
   if (fromButton) $('seat').querySelector('b').textContent = s.position.name;
@@ -127,8 +128,8 @@ setInterval(() => { // frames stopped arriving: the mirror is frozen, the phone 
   $('frozen').style.display = age > 4 ? 'block' : 'none';
   $('frozen').textContent = `No new picture for ${Math.round(age)}s: is the phone unlocked and the mirror window visible?`;
 }, 1000);
-const push = () => fetch('/config', {method: 'POST', body: JSON.stringify({position: $('position').value, profile: $('profile').value})});
-$('position').onchange = $('profile').onchange = push;
+const push = () => fetch('/config', {method: 'POST', body: JSON.stringify({position: $('position').value, profile: $('profile').value, bb: $('bb').value})});
+$('position').onchange = $('profile').onchange = $('bb').onchange = push;
 const es = new EventSource('/events');
 es.onmessage = (e) => { $('stale').style.display = 'none'; render(JSON.parse(e.data)); };
 es.onerror = () => { $('stale').style.display = 'block'; };

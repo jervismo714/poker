@@ -21,7 +21,7 @@ function diagnose({cards, amounts, seats}) {
   else if (board.length && unreadCards(board).length) problems.push(`Board only partly read: card ${unreadCards(board).join(', card ')} unclear.`);
 
   const chipsOnly = ['hero', 'pot', 'toCall'].some((k) => amounts[k] && amounts[k].unit === 'chips');
-  if (chipsOnly) problems.push('Amounts are shown in chips, not big blinds: switch the table to BB display to read pot and stacks.');
+  if (chipsOnly) problems.push('Amounts are shown in chips, not big blinds, and no big blind is set: enter it on the page (or --bb N), or switch the table to BB display.');
   else {
     if (!amounts.hero) problems.push('Your stack was not read.');
     if (board.length && !amounts.pot) problems.push('The pot was not read.');

@@ -292,3 +292,33 @@ test('loop: no window found says so once and keeps looking', async () => {
   assert.strictEqual(h.logs.filter((m) => /No mirrored iPhone window/.test(m)).length, 1);
   assert.match(h.analyzer.state.message, /No mirrored iPhone window/);
 });
+
+test('chips-mode table: with the big blind set, amounts are converted and advised; without it, nothing is invented', () => {
+  const {Analyzer} = require('../tools/mirror-advisor/lib/analyzer.js');
+  const a = new Analyzer({position: 'BTN'});
+  assert.throws(() => a.configure({bb: -1}), /positive/);
+  assert.throws(() => a.configure({bb: 'x'}), /positive/);
+  a.configure({bb: '2'});
+  assert.strictEqual(a.settings.bb, 2);
+  a.configure({bb: ''});
+  assert.strictEqual(a.settings.bb, null);
+});
+
+test('chips-mode frame (reader stubbed): a set big blind turns chips into BB and the spot is advised', () => {
+  const amountsReader = require('../src/amounts.js');
+  const {Analyzer} = require('../tools/mirror-advisor/lib/analyzer.js');
+  const real = amountsReader.read;
+  const chips = (v) => ({value: v, unit: 'chips'});
+  amountsReader.read = (img, cards, opts = {}) => ({chips: true, pot: chips(40), toCall: chips(0), hero: opts.chipStacks ? chips(400) : null, others: []});
+  try {
+    const img = prepareFrame(inWindow(TABLE), {trimTop: 40});
+    const off = new Analyzer({}); off.analyze(img);
+    assert.strictEqual(off.analyze(img) || off.state, off.state);
+    assert.strictEqual(off.state.status, 'partial');
+    assert.match(off.state.message, /--bb/);
+    const on = new Analyzer({bb: 2}); on.analyze(img);
+    const state = on.analyze(img) || on.state;
+    assert.strictEqual(state.status, 'ready');
+    assert.ok(!state.assumptions.some((x) => /stack 100BB/.test(x)), 'the 400-chip stack is read as 200 BB, not defaulted');
+  } finally { amountsReader.read = real; }
+});

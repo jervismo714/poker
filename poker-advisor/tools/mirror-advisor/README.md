@@ -37,7 +37,7 @@ Your hand and board as read, then the advisor's action, why, rough EV per action
 
 It cannot read everything off the screen yet:
 - **Your seat** is read from the dealer button (the round "D" disc): the seat nearest it is the dealer and positions follow clockwise around the table. If the button is not on screen, the overlay falls back to the "You are" choice (default BTN) and says so.
-- **Chip tables:** amounts shown in chips instead of BB ("196" rather than "98 BB") are not converted; the overlay asks you to switch the table to BB.
+- **Chip tables:** amounts shown in chips ("196" rather than "98 BB") are converted when you give the chips in one big blind (`--bb 2`, or the "1 BB =" box on the page). Without it the overlay asks for it, or for BB display.
 - **Who is still in, and who bet,** comes from the seat reader (card backs and chip labels), the same way the web page reads a screenshot. Players it cannot see cards for count as folded. Post-flop assumes the pot was raised.
 - **Postflop advice is withheld** unless the pot, the bet to call and your stack were all read; you see "could not read the pot" instead of a guess.
 - **What failed, in words.** Under the advice the overlay lists everything it could not read ("The pot was not read", "Amounts are shown in chips", "Hand only partly read: card 1 (suit)", "something covers the bottom-left: move the mouse pointer off the window"). A black picture and a frozen mirror ("No new picture for 6s") are reported separately.
