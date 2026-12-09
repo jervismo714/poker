@@ -1,0 +1,64 @@
+{
+ "host": {
+  "at": 1796813260.0417097,
+  "cores": 2,
+  "cpu_percent": 50.25,
+  "memory_total_gb": 11.65,
+  "memory_used_gb": 2.39,
+  "swap_used_gb": 0.0,
+  "uptime_seconds": 35466
+ },
+ "host_history": [
+  {
+   "at": 1796813260.0417097,
+   "cpu_percent": 50.25,
+   "memory_used_gb": 2.39,
+   "swap_used_gb": 0.0
+  }
+ ],
+ "pool": {
+  "contributors": 2,
+  "created": "2026-12-09T09:10:47+00:00",
+  "infosets": 2561383,
+  "iterations": 4251050,
+  "version": 3
+ },
+ "strength": {
+  "at": 1796813259.034143,
+  "history": [
+   {
+    "at": 1796813259.0341277,
+    "hands": 1000,
+    "iterations": 4251050,
+    "mean": 64.09,
+    "se": 25.68,
+    "version": 3
+   }
+  ],
+  "tables": [
+   {
+    "fallback": 0.0,
+    "hands": 1000,
+    "mean": 64.09,
+    "se": 25.68,
+    "table": "2 TAG"
+   },
+   {
+    "fallback": 0.003,
+    "hands": 1000,
+    "mean": 391.35,
+    "se": 51.74,
+    "table": "2 stations"
+   },
+   {
+    "fallback": 0.0,
+    "hands": 1000,
+    "mean": 338.33,
+    "se": 57.03,
+    "table": "2 random"
+   }
+  ],
+  "version": 3
+ },
+ "updated": "2026-12-09T10:47:40+00:00"
+}
