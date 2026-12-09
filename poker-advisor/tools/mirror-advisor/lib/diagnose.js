@@ -12,7 +12,7 @@ function diagnose({cards, amounts, seats}) {
   const problems = [];
   const hole = cards.hole, board = cards.board.filter((c) => c.rank || c.suit);
 
-  if (hole.length === 0 && board.length) problems.push('The board is visible but your cards are not: something covers the bottom-left of the picture. With QuickTime, move the mouse pointer off the window (its controls cover the table).');
+  if (hole.length === 0 && board.length) problems.push('The board is visible but your cards are not: you folded, or something covers the bottom-left of the picture (with QuickTime, move the mouse pointer off the window: its controls cover the table).');
   else if (hole.length === 0) problems.push('Your cards were not found (folded, not dealt yet, or the table is not in view).');
   else if (hole.length !== 2) problems.push(`Found ${hole.length} hole card(s), expected 2: the hand area may be covered.`);
   else if (unreadCards(hole).length) problems.push(`Hand only partly read: card ${unreadCards(hole).join(' and card ')} unclear.`);
