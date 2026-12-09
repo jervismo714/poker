@@ -237,18 +237,20 @@ test('EV model: the BB check is worth equity x pot, and limp / complete spots ha
   if (sb.res.action === 'CALL') assert.strictEqual(sb.ev.baseline, 'call', 'completing the small blind is a row');
 });
 
-test('EV model: a flush draw facing half pot does not rate a jam above calling; a short stack still gets a baseline', () => {
+test('EV model: a flush draw facing half pot has no jam row; a short stack still gets a baseline', () => {
   const draw = evOf({ hole: C.parseCards('Ah 5h'), board: C.parseCards('Kh 9h 2c'), opponents: 1, pot: 9, toCall: 3, stack: 97, iterations: 3000, rng: C.mulberry32(4) }, false);
-  assert.ok(draw.by.allin < draw.by.call, `jam ${draw.by.allin.toFixed(2)} vs call ${draw.by.call.toFixed(2)}`);
+  assert.ok(!('allin' in draw.by), 'no jam row facing a bet when deep');
   const short = evOf({ hole: C.parseCards('Kh Kd'), board: C.parseCards('Ks 7c 2d'), opponents: 2, pot: 20, toCall: 0, stack: 8, iterations: 3000, rng: C.mulberry32(4) }, false);
   assert.strictEqual(short.ev.baseline, 'allin', 'a bet bigger than the stack becomes the all-in row');
 });
 
-test('EV model: a jam over a bet is called by a narrow range, cannot be re-raised and is never absurdly negative', () => {
-  for (const [name, hole] of [['top pair', 'Ah 9d'], ['pair + kicker', 'Ah 8d'], ['overpair', 'Qh Qd'], ['air', 'Tc 9c'], ['worst air', '7c 2d']]) {
-    const inp = { hole: C.parseCards(hole), board: C.parseCards('8h 4s 3d'), opponents: 1, pot: 9, toCall: 3, stack: 97, iterations: 3000, rng: C.mulberry32(6) };
-    const { res, ev, by } = evOf(inp, false);
-    assert.ok(by.allin > -inp.stack / 2, `${name}: jam ${by.allin.toFixed(1)} stays above -stack/2`);
-    if (name !== 'air' && name !== 'worst air') assert.ok(by.allin - by[ev.baseline] < 5, `${name}: jam ${by.allin.toFixed(1)} vs suggested ${by[ev.baseline].toFixed(1)} (${res.action})`);
+test('EV model: facing a bet the jam row is hidden when deep, shown when shallow or suggested, and never absurd', () => {
+  const board = C.parseCards('8h 4s 3d');
+  for (const [name, hole] of [['top pair', 'Ah 9d'], ['overpair', 'Qh Qd'], ['set', '8c 8d'], ['air', 'Tc 9c']]) {
+    const deep = evOf({ hole: C.parseCards(hole), board, opponents: 1, pot: 9, toCall: 3, stack: 97, iterations: 2000, rng: C.mulberry32(6) }, false);
+    assert.ok(!('allin' in deep.by) || deep.res.action === 'ALL-IN', `${name}: no jam row at SPR 10 unless suggested`);
+    const shallow = evOf({ hole: C.parseCards(hole), board, opponents: 1, pot: 9, toCall: 3, stack: 12, iterations: 2000, rng: C.mulberry32(6) }, false);
+    assert.ok('allin' in shallow.by, `${name}: jam row at SPR 1.3`);
+    assert.ok(shallow.by.allin > -12, `${name}: a shallow jam cannot lose more than the stack`);
   }
 });

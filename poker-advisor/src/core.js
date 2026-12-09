@@ -498,6 +498,7 @@
   // caller, while equity is measured against everyone who calls.
 
   const MAX_FOLD = 0.5; // postflop: the most that folds to one bet, however big (a jam is not folded to like a pot-sized bet)
+  const JAM_ROW_SPR = 2; // facing a bet, an all-in row is shown only below this stack-to-pot ratio (or when it is the suggestion)
   const FACING_FOLD = 0.8; // a player who already bet folds less to a raise
   const REALIZE = 0.9; // preflop: a hand realises about this share of its raw equity when it is not the aggressor in position
   const foldShare = (add, pot, overbet = 1) => Math.min(MAX_FOLD, add / (pot + add)) * Math.min(1, (overbet * pot) / Math.max(add, 1e-9));
@@ -537,7 +538,9 @@
       rows.push({ key: 'call', label: `Call ${Math.round(cost)}`, ev: eq * (pot + cost) - cost });
       const raiseTo = Math.round(toCall * 3);
       if (raiseTo < stack) rows.push({ key: 'raise', label: `Raise to ${raiseTo}`, ev: aggressive(raiseTo) });
-      if (stack > toCall) rows.push({ key: 'allin', label: `All-in ${Math.round(stack)}`, ev: aggressive(stack) });
+      // Facing a bet, a jam is only valued when the rules suggest it or the stack is shallow (SPR < 2): the model's
+      // calling range is built from starting hands, not made hands, so it overrates jamming deep with top pair.
+      if (stack > toCall && (res.action === 'ALL-IN' || stack / pot < JAM_ROW_SPR)) rows.push({ key: 'allin', label: `All-in ${Math.round(stack)}`, ev: aggressive(stack) });
       baseline = { FOLD: 'fold', CALL: 'call', RAISE: 'raise', 'ALL-IN': 'allin' }[res.action];
     } else {
       rows.push({ key: 'check', label: 'Check', ev: eq * pot });
