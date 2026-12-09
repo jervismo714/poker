@@ -1,3 +1,5 @@
+import pytest
+
 from holdem_cfr.games.cards import parse_card
 from holdem_cfr.slumbot import replay, to_slumbot
 from holdem_cfr.games.nlhe import CALL
@@ -59,3 +61,13 @@ def test_near_all_in_call_keeps_playing():
     flop = tuple(parse_card(c) for c in ("2c", "7d", "9h"))
     rp = replay("b19279c/", seat=1, hole=HOLE, board=flop)
     assert rp.off_tree and not rp.over
+
+
+def test_summarise_gives_bb_per_100_and_error():
+    from math import sqrt
+
+    from holdem_cfr.slumbot import summarise
+
+    result = summarise([100, -100, 300, -300], 100, "bot", now=5.0)
+    assert result["bb100"] == 0 and result["hands"] == 4 and result["at"] == 5.0
+    assert result["se"] == pytest.approx(100 * sqrt(20 / 3 / 4))
