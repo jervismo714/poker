@@ -18,13 +18,17 @@
 
   const DIGIT_MIN_SCORE = 0.8;
   const DIGIT_MIN_MARGIN = 0.05;
+  // A bold app font the templates were not drawn from scores 0.73-0.80 on the right digit; accept it only
+  // with a clearly wider margin over the runner-up.
+  const DIGIT_SOFT_MIN_SCORE = 0.7;
+  const DIGIT_SOFT_MIN_MARGIN = 0.1;
   const WORD_MIN_SCORE = 0.65;
   const WORD_MIN_MARGIN = 0.15; // words differ a lot, so a wide margin is cheap
   const MAX_DIGITS = 7;
 
   const gold = (r, g, b) => r > 200 && g > 150 && b < 140 && r - b > 90;
   const white = (r, g, b) => r > 200 && g > 200 && b > 200;
-  const cyan = (r, g, b) => b > 170 && g > 150 && r < 120 && b - r > 80;
+  const cyan = (r, g, b) => b > 170 && g > 150 && r < 150 && b - r > 80;
 
   // --- Glyph segmentation --------------------------------------------------
 
@@ -72,7 +76,10 @@
   function readDigit(comp, cw) {
     const [[label, score], [, second] = [null, 0]] =
       Scanner.matchGlyph(Scanner.normalizeGlyph(comp, cw), 'digits');
-    return {label: score >= DIGIT_MIN_SCORE && score - second >= DIGIT_MIN_MARGIN ? label : null, score};
+    const margin = score - second;
+    const sure = (score >= DIGIT_MIN_SCORE && margin >= DIGIT_MIN_MARGIN) ||
+      (score >= DIGIT_SOFT_MIN_SCORE && margin >= DIGIT_SOFT_MIN_MARGIN);
+    return {label: sure ? label : null, score};
   }
 
   /** Cuts a blob into k parts at the thinnest ink columns near equal spacing. */

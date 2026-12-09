@@ -100,3 +100,11 @@ test('an unrecognised mark between two digits makes the number unread, never joi
     assert.strictEqual(A.readRegion(img, {x0: 0, y0: row * 90, x1: img.width, y1: row * 90 + 90}, A.gold), null, `row ${row}`);
   }
 });
+
+// Real mirrored PokerStars frame (`mirror-advisor --save-frames`): bold app font, hero "kamingg" bottom-left
+// with a cyan "99 BB" on a dark pill under the hole cards. Used to read as null: the cyan ink is a lighter
+// (r up to ~140) than the other skins and its digits score 0.73-0.80 against the templates.
+test('mirrored PokerStars frame: hero stack 99 BB, opponent 97 BB', () => {
+  const img = fixture('mirror-pokerstars-5c2s-Qc7c4sKd.png');
+  assert.deepStrictEqual(readTable(img), {pot: BB(4), toCall: BB(2), hero: BB(99), others: [BB(97)]});
+});
