@@ -12,6 +12,8 @@ const FIXTURES = {
   'table-5c2s-Qc7c4sKd.png': [['5c', '2s'], ['Qc', '7c', '4s', 'Kd']],
   'clubgg-QsTd-preflop.png': [['Qs', 'Td'], []],
   'clubgg-Ah9h-preflop.png': [['Ah', '9h'], []],
+  // Real mirror frame: flop whose big centre pips split each card's white run in two on the middle rows.
+  'mirror-clubgg-KsTc-2d5h5c-flop.png': [['Ks', 'Tc'], ['2d', '5h', '5c']],
 };
 const load = (name) => decodePng(path.join(__dirname, 'fixtures', name));
 const TABLE = load('table-qd6c-3c5sAs3s.png');
