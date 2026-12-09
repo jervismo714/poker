@@ -228,7 +228,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       <li>It ignores position postflop, stack-to-pot ratio beyond all-in cases, and player history. Treat it as a second opinion, not an oracle.</li>
     </ul>
   </details>
-<footer id="built" data-built="2026-12-09T19:25Z"></footer>
+<footer id="built" data-built="2026-12-09T19:29Z"></footer>
 <footer><a href="../../dashboard/">Training dashboard →</a></footer>
 </main>
 <div class="sheet hidden" id="cardSheet" role="dialog" aria-modal="true" aria-label="Pick a card"><div class="padCard cardCard">
@@ -753,6 +753,22 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   const JAM_ROW_SPR = 2; // facing a bet, an all-in row is shown only below this stack-to-pot ratio (or when it is the suggestion)
   const FACING_FOLD = 0.8; // a player who already bet folds less to a raise
   const REALIZE = 0.9; // preflop: a hand realises about this share of its raw equity when it is not the aggressor in position
+  // Opening a pot: the blinds defend far more often than players with position on the field, so folding is not
+  // (1 - call%) per player, and the range that calls is as wide as the defence frequency (a big blind defending
+  // a third of the time holds far more than the top 12%). `callPct` is that range, weighted by who is likely to call.
+  const BLIND_DEFEND = { BB: 3, SB: 1 }; // times the profile's call share; the big blind defends more against a small-blind open
+  const openDefence = (P, players, posIndex) => {
+    const names = positionNames(players);
+    let fold = 1, weight = 0, pctSum = 0;
+    for (let i = posIndex + 1; i < players; i++) {
+      const mult = names[i] === 'BB' && names[posIndex] === 'SB' ? 4 : BLIND_DEFEND[names[i]] ?? 1;
+      const defend = Math.min(0.6, (P.call / 100) * mult);
+      const w = fold * defend; // chance this seat is the first to continue
+      fold *= 1 - defend;
+      weight += w; pctSum += w * defend * 100;
+    }
+    return { fold, callPct: weight ? pctSum / weight : P.call };
+  };
   const foldShare = (add, pot, overbet = 1) => Math.min(MAX_FOLD, add / (pot + add)) * Math.min(1, (overbet * pot) / Math.max(add, 1e-9));
   const aggressiveEV = ({ pAll, pot, reRaise = 0, eqCalled, finalPot, put, lostIfReraised = 0, reRaiseEV = -lostIfReraised }) =>
     pAll * pot + (1 - pAll) * (reRaise * reRaiseEV + (1 - reRaise) * (eqCalled * finalPot - put));
@@ -824,37 +840,44 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     const posted = inp.posted ?? (isBB ? bb : isSB ? bb / 2 : 0);
     const dead = deadMask(hole);
     const iterations = Math.min(inp.iterations ?? 6000, 3000);
-    const eqVs = (pcts) => REALIZE * equity({ hole, board: [], ranges: pcts.map((pct) => buildRange(pct, dead)), iterations, rng: inp.rng }).equity;
+    const eqVs = (pcts, realize = REALIZE) => realize * equity({ hole, board: [], ranges: pcts.map((pct) => buildRange(pct, dead)), iterations, rng: inp.rng }).equity;
     const bbLabel = (x) => `${+(x / bb).toFixed(1)}bb`;
     const rows = [];
     let baseline;
 
     // Raise to R: `fold` is the chance everyone who must act folds, `reRaise` the share of continuing hands that re-raise.
     // When re-raised (to `reRaiseMult` times R, by `reRaiseRange`), we fold or call, whichever is better.
+    const cls = classOf(hole);
+    // Opening a pot: how much of its raw equity the hand realises once played postflop (offsuit junk is outplayed, the blinds are out of position).
+    const openRealize = (cls.pair ? 1 : (cls.suited ? 0.97 : 0.9) - (cls.suited ? 0.2 : 0.35) * (cls.pct / 100)) * (isBB || pos === 'SB' ? 0.9 : 1);
+    let calledRealize = REALIZE;
     const raiseRow = (R, pot, theirBet, fold, reRaise, calledRanges, reRaiseRange, reRaiseMult) => {
       R = Math.min(R, stack);
       const add = R - posted;
       const R2 = Math.min(stack, reRaiseMult * R);
       const callRaise = eqVs([reRaiseRange]) * (pot + (R2 - posted) + (R2 - theirBet)) - (R2 - posted);
-      return { key: R >= stack ? 'allin' : 'raise', label: R >= stack ? `All-in ${bbLabel(stack)}` : `Raise to ${bbLabel(R)}`,
-        ev: aggressiveEV({ pAll: fold, pot, reRaise, eqCalled: eqVs(calledRanges), finalPot: pot + add + (R - theirBet), put: add, reRaiseEV: Math.max(-add, callRaise) }) };
+      return { key: R >= stack ? 'allin' : 'raise', amount: R, label: R >= stack ? `All-in ${bbLabel(stack)}` : `Raise to ${bbLabel(R)}`,
+        ev: aggressiveEV({ pAll: fold, pot, reRaise, eqCalled: eqVs(calledRanges, R >= stack ? 1 : calledRealize), // a called jam has no postflop left to realise
+          finalPot: pot + add + (R - theirBet), put: add, reRaiseEV: Math.max(-add, callRaise) }) };
     };
 
     if (facing === 'none' || facing === 'limp') {
       const pot = 1.5 * bb + limpers * bb;
       const inPot = Math.max(1, limpers + Math.min(3, Math.ceil(behind * 0.4))); // opponents we expect to play against if we just limp / check
-      const eqLimp = eqVs(Array(inPot).fill(55)); // eqVs already applies REALIZE
+      calledRealize = openRealize;
+      const eqLimp = eqVs(Array(inPot).fill(55), openRealize);
       const cost = Math.max(0, bb - posted);
       if (isBB) rows.push({ key: 'check', label: 'Check', ev: eqLimp * pot });
       else {
         rows.push({ key: 'fold', label: 'Fold', ev: 0 });
         rows.push({ key: 'call', label: isSB ? 'Complete' : 'Limp', ev: eqLimp * (pot + cost) - cost });
       }
-      const size = res.action === 'RAISE' || res.action === 'ALL-IN' ? res.amount : (posIndex >= players - 3 ? 2.5 : 3) * bb + limpers * bb;
+      const size = res.action === 'RAISE' || res.action === 'ALL-IN' ? res.amount : Math.round((posIndex >= players - 3 ? 2.5 : 3) * bb + limpers * bb); // whole chips, as the headline shows them
       const add = Math.min(size, stack) - posted;
       const scale = Math.min(1, (1.5 * pot) / Math.max(add, 1e-9)); // a bigger raise is folded to less often
-      const fold = Math.pow(1 - P.call / 100, behind) * Math.pow(0.5 * scale, limpers);
-      rows.push(raiseRow(size, pot, limpers ? bb : 0.5 * bb, fold, P.threeBet / (P.threeBet + P.call), [limpers ? 25 : P.call], P.threeBet, 3));
+      const defence = openDefence(P, players, posIndex);
+      const fold = defence.fold * Math.pow(0.5 * scale, limpers);
+      rows.push(raiseRow(size, pot, limpers ? bb : 0.5 * bb, fold, P.threeBet / (P.threeBet + defence.callPct), [limpers ? 25 : defence.callPct], P.threeBet, 3));
       baseline = { FOLD: 'fold', CHECK: isBB ? 'check' : 'fold', CALL: 'call', RAISE: 'raise', 'ALL-IN': 'allin' }[res.action];
     } else {
       const pot = inp.pot ?? 1.5 * bb + raiseTo * (1 + callers) + limpers * bb;
@@ -873,6 +896,31 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       baseline = { FOLD: 'fold', CALL: 'call', RAISE: 'raise', 'ALL-IN': 'allin' }[res.action];
     }
     return { rows, baseline: rows.some((r) => r.key === baseline) ? baseline : null };
+  }
+
+  const MARGINAL_BB = 0.15; // below this a positive raise EV is within the model's noise and gets no note
+  const EV_OVERRIDE_BB = 0.5; // an unopened-pot fold becomes a raise when the EV model rates the raise at least this many bb above folding
+
+  /**
+   * Keeps the headline and the EV rows from disagreeing. The chart (preflopAdvice) is the default; when it says Fold
+   * for an unopened or limped pot but the EV model rates a raise at least EV_OVERRIDE_BB above folding, the headline
+   * flips to that raise. A smaller positive EV keeps the Fold and says why. Returns `res` unchanged otherwise.
+   */
+  function reconcilePreflop(inp, res, evs) {
+    const open = inp.facing === 'none' || inp.facing === 'limp';
+    const row = evs.rows.find((r) => r.key === 'raise' || r.key === 'allin');
+    if (!open || res.action !== 'FOLD' || !row) return res;
+    const bb = inp.bb;
+    const gain = row.ev / bb;
+    const chart = res.why.slice(0, 2).join(' ');
+    if (gain >= EV_OVERRIDE_BB) {
+      const jam = row.key === 'allin';
+      const amount = Math.round(row.amount);
+      return { ...res, action: jam ? 'ALL-IN' : 'RAISE', amount, headline: jam ? `All-in for ${amount}` : `Raise to ${amount}`, evOverride: true,
+        why: [`EV override: the chart says fold, but the EV model rates this raise +${gain.toFixed(1)}bb, so it is the better play. Chart view: ${chart}`, ...res.why.slice(2)] };
+    }
+    if (gain > MARGINAL_BB) return { ...res, why: [...res.why, `Marginal: the EV model rates a raise about +${gain.toFixed(1)}bb, too thin to override the chart's fold (needs +${EV_OVERRIDE_BB}bb).`] };
+    return res;
   }
 
   // ------------------------------------------------------------- hand history
@@ -1042,7 +1090,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   return {
     parseCard, parseCards, cardName, evaluate, categoryOf, CATEGORY_NAMES,
     CLASSES, classOf, buildRange, equity, deadMask, mulberry32, describeHand, hasDraw,
-    PROFILES, OPEN_PCT, positionNames, preflopAdvice, preflopEquityNotes, postflopAdvice, preflopEVs, postflopEVs, RANKS, SUITS,
+    PROFILES, OPEN_PCT, positionNames, preflopAdvice, preflopEquityNotes, postflopAdvice, preflopEVs, reconcilePreflop, postflopEVs, RANKS, SUITS,
     STREETS, BOARD_SIZE, newHand, act, replayHand, nextToAct, legalActions, spotFor, potOf,
   };
 });
@@ -1667,10 +1715,10 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
    * Every cyan "<digits> BB" figure on the table, left to right: `{amount, box}` with the figure's box in image
    * pixels. Groups that do not read as a stack (avatars, rings) are ignored.
    */
-  function stackLines(img, top = 0.25) {
+  function stackLines(img, top = 0.25, {chips = false} = {}) {
     const {lines, cw, box} = textLines(img, clampBox(img, 0, img.height * top, img.width, img.height), cyan);
     return lines.map((l) => ({amount: readNumber(l.parts, cw), box: {x0: box.x0 + l.x0, y0: box.y0 + l.y0, x1: box.x0 + l.x1, y1: box.y0 + l.y1}}))
-      .filter((s) => s.amount && s.amount.unit === 'BB' && s.amount.value > 0);
+      .filter((s) => s.amount && (s.amount.unit === 'BB' || chips) && s.amount.value > 0);
   }
 
   /**
@@ -1692,7 +1740,11 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     const pot = readPot(img, board && board[0] ? board[0].box : null);
     const call = readToCall(img);
     const stacks = readStacks(img, hole);
+    // Chip-denominated table ("196" instead of "98 BB"): nothing can be put in big blinds without the blinds.
+    const chips = [pot, call.read].some((a) => a && a.unit === 'chips') ||
+      (!stacks.hero && !stacks.others.length && stackLines(img, 0.25, {chips: true}).length > 0);
     return {
+      ...(chips ? {chips} : {}),
       pot,
       toCall: call.read || (call.isCheck ? {value: 0, unit: pot ? pot.unit : 'BB'} : null),
       hero: stacks.hero,
@@ -1784,6 +1836,65 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     return out;
   }
 
+  // --- Dealer button -------------------------------------------------------
+
+  // The button is a tan disc with a dark "D", about 4% of the screen width, beside the dealer's seat.
+  const tan = (r, g, b) => r >= 170 && g >= 120 && b <= 150 && r - b >= 55 && r >= g;
+  const DEALER_SIZE = [0.025, 0.075]; // of the image width
+  const DEALER_MAX_DISTANCE = 0.3; // of the image width, from the dealer's plate centre
+  const TABLE_CENTRE_Y = 0.52;
+
+  /** Centre `{x, y}` (image pixels) of the dealer button, or null. Needs a round tan disc with a dark mark inside, which pot digits and chips lack. */
+  function readDealerButton(img) {
+    const {width: w, height: h, data} = img;
+    const box = Amounts.clampBox(img, 0, h * 0.25, w, h * 0.9);
+    const {comps, cw} = Amounts.colourComponents(img, box, tan);
+    const found = comps.filter((c) => {
+      const cwid = c.x1 - c.x0 + 1, chei = c.y1 - c.y0 + 1;
+      if (cwid < DEALER_SIZE[0] * w || cwid > DEALER_SIZE[1] * w || Math.abs(cwid / chei - 1) > 0.25) return false;
+      if (c.pixels.length < 0.35 * cwid * chei) return false;
+      let dark = 0;
+      for (let y = c.y0; y <= c.y1; y++) {
+        for (let x = c.x0; x <= c.x1; x++) {
+          const i = ((box.y0 + y) * w + box.x0 + x) * 4;
+          if (data[i] + data[i + 1] + data[i + 2] < 240) dark++;
+        }
+      }
+      return dark >= 0.08 * cwid * chei;
+    });
+    if (found.length !== 1) return null; // none, or ambiguous: never guess
+    const c = found[0];
+    return {x: box.x0 + (c.x0 + c.x1) / 2, y: box.y0 + (c.y0 + c.y1) / 2};
+  }
+
+  /** Marks the seat nearest the dealer button `dealer: true` (none when the button is far from every seat). */
+  function markDealer(img, seats) {
+    for (const seat of seats) seat.dealer = false;
+    const button = readDealerButton(img);
+    if (!button) return;
+    let best = null;
+    for (const seat of seats) {
+      const d = Math.hypot(button.x - (seat.plate.x0 + seat.plate.x1) / 2, button.y - (seat.plate.y0 + seat.plate.y1) / 2);
+      if (!best || d < best.d) best = {seat, d};
+    }
+    if (best && best.d <= DEALER_MAX_DISTANCE * img.width) best.seat.dealer = true;
+  }
+
+  /**
+   * The hero's position index in `C.positionNames(seats.length)` from the dealer button: seats are taken clockwise
+   * around the table centre. Null when the hero or the button is not among the seats.
+   */
+  function heroPositionIndex(seats, {width, height}) {
+    const n = seats.length;
+    const dealerSeat = seats.find((s) => s.dealer), hero = seats.find((s) => s.hero);
+    if (n < 2 || !dealerSeat || !hero) return null;
+    if (n === 2) return dealerSeat === hero ? 0 : 1;
+    const angle = (s) => Math.atan2((s.y - TABLE_CENTRE_Y) * height, (s.x - 0.5) * width); // screen y points down: increasing = clockwise
+    const ring = [...seats].sort((a, b) => angle(a) - angle(b));
+    const steps = (ring.indexOf(hero) - ring.indexOf(dealerSeat) + n) % n; // 0 = BTN, 1 = SB, 2 = BB, 3 = UTG ...
+    return (n - 3 + steps) % n;
+  }
+
   // --- Seats ---------------------------------------------------------------
 
   /** Share of near-grey pixels in a box: the grey card backs above an active player's plate. */
@@ -1838,13 +1949,14 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       }
       if (best && best.d <= BET_MAX_DISTANCE * img.width && best.seat.bet === null) { best.seat.bet = label.value; label.taken = true; }
     }
+    markDealer(img, seats);
     // Callers that follow a table over time (the action tracker) also need the labels and the image size.
     seats.labels = labels;
     seats.size = {width: img.width, height: img.height};
     return seats;
   }
 
-  return {readSeats, chipLabels, readChipLabel};
+  return {readSeats, chipLabels, readChipLabel, readDealerButton, heroPositionIndex};
 });
 
 /*
@@ -2542,6 +2654,8 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
         res = C.preflopAdvice(inp);
         notes = C.preflopEquityNotes(inp);
         evs = C.preflopEVs(inp, res);
+        const fixed = C.reconcilePreflop(inp, res, evs);
+        if (fixed !== res) { res = fixed; evs = C.preflopEVs(inp, res); }
       } else {
         const inp = { ...common, board, opponents: clampInt(state.opps, 1, 9), pot: state.potIncl ? Math.max(state.pot, state.toCall, 0) : Math.max(state.pot, 0) + Math.max(state.toCall, 0), toCall: Math.max(state.toCall, 0), stack: Math.max(state.stack, 1), preflopRaised: state.raised };
         res = C.postflopAdvice(inp);

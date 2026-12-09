@@ -56,7 +56,7 @@ class Analyzer {
     const before = this.tracker.hands;
     const {seats, actions} = this.tracker.observe({seats: seen, boardCount: cards.board.filter((c) => c.rank || c.suit).length, handKey: handKey(cards.hole)});
     if (this.tracker.hands !== before) this.overrides = []; // a new hand: hand-set seats no longer apply
-    return this.advance({cards, amounts: amountsReader.read(img, raw), seats, actions, heroTurn, notes: badge.notes});
+    return this.advance({cards, amounts: amountsReader.read(img, raw), seats, actions, heroTurn, notes: badge.notes, size: {width: img.width, height: img.height}});
   }
 
   /** Debounces one reading of the table (cards, amounts, seats): advises once it has been seen twice in a row. */
@@ -70,8 +70,8 @@ class Analyzer {
     return this.publish(spot);
   }
 
-  spotFor({cards, amounts, seats, actions, heroTurn, notes}) {
-    return buildSpot(cards, amounts, seats, {...this.settings, heroTurn, notes}, actions && this.applyOverrides(seats, actions));
+  spotFor({cards, amounts, seats, actions, heroTurn, notes, size}) {
+    return buildSpot(cards, amounts, seats, {...this.settings, heroTurn, notes}, actions && this.applyOverrides(seats, actions), size);
   }
 
   /** The tracker's actions with the person's hand-set seats on top (opponent n = n-th non-hero seat). */

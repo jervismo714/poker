@@ -5,18 +5,37 @@
   :root { color-scheme: dark; --bg:#0c1511; --card:#131f1a; --line:#2b4237; --text:#f0f6f2; --dim:#aec3b8; --accent:#5eead4; --good:#4ade80; --warn:#fbbf24; --bad:#f87171; }
   * { box-sizing: border-box; }
   body { margin: 0; padding: 14px; font: 15px/1.4 Inter, ui-sans-serif, -apple-system, system-ui, sans-serif; -webkit-font-smoothing: antialiased; background: var(--bg) radial-gradient(ellipse 120% 50% at 50% -10%, #1b6b4344, transparent 70%) no-repeat; color: var(--text); min-height: 100vh; }
-  #cards { display: inline-block; font-size: 18px; font-weight: 600; letter-spacing: .04em; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 4px 14px; }
-  #cards.muted { color: var(--dim); }
+  #cards { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; min-height: 74px; }
+  #cards.muted { color: var(--dim); font-size: 18px; }
+  .hand, .board { display: flex; gap: 6px; }
+  .sep { width: 1px; align-self: stretch; background: var(--line); }
+  .card { width: 50px; height: 70px; border-radius: 7px; display: block; filter: drop-shadow(0 2px 3px #0008); animation: deal .28s cubic-bezier(.2,.9,.3,1.2) both; }
+  .card:nth-child(2) { animation-delay: .05s; } .card:nth-child(3) { animation-delay: .1s; }
+  @keyframes deal { from { transform: translateY(-8px) scale(.9); opacity: 0; } }
   #action { --act: var(--dim); font-size: 34px; font-weight: 800; letter-spacing: -.02em; line-height: 1.1; margin: 12px 0 4px; padding: 12px 16px; border-radius: 16px; color: var(--act); border: 1px solid color-mix(in srgb, var(--act) 50%, var(--line)); background: linear-gradient(160deg, color-mix(in srgb, var(--act) 18%, var(--card)), var(--card) 70%); }
   #action:empty { display: none; }
   #action.FOLD { --act: var(--bad); } #action.CALL, #action.CHECK { --act: var(--warn); }
   #action.RAISE, #action.BET, #action.ALLIN { --act: var(--good); }
+  #msg { margin-top: 12px; }
   ul { padding-left: 18px; margin: 10px 0; } li { margin: 3px 0; }
   small, .muted { color: var(--dim); }
-  #ev { display: grid; gap: 4px; max-width: 320px; margin: 8px 0; }
-  .ev { display: flex; justify-content: space-between; padding: 7px 12px; border-radius: 10px; background: #0e1a15; border: 1px solid transparent; font-variant-numeric: tabular-nums; }
-  .ev.best { font-weight: 700; border-color: var(--good); color: var(--good); }
+  #ev { display: grid; gap: 8px; max-width: 420px; margin: 10px 0; }
+  .ev { --c: var(--dim); display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 12px; width: 100%; min-height: 52px; padding: 8px 16px; border-radius: 14px; font: inherit; font-variant-numeric: tabular-nums; color: var(--text); text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent;
+    background: color-mix(in srgb, var(--c) 8%, #0e1a15); border: 1px solid color-mix(in srgb, var(--c) 30%, var(--line));
+    transition: transform .12s ease, background .15s ease, border-color .15s ease, box-shadow .15s ease; }
+  .ev.FOLD { --c: var(--bad); } .ev.CALL { --c: var(--warn); } .ev.RAISE { --c: var(--good); }
+  .ev b { font-weight: 700; } .ev .val { font-weight: 700; color: var(--c); }
+  .ev:hover { transform: translateY(-1px); background: color-mix(in srgb, var(--c) 16%, #0e1a15); border-color: color-mix(in srgb, var(--c) 60%, var(--line)); }
+  .ev:active { transform: scale(.98); }
+  .ev:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .ev.best { border-color: var(--c); background: color-mix(in srgb, var(--c) 18%, #0e1a15); animation: pulse 2.4s ease-in-out infinite; }
+  .ev.best b::after { content: ' \2713'; }
+  .ev .more { grid-column: 1 / -1; display: none; margin-top: 4px; font-size: 13px; color: var(--dim); }
+  .ev[aria-expanded="true"] .more { display: block; }
+  @keyframes pulse { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--c) 0%, transparent); } 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 28%, transparent); } }
+  @media (prefers-reduced-motion: reduce) { .ev, .card { transition: none; animation: none !important; } }
   .row { display: flex; gap: 10px; margin-top: 14px; align-items: center; flex-wrap: wrap; }
+  #seat { color: var(--dim); font-size: 13px; font-weight: 600; } #seat b { color: var(--text); }
   label { color: var(--dim); font-size: 13px; font-weight: 600; }
   select { background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; font: inherit; }
   .opp { display: inline-block; margin: 3px 6px 3px 0; padding: 3px 10px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); font-size: 13px; }
@@ -36,7 +55,8 @@
 <ul id="problems"></ul>
 <div id="frozen"></div>
 <div class="row">
-  <label>You are <select id="position"></select></label>
+  <span id="seat" hidden>You are <b></b> <span>(read from the dealer button)</span></span>
+  <label id="posLabel">You are <select id="position"></select></label>
   <label>Opponents <select id="profile"><option>normal</option><option>tight</option><option>loose</option></select></label>
 </div>
 <div id="stale">Lost the helper connection. Is it still running?</div>
@@ -45,18 +65,43 @@ const $ = (id) => document.getElementById(id);
 const POSITIONS = ['UTG', 'UTG+1', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB'];
 $('position').innerHTML = POSITIONS.map((p) => `<option>${p}</option>`).join('');
 const text = (s) => String(s).replace(/[&<>]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'}[c]));
+const SUIT = {s: ['\u2660', '#1b1f23'], h: ['\u2665', '#d6312b'], d: ['\u2666', '#1f6fd1'], c: ['\u2663', '#1e8a3c']}; // four-colour deck, as on the tables
+/** One photo-style card face as inline SVG; `r` is the rank (T = 10), `su` the suit letter. Unread cards ('?') show as a dashed blank. */
+function cardSvg(rank, suit) {
+  const [sym, col] = SUIT[suit] || [];
+  const label = sym ? `${rank === 'T' ? '10' : rank} of ${{s: 'spades', h: 'hearts', d: 'diamonds', c: 'clubs'}[suit]}` : 'unread card';
+  if (!sym || rank === '?') return `<svg class="card" viewBox="0 0 50 70" role="img" aria-label="${label}"><rect x="1" y="1" width="48" height="68" rx="7" fill="#16231d" stroke="#2b4237" stroke-dasharray="4 3"/><text x="25" y="43" text-anchor="middle" font-size="22" fill="#aec3b8">?</text></svg>`;
+  const big = rank === 'T' ? '10' : rank;
+  return `<svg class="card" viewBox="0 0 50 70" role="img" aria-label="${label}"><rect x="0.5" y="0.5" width="49" height="69" rx="7" fill="#fbfbf8" stroke="#c9cdc6"/>` +
+    `<text x="5" y="22" font-size="${big.length > 1 ? 17 : 20}" font-weight="800" fill="${col}" font-family="Inter,Arial,sans-serif" letter-spacing="${big.length > 1 ? -1.5 : 0}">${big}</text>` +
+    `<text x="5" y="37" font-size="14" fill="${col}">${sym}</text><text x="30" y="60" font-size="34" fill="${col}" text-anchor="middle" opacity=".92">${sym}</text></svg>`;
+}
+// "Ks Tc"; an unread part comes as "(rank unread)" / "(suit unread)" / "(unread)" and draws as a blank card.
+const cardRow = (str) => (String(str || '').match(/(?:[^\s(]|\([^)]*\))+/g) || []).map((c) => c.replace(/\([^)]*\)/g, '?')).map((c) => cardSvg(c[0], c[1])).join('');
+const actOf = (label) => (/^fold/i.test(label) ? 'FOLD' : /^(call|check|complete|limp)/i.test(label) ? 'CALL' : 'RAISE');
 let frameAt = null, skew = 0;
 function render({state: s, settings, frameAt: f, now}) {
   frameAt = f; skew = now ? Date.now() - now : 0;
   $('problems').innerHTML = (s.problems || []).map((p) => `<li>${text(p)}</li>`).join('');
   $('position').value = settings.position || 'BTN'; $('profile').value = settings.profile || 'normal';
-  $('cards').textContent = s.shown ? `${s.shown.hole}${s.shown.board ? '  |  ' + s.shown.board : ''}` : '—';
+  const fromButton = s.status === 'ready' && s.position && s.position.fromButton;
+  $('seat').hidden = !fromButton; $('posLabel').hidden = fromButton;
+  if (fromButton) $('seat').querySelector('b').textContent = s.position.name;
+  if (s.shown) {
+    $('cards').className = '';
+    const key = s.shown.hole + '|' + s.shown.board;
+    if ($('cards').dataset.key !== key) $('cards').dataset.key = key, $('cards').innerHTML = `<div class="hand">${cardRow(s.shown.hole)}</div>` + (s.shown.board ? `<div class="sep"></div><div class="board">${cardRow(s.shown.board)}</div>` : '');
+  } else { $('cards').className = 'muted'; $('cards').textContent = '\u2014'; delete $('cards').dataset.key; }
   const ready = s.status === 'ready';
   $('turn').style.display = s.heroTurn ? 'block' : 'none';
   $('action').textContent = ready ? s.headline : ''; $('action').className = ready ? s.action.replace('-', '') : '';
   $('msg').textContent = ready ? '' : s.message || '';
   $('why').innerHTML = ready ? [...s.why, ...s.notes].map((w) => `<li>${text(w)}</li>`).join('') : '';
-  $('ev').innerHTML = ready ? s.ev.map((r) => `<div class="ev ${r.best ? 'best' : ''}"><span>${text(r.label)}</span><span>${r.bb > 0 ? '+' : ''}${r.bb} BB</span></div>`).join('') : '';
+  const rec = ready ? (s.ev.find((r) => r.best) || {bb: 0}).bb : 0; // the advisor's pick (not always the top-EV row)
+  const open = new Set([...document.querySelectorAll('.ev[aria-expanded="true"]')].map((b) => b.dataset.label));
+  $('ev').innerHTML = ready ? s.ev.map((r) => `<button type="button" class="ev ${actOf(r.label)} ${r.best ? 'best' : ''}" data-label="${text(r.label)}" aria-expanded="${open.has(r.label)}">` +
+    `<b>${text(r.label)}</b><span class="val">${r.bb > 0 ? '+' : ''}${r.bb} BB</span>` +
+    `<span class="more">${r.best ? 'Recommended.' : `${+Math.abs(rec - r.bb).toFixed(2)} BB ${r.bb > rec ? 'more' : 'less'} than the recommended play.`}</span></button>`).join('') : '';
   $('opps').innerHTML = ready ? oppsHtml(s.opponents || []) : '';
   $('assume').textContent = ready && s.assumptions.length ? 'Assumed: ' + s.assumptions.join('; ') + '.' : '';
 }
@@ -69,6 +114,7 @@ function oppsHtml(list) {
   }).join('');
 }
 $('opps').onchange = (e) => { if (e.target.dataset.n && e.target.value) fetch('/seat', {method: 'POST', body: JSON.stringify({n: +e.target.dataset.n, action: e.target.value})}); };
+$('ev').onclick = (e) => { const b = e.target.closest('.ev'); if (b) b.setAttribute('aria-expanded', b.getAttribute('aria-expanded') !== 'true'); };
 setInterval(() => { // frames stopped arriving: the mirror is frozen, the phone locked or the window hidden
   const age = frameAt ? (Date.now() - skew - frameAt) / 1000 : 0;
   $('frozen').style.display = age > 4 ? 'block' : 'none';
