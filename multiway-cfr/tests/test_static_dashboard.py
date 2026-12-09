@@ -33,6 +33,7 @@ def test_static_page_lists_machines(monitor, monkeypatch, tmp_path):
     page = out.read_text()
     assert "c1a2b3c4" in page and "Paris" in page and "Singapore" in page and "UTC" not in page and "location.reload" not in page
     assert json.loads((tmp_path / "ledger.json").read_text())[0]["who"] == "c1a2b3c4"
+    assert 'id="stale" hidden' in page and "last-publish.json" in page
 
 
 def test_static_page_not_written_when_github_unreachable(monitor, monkeypatch, tmp_path):

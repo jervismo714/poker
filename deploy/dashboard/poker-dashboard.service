@@ -1,0 +1,11 @@
+[Unit]
+Description=Rebuild and publish the poker co-training dashboard
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=ubuntu
+EnvironmentFile=/etc/poker-dashboard.env
+ExecStart=/bin/bash /home/ubuntu/poker-publish/scripts/publish_dashboard.sh
+TimeoutStartSec=300
