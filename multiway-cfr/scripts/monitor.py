@@ -2,6 +2,7 @@
 
     python3 scripts/monitor.py            # loop
     python3 scripts/monitor.py --once
+    python3 scripts/monitor.py --static OUT.html   # contributions only, read from GitHub; for hosting (see dashboard.yml)
 """
 
 from __future__ import annotations
@@ -474,7 +475,43 @@ def render() -> None:
     tmp.replace(RUNS / "dashboard.html")
 
 
+def render_static(out: Path, entries_out: Path | None = None) -> None:
+    """A self-contained page of the shared co-training ledger, with no local run needed (times in UTC).
+
+    Reads the contributions straight from the GitHub release; raises if it cannot, so a hosted copy is never
+    replaced by an empty page. `entries_out` also gets the raw ledger as JSON, to tell whether anything changed."""
+    import tempfile
+    from multiway_cfr.cotrain import workflow
+    from multiway_cfr.cotrain.__main__ import DEFAULT_REPO, TAG
+    from multiway_cfr.cotrain.github import Release, find_token
+    os.environ["TZ"] = "UTC"
+    time.tzset()
+    with tempfile.TemporaryDirectory() as work:
+        entries = workflow.ledger_snapshot(Release(os.environ.get("COTRAIN_REPO", DEFAULT_REPO), TAG, find_token()),
+                                           Path(work))
+    now = time.time()
+    body = machines_tab(entries, [], now, "")
+    stamp = datetime.fromtimestamp(now, timezone.utc).strftime("%b %d %H:%M UTC")
+    script = SCRIPT.replace("setInterval(() => { if (Date.now() - moved > 15000) location.reload(); }, 15000);", "")
+    page = ('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+            f"<title>Co-training dashboard</title><style>{STYLE}</style><main><h1>3-player bot co-training</h1>"
+            f"<p>Who is training the shared bot, read from GitHub · updated {stamp} · "
+            '<a href="../poker-advisor/dist/">Poker advisor</a></p>'
+            f'<div class="tab on" id="machines">{body}</div></main>' + script)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(page)
+    if entries_out:
+        entries_out.write_text(json.dumps(entries, indent=1, sort_keys=True) + "\n")
+
+
 def main() -> None:
+    if "--static" in sys.argv:
+        arg = sys.argv.index("--static") + 1
+        if arg >= len(sys.argv):
+            sys.exit("usage: monitor.py --static OUT.html [--entries OUT.json]")
+        extra = Path(sys.argv[sys.argv.index("--entries") + 1]) if "--entries" in sys.argv else None
+        render_static(Path(sys.argv[arg]), extra)
+        return
     RUNS.mkdir(exist_ok=True)
     while True:
         try:
