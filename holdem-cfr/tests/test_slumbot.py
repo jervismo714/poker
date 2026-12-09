@@ -71,3 +71,19 @@ def test_summarise_gives_bb_per_100_and_error():
     result = summarise([100, -100, 300, -300], 100, "bot", now=5.0)
     assert result["bb100"] == 0 and result["hands"] == 4 and result["at"] == 5.0
     assert result["se"] == pytest.approx(100 * sqrt(20 / 3 / 4))
+
+
+def test_harmonic_translation_is_a_probability_between_neighbours():
+    from holdem_cfr.agent import harmonic_pick
+    assert harmonic_pick(0.5, 0.5, 1.0, 0.0) and not harmonic_pick(1.0, 0.5, 1.0, 0.0)
+    mid = sum(harmonic_pick(0.7, 0.5, 1.0, i / 1000) for i in range(1000)) / 1000
+    assert 0.0 < mid < 1.0
+
+
+def test_salted_replay_is_deterministic_and_maps_between_sizes():
+    flop = tuple(parse_card(c) for c in ("2c", "7d", "9h"))
+    labels = {replay("cc/b130", seat=1, hole=HOLE, board=flop, salt=f"s{i}").state.history
+              for i in range(40)}
+    assert labels == {"cc/h", "cc/p"}
+    a = replay("cc/b130", seat=1, hole=HOLE, board=flop, salt="x")
+    assert a.state.history == replay("cc/b130", seat=1, hole=HOLE, board=flop, salt="x").state.history

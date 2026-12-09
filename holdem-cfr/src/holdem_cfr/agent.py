@@ -39,13 +39,24 @@ class StrategyAgent:
         return self.fallbacks / self.decisions if self.decisions else 0.0
 
 
+def harmonic_pick(frac: float, lo: float, hi: float, u: float) -> bool:
+    """True to round ``frac`` down to ``lo``: pseudo-harmonic mapping (Ganzfried & Sandholm).
+
+    ``u`` is a uniform draw in [0, 1). P(lo) = (hi - x)(1 + lo) / ((hi - lo)(1 + x)).
+    """
+    p_lo = (hi - frac) * (1 + lo) / ((hi - lo) * (1 + frac))
+    return u < p_lo
+
+
 def translate_raise(state: NLHEState, raise_to: int, real_pot: int, real_top: int,
-                    real_to_call: int) -> str | None:
-    """Map a real raise (as total bet) to the nearest abstract action label.
+                    real_to_call: int, u: float | None = None) -> str | None:
+    """Map a real raise (as total bet) to an abstract action label.
 
     Sizes are compared as fractions of the pot-after-call, so the mapping is
-    unaffected by drift between the real and abstract pots. Returns None for a
-    jam the abstract tree does not offer at this depth (the caller goes off tree).
+    unaffected by drift between the real and abstract pots. A size between two
+    abstract sizes is rounded to either by pseudo-harmonic probability using the
+    draw ``u``; with ``u=None`` the nearest size wins. Returns None for a jam the
+    abstract tree does not offer at this depth (the caller goes off tree).
     """
     cfg: NLHEConfig = state.cfg
     options = state.raise_targets()
@@ -53,13 +64,24 @@ def translate_raise(state: NLHEState, raise_to: int, real_pot: int, real_top: in
         return CALL  # abstract raise cap reached: treat as a call
     if raise_to >= 0.95 * cfg.stack:
         return ALL_IN if ALL_IN in {label for label, _ in options} else None
-    frac = (raise_to - real_top) / max(real_pot + real_to_call, 1)
+    pot_after_call = max(real_pot + real_to_call, 1)
+    frac = (raise_to - real_top) / pot_after_call
     sizes = cfg.preflop_sizes if state.street == 0 else cfg.postflop_sizes
     available = {label for label, _ in options}
-    candidates = [(abs(frac - f), label) for label, f in sizes if label in available]
-    if not candidates:
+    points = sorted((f, label) for label, f in sizes if label in available)
+    if ALL_IN in available:
+        points.append(((cfg.stack - real_top) / pot_after_call, ALL_IN))
+    if not points:
         return ALL_IN
-    return min(candidates)[1]
+    if frac <= points[0][0]:
+        return points[0][1]
+    if frac >= points[-1][0]:
+        return points[-1][1]
+    (lo, lo_label), (hi, hi_label) = next(
+        (a, b) for a, b in zip(points, points[1:]) if a[0] <= frac < b[0])
+    if u is None:
+        return lo_label if frac - lo <= hi - frac else hi_label
+    return lo_label if harmonic_pick(frac, lo, hi, u) else hi_label
 
 
 def real_raise_target(state: NLHEState, label: str, real_bets: tuple[int, int],

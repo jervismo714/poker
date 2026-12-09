@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import random
 import re
 import time
 from dataclasses import dataclass
@@ -44,10 +45,13 @@ class Replay:
 
 
 def replay(action: str, seat: int, hole: tuple[int, int], board: tuple[int, ...],
-           cfg: NLHEConfig = DEFAULT_CONFIG) -> Replay:
+           cfg: NLHEConfig = DEFAULT_CONFIG, salt: str | None = None) -> Replay:
     """Rebuild abstract and real state from a Slumbot action string.
 
-    ``seat`` is our seat in this module's convention (0 = small blind).
+    ``seat`` is our seat in this module's convention (0 = small blind). With a
+    ``salt`` (one per hand), off-tree raises are mapped randomly by pseudo-harmonic
+    probability; the draw depends only on the salt and the action prefix, so
+    replaying the same hand always gives the same abstract line.
     """
     padded = tuple(board) + tuple(range(52 - (5 - len(board)), 52))  # unused filler cards
     opponent_hole = (padded[-1], padded[-2])
@@ -61,7 +65,9 @@ def replay(action: str, seat: int, hole: tuple[int, int], board: tuple[int, ...]
     tokens = _TOKEN.findall(action)
     if "".join(tokens) != action:
         raise ValueError(f"unparseable action string: {action!r}")
+    consumed = ""
     for tok in tokens:
+        consumed += tok
         if tok == "/":
             base = real[0]  # both players are matched when a street ends
             min_raise = cfg.big_blind
@@ -80,7 +86,8 @@ def replay(action: str, seat: int, hole: tuple[int, int], board: tuple[int, ...]
             target = base + int(tok[1:])
             off_tree = off_tree or not state.raise_targets()  # raise beyond the abstract cap
             if not off_tree:
-                label = translate_raise(state, target, sum(real), top, to_call)
+                u = random.Random(f"{salt}|{consumed}").random() if salt else None
+                label = translate_raise(state, target, sum(real), top, to_call, u)
                 if label is None:  # a jam the abstract tree does not offer here
                     off_tree = True
                 else:
@@ -135,10 +142,11 @@ def summarise(winnings: list[int], big_blind: int, bot: str, now: float | None =
             "se": math.sqrt(var / n) * 100, "hands": n, "bot": bot}
 
 
-def run(strategy_path: Path, hands: int, seed: int, json_out: Path | None = None, bot: str = "heads-up bot") -> None:
+def run(strategy_path: Path, hands: int, seed: int, json_out: Path | None = None,
+        bot: str = "heads-up bot", harmonic: bool = True, min_prob: float = 0.15) -> None:
     import requests  # imported lazily so the rest of the package needs no network stack
 
-    agent = StrategyAgent(load_strategy(strategy_path), seed=seed)
+    agent = StrategyAgent(load_strategy(strategy_path), seed=seed, min_prob=min_prob)
     session = requests.Session()
     token = None
     total = 0
@@ -153,12 +161,13 @@ def run(strategy_path: Path, hands: int, seed: int, json_out: Path | None = None
 
     for n in range(1, hands + 1):
         r = post("new_hand", {})
+        hand_salt = f"{seed}:{n}" if harmonic else None
         token = r.get("token", token)
         while "winnings" not in r:
             seat = 1 - r["client_pos"]  # slumbot pos 1 = small blind = our seat 0
             hole = parse_cards(r["hole_cards"])
             board = parse_cards(r.get("board", []))
-            rp = replay(r["action"], seat, hole, board)
+            rp = replay(r["action"], seat, hole, board, salt=hand_salt)
             label = choose(agent, rp, seat, hole, board)
             r = post("act", {"incr": to_slumbot(label, rp, seat)})
             token = r.get("token", token)
@@ -178,8 +187,13 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--json", type=Path, default=None, help="write the result for `cotrain.py slumbot`")
     parser.add_argument("--bot", default="heads-up bot", help="name shown next to the result on the dashboard")
+    parser.add_argument("--nearest", action="store_true",
+                        help="map off-tree raises to the nearest size (old behaviour)")
+    parser.add_argument("--min-prob", type=float, default=0.15,
+                        help="drop actions the strategy plays less often than this")
     args = parser.parse_args()
-    run(args.strategy, args.hands, args.seed, args.json, args.bot)
+    run(args.strategy, args.hands, args.seed, args.json, args.bot,
+        harmonic=not args.nearest, min_prob=args.min_prob)
 
 
 if __name__ == "__main__":
