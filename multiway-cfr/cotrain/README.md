@@ -82,3 +82,10 @@ uploaded, never its hostname.
 https://jervismo714.github.io/poker/multiway-cfr/dashboard/ . Each publish is one small normal commit
 to `main` (no force-push, no other file touched), which is why an hour or more between publishes is
 recommended (about 24 commits a day at hourly). Because `main` moves, run `git pull --rebase` before you push your own work. It is view-only. If `main` becomes protected the command says so.
+
+## Strength and host stats on the hosted dashboard
+On a training computer (e.g. the Oracle VM) run `python cotrain.py stats --every 5` beside the trainer
+(nice 19, so training comes first; Linux, macOS and Windows with `psutil` installed; run it on one computer only, since two would mix their samples). Each tick uploads `stats.json` to the `cotrain-data` release: CPU, memory,
+swap, uptime, the shared version and situation count, and the strength of each new shared version against the
+fixed `evaluate.py` tables (`--hands`, default 1000 per table, once per version). The `dashboard` workflow reads it
+every 30 minutes and the page is republished at least hourly. The Overview tab shows it; the raw copy is `dashboard/stats.json`.

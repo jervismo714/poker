@@ -6,13 +6,13 @@ import argparse
 import os
 from pathlib import Path
 
-from . import dashboard, store, workflow
+from . import dashboard, stats, store, workflow
 from .github import GitHubError, Release, find_token
 
 DEFAULT_REPO = "jervismo714/poker"
 TAG = os.environ.get("COTRAIN_TAG", "cotrain-data")
 DEFAULT_MINUTES = 120.0
-COMMANDS = {"run", "merge", "status", "init", "submit", "strategy", "dashboard"}
+COMMANDS = {"run", "merge", "status", "init", "submit", "strategy", "dashboard", "stats"}
 
 
 def build_parser(default_workdir: Path) -> argparse.ArgumentParser:
@@ -47,6 +47,10 @@ def build_parser(default_workdir: Path) -> argparse.ArgumentParser:
     board.add_argument("--file", type=Path, default=Path("runs/dashboard.html"))
     board.add_argument("--every", type=float, default=None, metavar="MINUTES",
                        help="keep republishing at this interval (default: once)")
+    pub = sub.add_parser("stats", parents=[common], help="publish the shared bot's strength and this computer's load for the hosted dashboard")
+    pub.add_argument("--hands", type=int, default=1000, help="deals per table when a new shared version is scored")
+    pub.add_argument("--every", type=float, default=None, metavar="MINUTES",
+                     help="keep republishing at this interval (default: once)")
     return parser
 
 
@@ -77,6 +81,8 @@ def main(argv: list[str] | None = None, default_workdir: Path = Path(".cotrain")
             workflow.submit(release, args.checkpoint, args.workdir, who, args.base_version)
         elif args.command == "dashboard":
             dashboard.run(args.file, args.repo, args.every)
+        elif args.command == "stats":
+            stats.run(release, args.workdir / "stats", args.hands, args.every)
         elif args.command == "strategy":
             workflow.fetch_strategy(release, args.out)
     except GitHubError as exc:

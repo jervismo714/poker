@@ -80,12 +80,13 @@ def duration(minutes: float) -> str:
     return f"{h} h {m:02d} min" if h else f"{m} min"
 
 
-def chart(title: str, points: list[tuple[float, float]], fmt) -> str:
+def chart(title: str, points: list[tuple[float, float]], fmt, end: str = "into the run", top: float | None = None) -> str:
     if len(points) < 2:
         return f'<section><h2>{title}</h2><p class="empty">Appears after the first two readings (about 5 minutes).</p></section>'
     w, h, left, bottom = 640, 190, 58, 22
     xs, ys = [p[0] for p in points], [p[1] for p in points]
-    x0, x1, top = min(xs), max(xs), max(ys) * 1.08 or 1
+    x0, x1 = min(xs), max(xs)
+    top = top or max(ys) * 1.08 or 1
 
     def pos(x: float, y: float) -> tuple[float, float]:
         return left + (x - x0) / ((x1 - x0) or 1) * (w - left - 10), 8 + (1 - y / top) * (h - bottom - 8)
@@ -102,10 +103,10 @@ def chart(title: str, points: list[tuple[float, float]], fmt) -> str:
     return (f'<section><h2>{title}</h2><svg viewBox="0 0 {w} {h}" role="img" aria-label="{title}">{grid}'
             f'<polyline points="{line}"/><circle class="end" cx="{end_x:.1f}" cy="{end_y:.1f}" r="4"/>{hits}'
             f'<text x="{left}" y="{h - 4}">{duration(x0)}</text>'
-            f'<text x="{w - 10}" y="{h - 4}" text-anchor="end">{duration(x1)} into the run</text></svg></section>')
+            f'<text x="{w - 10}" y="{h - 4}" text-anchor="end">{duration(x1)} {end}</text></svg></section>')
 
 
-def strength(table: str, rows: list[dict]) -> str:
+def strength(table: str, rows: list[dict], unit: str = "iterations this run") -> str:
     """Score against one table (bb/100 with 95% error bars) over this run's iterations."""
     title = f"Strength against {table}: big blinds won per 100 hands"
     rows = [r for r in rows if r["table"] == table]
@@ -142,7 +143,7 @@ def strength(table: str, rows: list[dict]) -> str:
             f"above 0 means winning. Overlapping bars mean no clear change.</p>"
             f'<svg viewBox="0 0 {w} {h}" role="img" aria-label="{title}">{grid}<polyline points="{line}"/>{marks}'
             f'<text x="{left}" y="{h - 4}">start of run</text>'
-            f'<text x="{w - 10}" y="{h - 4}" text-anchor="end">{max(r["iterations"] for r in rows):,} iterations this run</text></svg></section>')
+            f'<text x="{w - 10}" y="{h - 4}" text-anchor="end">{max(r["iterations"] for r in rows):,} {unit}</text></svg></section>')
 
 
 LOSING, WINNING = -150.0, 50.0  # bb/100 against 2 tight players that score 0 and 100
@@ -158,7 +159,7 @@ def score_range(row: dict) -> tuple[float, float, float]:
     return (points(row["mean"]), points(row["mean"] - 1.96 * row["se"]), points(row["mean"] + 1.96 * row["se"]))
 
 
-def score_card(rows: list[dict]) -> str:
+def score_card(rows: list[dict], unit: str = "iterations this run") -> str:
     explain = (f"0 = losing {-LOSING:.0f} or more big blinds per 100 hands to 2 tight players (about where this run "
                f"started). 100 = winning {WINNING:.0f} or more. Folding every hand would score {points(FOLDING):.0f}, "
                "so anything below that is worse than never playing.")
@@ -192,7 +193,7 @@ def score_card(rows: list[dict]) -> str:
             f"<small> range {low:.0f} to {high:.0f}</small></div><p>{explain}</p>"
             f'<svg viewBox="0 0 {w} {h}" role="img" aria-label="Strength score over iterations">{grid}'
             f'<polyline points="{" ".join(line)}"/>{marks}<text x="{left}" y="{h - 4}">start of run</text>'
-            f'<text x="{w - 10}" y="{h - 4}" text-anchor="end">{max(r["iterations"] for r in rows):,} iterations this run</text></svg></section>')
+            f'<text x="{w - 10}" y="{h - 4}" text-anchor="end">{max(r["iterations"] for r in rows):,} {unit}</text></svg></section>')
 
 
 _fetching = threading.Lock()
@@ -388,6 +389,53 @@ setInterval(() => { if (Date.now() - moved > 15000) location.reload(); }, 15000)
 </script>"""
 
 
+STALE_MINUTES = 45  # publisher ticks every 5 minutes; a long silence means it stopped
+
+
+def overview_tab(doc: dict | None, now: float) -> str:
+    """Strength and host figures of the shared bot from stats.json (published by `cotrain.py stats`)."""
+    if not doc:
+        return ('<section><h2>Strength and host</h2><p class="empty">No stats published yet. They appear once '
+                "<code>python cotrain.py stats --every 5</code> is running on a training computer.</p></section>")
+    pool, host = doc.get("pool") or {}, doc.get("host") or {}
+    strength_doc = doc.get("strength") or {}
+    history = [{**r, "table": "2 TAG"} for r in strength_doc.get("history") or []]
+    updated = datetime.fromisoformat(doc["updated"]).timestamp() if doc.get("updated") else 0
+    age = (now - updated) / 60 if updated else None
+    stale = (f'<p class="empty">⚠ The training computer last reported {duration(age)} ago; the host figures may be out of date.</p>'
+             if age is not None and age > STALE_MINUTES else "")
+    samples = [(s["at"], s) for s in doc.get("host_history") or []]
+    t0 = samples[0][0] if samples else 0
+
+    def series(key: str) -> list[tuple[float, float]]:
+        return [((at - t0) / 60, s[key]) for at, s in samples]
+
+    tag = history[-1] if history else None
+    tiles = "".join([
+        tile("Shared bot", f"v{int(pool['version'])}" if pool.get("version") is not None else "–", f"{pool.get('iterations', 0):,} iterations"),
+        tile("Situations learned", f"{pool.get('infosets', 0) / 1e6:.2f} M", f"cap {CAP / 1e6:.1f} M"),
+        tile("CPU", f"{host['cpu_percent']:.0f} %" if host else "–", f"{host.get('cores', '?')} cores" if host else ""),
+        tile("Memory", f"{host['memory_used_gb']:.1f} GB" if host else "–",
+             f"of {host['memory_total_gb']:.0f} GB" if host else ""),
+        tile("Swap", f"{host['swap_used_gb']:.1f} GB" if host else "–", "in use"),
+        tile("Uptime", duration(host["uptime_seconds"] / 60) if host else "–", "training computer"),
+        tile("Against 2 tight players", f"{tag['mean']:+.0f}" if tag else "Not run yet",
+             f"± {1.96 * tag['se']:.0f} bb/100" if tag else ""),
+    ])
+    tables = strength_doc.get("tables") or []
+    breakdown = ("<table><thead><tr><th>Opponents</th><th class=\"n\">bb/100</th><th class=\"n\">Hands</th></tr></thead><tbody>"
+                 + "".join(f'<tr><td>{html.escape(r["table"])}</td><td class="n">{r["mean"]:+.0f} ± {1.96 * r["se"]:.0f}</td>'
+                           f'<td class="n">{r["hands"]:,}</td></tr>' for r in tables) + "</tbody></table>") if tables else ""
+    by_table = (f"<section><h2>Strength by opponent</h2><p>Latest shared version against each fixed table.</p>{breakdown}</section>"
+                if tables else "")
+    unit = "iterations in the shared bot"
+    window = "of readings (last 24 h at most)"
+    return (stale + score_card(history, unit) + f'<div class="tiles">{tiles}</div>' + strength("2 TAG", history, unit) + by_table
+            + chart("CPU used on the training computer (%)", series("cpu_percent"), lambda v: f"{v:.0f}%", window, 100)
+            + chart("Memory used (GB)", series("memory_used_gb"), lambda v: f"{v:.1f} GB", window)
+            + chart("Swap used (GB)", series("swap_used_gb"), lambda v: f"{v:.1f} GB", window))
+
+
 def render() -> None:
     now = time.time()
     data = rounds()
@@ -475,7 +523,7 @@ def render() -> None:
     tmp.replace(RUNS / "dashboard.html")
 
 
-def render_static(out: Path, entries_out: Path | None = None) -> None:
+def render_static(out: Path, entries_out: Path | None = None, stats_out: Path | None = None) -> None:
     """A self-contained page of the shared co-training ledger, with no local run needed (times in UTC).
 
     Reads the contributions straight from the GitHub release; raises if it cannot, so a hosted copy is never
@@ -487,35 +535,49 @@ def render_static(out: Path, entries_out: Path | None = None) -> None:
     os.environ["TZ"] = "UTC"
     time.tzset()
     with tempfile.TemporaryDirectory() as work:
+        release = Release(os.environ.get("COTRAIN_REPO", DEFAULT_REPO), TAG, find_token())
         try:
-            entries = workflow.ledger_snapshot(Release(os.environ.get("COTRAIN_REPO", DEFAULT_REPO), TAG, find_token()),
-                                               Path(work))
+            entries = workflow.ledger_snapshot(release, Path(work))
         except GitHubError as exc:
             if "has not been started" not in str(exc):  # no release yet just means nobody has contributed
                 raise
             entries = []
+        try:
+            from multiway_cfr.cotrain import stats as stats_tool
+            doc = stats_tool.fetch(release, Path(work))
+        except (GitHubError, OSError):
+            doc = None  # the ledger page must still publish
     now = time.time()
     body = machines_tab(entries, [], now, "")
+    try:
+        overview = overview_tab(doc, now)
+    except Exception as exc:  # partly filled stats.json: the ledger page must still publish
+        print(f"stats not shown: {exc!r}", file=sys.stderr)
+        doc, overview = None, overview_tab(None, now)
     stamp = datetime.fromtimestamp(now, timezone.utc).strftime("%b %d %H:%M UTC")
     script = SCRIPT.replace("setInterval(() => { if (Date.now() - moved > 15000) location.reload(); }, 15000);", "")
     page = ('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             f"<title>Co-training dashboard</title><style>{STYLE}</style><main><h1>3-player bot co-training</h1>"
-            f"<p>Who is training the shared bot, read from GitHub · updated {stamp} · "
+            f"<p>The shared bot's strength, its training computer and who trains it, read from GitHub · updated {stamp} · "
             '<a href="../poker-advisor/dist/">Poker advisor</a></p>'
-            f'<div class="tab on" id="machines">{body}</div></main>' + script)
+            '<nav><a href="#overview">Overview</a><a href="#machines">Machines</a></nav>'
+            f'<div class="tab on" id="overview">{overview}</div><div class="tab" id="machines">{body}</div></main>' + script)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(page)
     if entries_out:
         entries_out.write_text(json.dumps(entries, indent=1, sort_keys=True) + "\n")
+    if stats_out and doc:
+        stats_out.write_text(json.dumps(doc, indent=1, sort_keys=True) + "\n")
 
 
 def main() -> None:
     if "--static" in sys.argv:
         arg = sys.argv.index("--static") + 1
         if arg >= len(sys.argv):
-            sys.exit("usage: monitor.py --static OUT.html [--entries OUT.json]")
+            sys.exit("usage: monitor.py --static OUT.html [--entries OUT.json] [--stats OUT.json]")
         extra = Path(sys.argv[sys.argv.index("--entries") + 1]) if "--entries" in sys.argv else None
-        render_static(Path(sys.argv[arg]), extra)
+        stats_out = Path(sys.argv[sys.argv.index("--stats") + 1]) if "--stats" in sys.argv else None
+        render_static(Path(sys.argv[arg]), extra, stats_out)
         return
     RUNS.mkdir(exist_ok=True)
     while True:
