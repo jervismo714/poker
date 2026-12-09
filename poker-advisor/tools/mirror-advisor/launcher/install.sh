@@ -6,20 +6,19 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DEST="${DESKTOP:-$HOME/Desktop}"
 NAME="Start Mirror Advisor"
 
-chmod +x "$HERE/start.sh"
-cat > "$DEST/$NAME.command" <<CMD
-#!/bin/bash
-exec "$HERE/start.sh"
-CMD
+[ -d "$DEST" ] || { echo "Folder not found: $DEST"; exit 1; }
+printf '#!/bin/bash\nexec /bin/bash %q\n' "$HERE/start.sh" > "$DEST/$NAME.command"
 chmod +x "$DEST/$NAME.command"
 echo "Created $DEST/$NAME.command"
 
 if [ "${1:-}" = "--app" ]; then
   command -v osacompile >/dev/null || { echo "--app needs macOS (osacompile)"; exit 1; }
   rm -rf "$DEST/$NAME.app"
+  cmd=$(printf 'exec /bin/bash %q' "$HERE/start.sh")
+  cmd=${cmd//\\/\\\\}; cmd=${cmd//\"/\\\"}   # escape for the AppleScript string
   osacompile -o "$DEST/$NAME.app" -e "tell application \"Terminal\"
+  do script \"$cmd\"
   activate
-  do script \"exec '$HERE/start.sh'\"
 end tell"
   echo "Created $DEST/$NAME.app"
 fi

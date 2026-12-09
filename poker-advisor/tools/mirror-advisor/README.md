@@ -11,7 +11,7 @@ bash poker-advisor/tools/mirror-advisor/launcher/install.sh          # puts "Sta
 bash poker-advisor/tools/mirror-advisor/launcher/install.sh --app    # also makes a "Start Mirror Advisor.app" (can go in the Dock)
 ```
 
-Then double-click it whenever you play. It pulls the latest code, checks Node, and opens the overlay. The first time, macOS may say it is from an unidentified developer: right-click the file > Open. It points at the repo where you ran the installer, so re-run it if you move the repo.
+Then double-click it whenever you play (Screen Recording permission, below, applies to Terminal even when you use the .app). It pulls the latest code, checks Node, and opens the overlay. The first time, macOS may say it is from an unidentified developer: right-click the file > Open. It points at the repo where you ran the installer, so re-run it if you move the repo.
 
 **Or from Terminal:**
 
