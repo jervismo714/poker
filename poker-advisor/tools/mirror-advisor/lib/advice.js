@@ -88,7 +88,8 @@ function buildSpot(scan, amounts, seats, opts = {}, actions, size = null) {
 function advise(spot, {iterations = 5000} = {}) {
   const inp = {...spot.inp, iterations};
   if (spot.kind === 'preflop') {
-    const res = C.preflopAdvice(inp);
+    const chart = C.preflopAdvice(inp);
+    const res = C.reconcilePreflop(inp, chart, C.preflopEVs(inp, chart)); // same headline as the web page
     return {res, notes: C.preflopEquityNotes(inp), evs: C.preflopEVs(inp, res)};
   }
   const res = C.postflopAdvice(inp);
