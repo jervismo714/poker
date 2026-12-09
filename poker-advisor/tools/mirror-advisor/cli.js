@@ -89,9 +89,9 @@ async function runLive(opts) {
         const img = prepareFrame(await windows.captureWindow(win.id), {trimTop: opts.trimTop});
         announced = '';
         const print = fingerprint(img);
-        if (print !== last) {
+        if (print !== last || !analyzer.settled) { // an unchanged frame still gets its confirming look
+          if (print !== last && opts.saveFrames) savePng(opts.saveFrames, img, saved++);
           last = print;
-          if (opts.saveFrames) savePng(opts.saveFrames, img, saved++);
           const state = analyzer.analyze(img);
           if (state) { broadcast(state); console.log(describe(state)); }
         }

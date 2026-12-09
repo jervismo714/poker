@@ -27,6 +27,12 @@ class Analyzer {
     this.stableKey = null;
   }
 
+  /**
+   * False while a new reading waits for its confirming second look. The caller must keep feeding frames (even an
+   * unchanged one) until it is true, or the screen's final state is never advised once it stops moving.
+   */
+  get settled() { return this.candidate === this.stableKey; }
+
   /** Reads one frame; returns the new summary when the advice changed, else null. */
   analyze(img) {
     if (img.width < MIN_WIDTH) return this.pause(`Window too small (${img.width}px wide): enlarge the mirror window to at least ${MIN_WIDTH}px (about half the screen height on a Retina Mac).`);
