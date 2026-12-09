@@ -4,12 +4,13 @@ import pickle
 import random
 import shutil
 import subprocess
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
 
 from multiway_cfr import merge as merge_tool
-from multiway_cfr.cotrain import machine, store, workflow
+from multiway_cfr.cotrain import ledger, machine, store, workflow
 from multiway_cfr.cotrain.github import AlreadyExists
 from multiway_cfr.game import Config, initial_state
 from multiway_cfr.mccfr import MCCFR, Node
@@ -477,3 +478,43 @@ def test_missing_base_meta_stops_everything(tmp_path):
     (tmp_path / "work").mkdir(exist_ok=True)
     with pytest.raises(SystemExit):
         workflow.status(release, tmp_path / "work")
+
+
+def test_ledger_records_who_when_and_cpu_time(tmp_path, monkeypatch):
+    release, base = _start(tmp_path)
+    work = tmp_path / "work"
+    _round_stub(monkeypatch, iter(range(10, 20)))
+    workflow.contribute(release, work, "oracle", 1, 3, False, False)
+    waiting = workflow.ledger_snapshot(release, work)
+    assert [(e["who"], e["merged"]) for e in waiting] == [("oracle", None)]
+    assert waiting[0]["finished"] and waiting[0]["cpu_seconds"] is not None
+    assert waiting[0]["platform"] == machine.describe()
+
+    workflow.merge(release, work, force=True)
+    after = workflow.ledger_snapshot(release, work)  # consumed files are deleted; the ledger remembers them
+    assert not store.contributions(release.assets())
+    assert [(e["who"], e["merged"], e["iterations"]) for e in after] == [("oracle", 2, 40)]
+
+
+def test_ledger_keeps_totals_merged_before_it_existed():
+    meta = {"contributors": {"old": 100, "new": 40}, "ledger": [{"who": "new", "iterations": 40, "name": "n"}]}
+    entries = ledger.collect(meta, 5, [])
+    assert [(e["who"], e["iterations"], e["merged"]) for e in entries] == [("new", 40, 5), ("old", 100, 5)]
+
+
+def test_hourly_spreads_a_batch_over_the_hours_it_trained():
+    now = datetime(2026, 12, 9, 12, 30, tzinfo=timezone.utc)
+    batch = {"who": "a", "iterations": 200, "finished": "2026-12-09T12:00:00+00:00", "train_seconds": 7200}
+    starts, series = ledger.hourly([batch, {"who": "b", "iterations": 5, "finished": None}], now, hours=4)
+    assert [s.hour for s in starts] == [9, 10, 11, 12]  # the last bucket is the current hour
+    assert series == {"a": [0.0, 100.0, 100.0, 0.0]}  # "b" has no finish time: left out of the timeline
+
+
+def test_by_machine_totals():
+    rows = ledger.by_machine([
+        {"who": "a", "name": "x", "iterations": 10, "finished": "2026-12-09T01:00:00+00:00", "cpu_seconds": 3600, "merged": 2},
+        {"who": "a", "name": "y", "iterations": 5, "finished": "2026-12-09T03:00:00+00:00", "cpu_seconds": None, "merged": None},
+        {"who": "b", "name": "z", "iterations": 99, "finished": None, "cpu_seconds": None, "merged": 2}])
+    assert [(r["who"], r["batches"], r["iterations"], r["cpu_seconds"], r["waiting"]) for r in rows] == [
+        ("b", 1, 99, None, 0), ("a", 2, 15, 3600, 1)]
+    assert rows[1]["last"].hour == 3

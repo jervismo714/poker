@@ -12,10 +12,19 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
-RUNS = Path(__file__).resolve().parent.parent / "runs"
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "src"))
+from multiway_cfr.cotrain import ledger  # noqa: E402
+
+RUNS = ROOT / "runs"
+LEDGER_CACHE = RUNS / "ledger.json"
+LEDGER_EVERY = 300  # seconds between looks at GitHub
+LABELS = RUNS / "machines.json"  # optional {"c1a2b3c4": "Oracle VM"} to rename machines
 CAP = 4_500_000
 INTERVAL = 15
 ROUND = re.compile(r"^\s*([\d.]+) min\s+([\d,]+) iters\s+([\d,]+) infosets")
@@ -185,6 +194,141 @@ def score_card(rows: list[dict]) -> str:
             f'<text x="{w - 10}" y="{h - 4}" text-anchor="end">{max(r["iterations"] for r in rows):,} iterations this run</text></svg></section>')
 
 
+_fetching = threading.Lock()
+
+
+def _refresh_ledger() -> None:
+    """Ask GitHub who has contributed; keeps the last good answer if it cannot be reached."""
+    try:
+        from multiway_cfr.cotrain import workflow
+        from multiway_cfr.cotrain.__main__ import DEFAULT_REPO, TAG
+        from multiway_cfr.cotrain.github import Release, find_token
+        entries = workflow.ledger_snapshot(Release(os.environ.get("COTRAIN_REPO", DEFAULT_REPO), TAG, find_token()),
+                                           RUNS / ".ledger-work")
+        result = {"fetched": time.time(), "entries": entries, "error": ""}
+    except (Exception, SystemExit) as exc:  # offline or not set up: the tab says so instead of failing
+        old = json.loads(LEDGER_CACHE.read_text()) if LEDGER_CACHE.exists() else {"fetched": 0, "entries": []}
+        result = {**old, "error": str(exc).strip().splitlines()[-1][:200] if str(exc).strip() else repr(exc)}
+    tmp = LEDGER_CACHE.with_suffix(f".{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(result))
+    tmp.replace(LEDGER_CACHE)
+
+
+def contributions(wait: bool = False) -> dict:
+    """The cached contribution list, refreshed in the background so a slow network never stalls the page."""
+    cached = json.loads(LEDGER_CACHE.read_text()) if LEDGER_CACHE.exists() else {"fetched": 0, "entries": [], "error": ""}
+    if time.time() - cached["fetched"] > LEDGER_EVERY and _fetching.acquire(blocking=False):
+        def work() -> None:
+            try:
+                _refresh_ledger()
+            finally:
+                _fetching.release()
+        thread = threading.Thread(target=work, daemon=True)
+        thread.start()
+        if wait:
+            thread.join(60)
+            return contributions()
+    return cached
+
+
+def live_run(data: list[tuple[float, int, int]], started: float, label: str) -> list[dict]:
+    """This computer's own training rounds as pseudo-batches, so its hours show up before it submits."""
+    out, previous = [], (0.0, 0)
+    for minutes, iters, _ in data:
+        if started and minutes > previous[0]:
+            out.append({"who": label, "name": None, "base_version": None, "iterations": iters - previous[1],
+                        "finished": datetime.fromtimestamp(started + minutes * 60, timezone.utc).isoformat(),
+                        "train_seconds": (minutes - previous[0]) * 60, "cpu_seconds": None,
+                        "platform": "this computer", "merged": None})
+        previous = (minutes, iters)
+    return out
+
+
+def local(t: datetime | None) -> str:
+    if t is None:
+        return "–"
+    t = t.astimezone()
+    ago = (datetime.now(timezone.utc) - t).total_seconds()
+    when = t.strftime("%H:%M") if ago < 86400 else t.strftime("%b %d %H:%M")
+    return f"{when} ({duration(ago / 60)} ago)" if ago >= 0 else when
+
+
+def hours(seconds: float | None) -> str:
+    return "–" if seconds is None else f"{seconds / 3600:.1f}"
+
+
+def status_of(e: dict) -> str:
+    return f"merged into v{e['merged']}" if e["merged"] else "waiting to be merged"
+
+
+SERIES = 4  # distinct colours; further machines share the last one and keep their legend names
+
+
+def machines_tab(entries: list[dict], live: list[dict], fetched: float, error: str) -> str:
+    names = json.loads(LABELS.read_text()) if LABELS.exists() else {}
+    shown = [{**e, "who": names.get(e["who"], e["who"])} for e in entries + live]
+    live_name = live[0]["who"] if live else None
+    rows = ledger.by_machine(shown)
+    status = (f"from GitHub, checked {time.strftime('%H:%M', time.localtime(fetched))}" if fetched
+              else "not fetched yet")
+    note = f'<p class="empty">Could not reach GitHub just now ({html.escape(error)}); showing the last answer.</p>' if error else ""
+    if not rows:
+        return (f'<section><h2>Contributions by machine</h2>{note}<p class="empty">No contributions yet ({status}). '
+                "Each finished co-training round (<code>python cotrain.py</code>) appears here.</p></section>")
+    colour = {r["who"]: min(i, SERIES - 1) for i, r in enumerate(rows)}
+    total = sum(r["iterations"] for r in rows) or 1
+    body = "".join(
+        f'<tr><td><i class="key c{colour[r["who"]]}"></i>{html.escape(r["who"])}'
+        f'{" <small>(live, not submitted yet)</small>" if r["who"] == live_name else ""}</td>'
+        f'<td class="n">{r["batches"] or "–"}</td><td class="n">{r["iterations"]:,} <small>({r["iterations"] / total:.0%})</small></td>'
+        f'<td class="n">{hours(r["cpu_seconds"])}</td>'
+        f'<td>{local(r["last"])}</td><td>{html.escape(r["platform"] or "–")}</td></tr>' for r in rows)
+    table = ('<table><thead><tr><th>Machine</th><th class="n">Batches</th><th class="n">Iterations</th>'
+             '<th class="n">CPU-hours</th><th>Last submission</th><th>Computer</th></tr></thead>'
+             f"<tbody>{body}</tbody></table>")
+    batches = sorted((e for e in shown if e.get("name")), key=lambda e: e["finished"] or "", reverse=True)[:12]
+    recent = "".join(
+        f'<tr><td>{local(ledger.when(e))}</td><td><i class="key c{colour[e["who"]]}"></i>{html.escape(e["who"])}</td>'
+        f'<td class="n">v{e["base_version"]}</td><td class="n">{e["iterations"]:,}</td>'
+        f'<td>{status_of(e)}</td></tr>' for e in batches)
+    recent_table = ('<table><thead><tr><th>Finished</th><th>Machine</th><th class="n">Started from</th>'
+                    '<th class="n">Iterations</th><th>Status</th></tr></thead>'
+                    f"<tbody>{recent}</tbody></table>") if batches else '<p class="empty">No batches yet.</p>'
+    return (f'<section><h2>Contributions by machine</h2>{note}<p>{status}. CPU-hours = training workers × time '
+            f"(only for rounds run with <code>cotrain.py</code>; <code>submit</code> uploads carry no timing).</p>{table}</section>"
+            f'<section><h2>Iterations per hour, by machine</h2>{hourly_chart(shown, colour)}</section>'
+            f"<section><h2>Recent batches</h2>{recent_table}</section>")
+
+
+def hourly_chart(entries: list[dict], colour: dict[str, int], hours: int = 24) -> str:
+    starts, series = ledger.hourly(entries, datetime.now(timezone.utc), hours)
+    if not series:
+        return '<p class="empty">Appears once a batch with a finish time has been uploaded.</p>'
+    w, h, left, bottom = 640, 210, 58, 22
+    top = max(sum(bins[i] for bins in series.values()) for i in range(hours)) * 1.08 or 1
+    slot = (w - left - 10) / hours
+
+    def y(v: float) -> float:
+        return 8 + (1 - v / top) * (h - bottom - 8)
+
+    grid = "".join(f'<line class="grid" x1="{left}" x2="{w - 10}" y1="{y(v):.1f}" y2="{y(v):.1f}"/>'
+                   f'<text x="{left - 8}" y="{y(v) + 4:.1f}" text-anchor="end">{v:,.0f}</text>' for v in (0, top / 2, top))
+    bars, floor = "", [0.0] * hours
+    for who in sorted(series, key=lambda n: colour[n]):
+        for i, v in enumerate(series[who]):
+            if v <= 0:
+                continue
+            tip = f"{who}, {starts[i].astimezone().strftime('%b %d %H:00')}: {v:,.0f} iterations"
+            bars += (f'<rect class="cell c{colour[who]}" x="{left + i * slot + 1:.1f}" y="{y(floor[i] + v):.1f}" '
+                     f'width="{slot - 2:.1f}" height="{y(floor[i]) - y(floor[i] + v):.1f}"><title>{tip}</title></rect>')
+            floor[i] += v
+    legend = "".join(f'<span><i class="key c{colour[w_]}"></i>{html.escape(w_)}</span>' for w_ in sorted(series, key=lambda n: colour[n]))
+    return (f'<div class="legend">{legend}</div><svg viewBox="0 0 {w} {h}" role="img" aria-label="Iterations per hour by machine">'
+            f'{grid}{bars}<text x="{left}" y="{h - 4}">{starts[0].astimezone().strftime("%b %d %H:00")}</text>'
+            f'<text x="{w - 10}" y="{h - 4}" text-anchor="end">now</text></svg>'
+            "<p>A batch is spread over the hours it trained.</p>")
+
+
 def tile(label: str, value: str, note: str = "") -> str:
     return f'<div class="tile"><span>{label}</span><strong>{value}</strong><small>{note}</small></div>'
 
@@ -203,20 +347,36 @@ polyline{fill:none;stroke:var(--line);stroke-width:2;stroke-linejoin:round}
 .end{fill:var(--line);stroke:var(--card);stroke-width:2}.hit{fill:transparent;r:10px}.hit:hover{fill:var(--line)}.end{r:6px;cursor:pointer}.end:hover{r:9px}
 #tip{position:fixed;display:none;pointer-events:none;background:var(--ink);color:var(--bg);padding:6px 9px;border-radius:6px;font-size:13px;max-width:320px;z-index:9}
 .grid{stroke:var(--grid)}.zero{stroke:var(--muted);stroke-dasharray:4 3}.err{stroke:var(--line);stroke-width:1.5;fill:none}text{fill:var(--muted);font-size:11px}
+nav{display:flex;gap:8px;margin:0 0 12px}nav a{padding:6px 14px;border-radius:8px;border:1px solid var(--grid);color:var(--ink);text-decoration:none;background:var(--card)}
+nav a.on{background:var(--ink);color:var(--bg)}.tab{display:none}.tab.on{display:block}
+table{width:100%;border-collapse:collapse;margin-top:6px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--grid);vertical-align:top}
+th{color:var(--muted);font-weight:500}.n{text-align:right;font-variant-numeric:tabular-nums}small{color:var(--muted)}.empty{margin:0}
+.key{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}.legend{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:6px}
+:root{--c0:#2a78d6;--c1:#d9730d;--c2:#1a9a85;--c3:#9a5bd6}
+@media (prefers-color-scheme:dark){:root{--c0:#3987e5;--c1:#f0913a;--c2:#2ec4a9;--c3:#b583e8}}
+.c0{background:var(--c0);fill:var(--c0)}.c1{background:var(--c1);fill:var(--c1)}.c2{background:var(--c2);fill:var(--c2)}.c3{background:var(--c3);fill:var(--c3)}
+.cell:hover{opacity:.7}
 .bar{height:8px;border-radius:4px;background:var(--grid);margin-top:6px}.bar i{display:block;height:8px;border-radius:4px;background:var(--line)}
 """
 
 
-SCRIPT = """<div id="tip"></div><script>
+SCRIPT = """<div id="tip"></div><noscript><style>.tab{display:block}</style></noscript><script>
+const showTab = () => {
+  const name = location.hash === '#machines' ? 'machines' : 'overview';
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.id === name));
+  document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on', a.hash === '#' + name));
+};
+addEventListener('hashchange', showTab); showTab();
 const tip = document.getElementById('tip');
-document.querySelectorAll('circle').forEach(c => {
+document.querySelectorAll('circle, rect.cell').forEach(c => {
   const t = c.querySelector('title');
   if (t) { c.dataset.tip = t.textContent; t.remove(); }  // the browser's own tooltip is slow
 });
 let moved = Date.now();
 document.addEventListener('mousemove', e => {
   moved = Date.now();
-  const text = e.target.closest && e.target.closest('circle') && e.target.closest('circle').dataset.tip;
+  const mark = e.target.closest && e.target.closest('circle, rect.cell');
+  const text = mark && mark.dataset.tip;
   tip.style.display = text ? 'block' : 'none';
   if (!text) return;
   tip.textContent = text;
@@ -274,6 +434,10 @@ def render() -> None:
     evals = [json.loads(x) for x in read("evals.jsonl").splitlines()]
     tag = [r for r in evals if r["table"] == "2 TAG"]
 
+    seen = contributions(wait="--once" in sys.argv)
+    machines = machines_tab(seen["entries"], live_run(data, started, "This computer (live run)"),
+                            seen["fetched"], seen["error"])
+
     tiles = "".join([
         tile("Time running", duration(elapsed),
              f"{duration(max(minutes - elapsed, 0))} left of {duration(minutes)}" if pid else ""),
@@ -295,13 +459,14 @@ def render() -> None:
         f"<title>3-player training</title><style>{STYLE}</style><main>"
         f"<h1>3-player bot training</h1><p>{html.escape(status)} · updated {time.strftime('%H:%M:%S')}"
         " · if this time stops changing, the viewer has stopped</p>"
+        + '<nav><a href="#overview">Overview</a><a href="#machines">Machines</a></nav><div class="tab on" id="overview">'
         + score_card(tag)
         + f'<div class="tiles">{tiles}</div>'
         + "".join(strength(t, evals) for t in ("2 TAG", "2 stations", "2 random"))
         + chart("Information sets learned", [(t, s / 1e6) for t, _, s in data], lambda v: f"{v:.2f} M")
         + chart("Iterations per second", speed, lambda v: f"{v:,.0f}")
         + chart("Memory used by training", ram, lambda v: f"{v:.1f} GB")
-        + "</main>" + SCRIPT
+        + f'</div><div class="tab" id="machines">{machines}</div></main>' + SCRIPT
     )
     tmp = RUNS / f"dashboard.{os.getpid()}.tmp"  # unique, so two viewers cannot collide
     tmp.write_text(page)

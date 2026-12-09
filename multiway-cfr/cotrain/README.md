@@ -70,6 +70,12 @@ Releases were chosen over git history (a 50 MB file per round would bloat the re
 (small free quota).
 
 ## Training dashboard on the web
+The **Machines** tab shows, per machine (the `--name` it contributes under, or its random id): batches, iterations,
+CPU-hours (workers × training time), last submission, an hourly iterations chart and the latest batches. It reads the
+release's info files, and each merge keeps a `ledger` in the shared version's info file because merged contributions are
+deleted. Use `--name mac` / `--name oracle` to get readable labels (or map ids in `runs/machines.json`). Older
+contributions have no timing, so they show "–" for CPU-hours. Only the kind of computer ("Linux aarch64, 4 cores") is
+uploaded, never its hostname.
 `scripts/monitor.py` writes `runs/dashboard.html` (hover over any point to see its value).
 `python cotrain.py dashboard --every 60` copies that page into the repository as
 `multiway-cfr/dashboard/index.html`, where GitHub Pages already serves it:
