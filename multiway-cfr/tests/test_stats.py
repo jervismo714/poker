@@ -237,3 +237,47 @@ def test_overview_shows_slumbot_age_and_anchor_rows(monitor):
     page = monitor.overview_tab(d, time.time())
     assert "Against Slumbot" in page and "-62" in page and "3 h 00 min ago" in page and "vs anchor (v1)" in page
     assert "heads-up" in page
+
+
+def test_second_strategy_is_not_loaded_without_free_memory(monkeypatch, tmp_path):
+    big = tmp_path / "old.pkl"
+    big.write_bytes(b"x" * 1024)
+    monkeypatch.setattr(stats.machine, "available_ram_gb", lambda: 0.5)
+    assert "low memory" in stats._low_memory(big)
+    monkeypatch.setattr(stats.machine, "available_ram_gb", lambda: 16.0)
+    assert stats._low_memory(big) is None
+
+
+def test_history_records_which_anchor_it_used(monkeypatch, tmp_path):
+    monkeypatch.setattr(stats, "_pool", lambda release, work: {"version": 4, "iterations": 7, "infosets": 9})
+    (tmp_path / "s.pkl").write_bytes(b"x")
+    monkeypatch.setattr(stats, "_download_strategy", lambda release, work: tmp_path / "s.pkl")
+    monkeypatch.setattr(stats, "ensure_anchor", lambda release, work, path, version: {"version": 1, "source": "test"})
+    monkeypatch.setattr(stats, "fetch_slumbot", lambda release, work: None)
+    monkeypatch.setattr(stats, "host_sample", lambda: None)
+    rows = [{"table": "2 TAG", "role": "rule", "mean": 1.0, "se": 2.0, "hands": 10},
+            {"table": "vs anchor (v1)", "role": "anchor", "mean": 8.0, "se": 4.0, "hands": 10}]
+    monkeypatch.setattr(stats, "measure_in_subprocess", lambda path, hands, rivals=(): rows)
+    assert stats.build(doc(), None, tmp_path, 10)["strength"]["history"][-1]["anchor_version"] == 1
+
+
+def test_skipped_anchor_is_explained_not_counted(monitor):
+    d = doc()
+    d["strength"]["tables"].append({"table": "vs anchor (v1)", "role": "anchor", "skipped": "low memory (1.0 GB free)"})
+    d["strength"]["anchor"] = {"version": 1, "source": "test"}
+    page = monitor.overview_tab(d, time.time())
+    assert "anchor was not played" in page and "skipped: low memory" in page and "stays comparable" not in page
+
+
+def test_index_ignores_anchor_results_from_another_anchor(monitor):
+    row = {"mean": 0.0, "se": 1.0, "anchor_mean": 40.0, "anchor_se": 1.0, "anchor_version": 1}
+    assert monitor.score_range(row, 1)[0] > monitor.score_range(row, 2)[0]
+
+
+def test_old_slumbot_result_is_marked_and_future_clock_has_no_negative_age(monitor):
+    d = doc()
+    d["slumbot"] = {"at": time.time() - 9 * 86400, "bb100": -62.0, "se": 20.0, "hands": 1000, "bot": "b"}
+    assert "OLD" in monitor.overview_tab(d, time.time())
+    d["slumbot"]["at"] = time.time() + 7200
+    page = monitor.overview_tab(d, time.time())
+    assert "-" not in monitor.ago(-150) and "OLD" not in page

@@ -126,6 +126,8 @@ def parse_cards(texts: list[str]) -> tuple[int, ...]:
 def summarise(winnings: list[int], big_blind: int, bot: str, now: float | None = None) -> dict:
     """bb/100 and its standard error over per-hand chip results, in the format the dashboard publishes."""
     n = len(winnings)
+    if n == 0:
+        raise ValueError("no hands played")
     per_hand = [w / big_blind for w in winnings]
     mean = sum(per_hand) / n
     var = sum((x - mean) ** 2 for x in per_hand) / max(n - 1, 1)

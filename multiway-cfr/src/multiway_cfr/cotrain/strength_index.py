@@ -6,7 +6,8 @@ scale rather than against its top end.
 3-player index = 0.4 * vs_tag + 0.6 * vs_anchor
     vs_tag     -150 bb/100 against 2 tight-aggressive bots -> 0, +150 -> 100 (linear, clipped)
     vs_anchor  -40 bb/100 against 2 copies of the fixed anchor version -> 0, break-even -> 50, +40 -> 100
-Until an anchor result exists the anchor part counts as 50 (break-even), so the first anchored reading does not jump.
+Until an anchor result exists the anchor part counts as 50 (break-even), so when the first anchor result arrives the index
+moves only by that result (0.6 * 50/40 index points per bb/100).
 The index only moves up when the bot beats the rule-based bot by more *and* beats its own earlier self.
 
 Heads-up index (Slumbot, a different, heads-up bot): -150 bb/100 -> 0, +10 -> 100 (linear, clipped).

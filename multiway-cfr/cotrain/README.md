@@ -97,3 +97,7 @@ Each new shared version is scored at three kinds of table, each as bb/100 with a
 - **Slumbot (heads-up only, so it measures the heads-up Hold'em bot, not this 3-player bot).** Run `holdem-cfr/scripts/benchmark_slumbot.sh STRATEGY.pkl [HANDS]` on a computer that can reach slumbot.com (e.g. the Mac, from cron/launchd). It uploads `slumbot.json` to the release; the publisher copies the newest one into `stats.json` with its timestamp, so the dashboard shows the result and its age while that computer is off. Slumbot results are noisy (about ±50 bb/100 per 1,000 hands): read the error bar.
 
 The 0-100 **strength index** (3-player) is `0.4 × vs-TAG + 0.6 × vs-anchor`: -150 / +150 bb/100 against 2 TAG score 0 / 100; -40 / 0 / +40 against the anchor score 0 / 50 / 100 (50 counted until an anchor result exists). Slumbot has its own heads-up scale, -150 to +10 bb/100, and is never mixed in. The maps live in `src/multiway_cfr/cotrain/strength_index.py`.
+
+Re-anchor on purpose (delete `anchor.pkl` and `anchor.json` in the stats workdir) once the bot beats the anchor by about +30 bb/100:
+past +40 the anchor part of the index pins at 100 again. History points record which anchor they used, and the page ignores
+anchor results from a different anchor.

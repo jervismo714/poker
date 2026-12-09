@@ -30,6 +30,7 @@ ANCHOR_FILE, ANCHOR_INFO = "anchor-strategy.pkl", "anchor.json"
 PREVIOUS_FILE, PREVIOUS_INFO = "previous-strategy.pkl", "previous.json"
 TABLES = ("2 TAG", "2 stations", "2 random")
 HOST_KEEP = 288  # samples kept: 24 hours at one every 5 minutes
+LOW_MEMORY_MARGIN_GB = 1.0
 SCORING_TIMEOUT = 3600  # seconds; a hung scorer must not stop the publisher
 STRENGTH_KEEP = 200  # one per shared version
 
@@ -97,6 +98,16 @@ def host_sample(window: float = 1.0) -> dict | None:
             "cores": os.cpu_count()}
 
 
+def _low_memory(path: Path) -> str | None:
+    """Reason to skip loading ``path`` as a second strategy beside the current one, or ``None`` when it fits.
+
+    The unpickled strategy takes about 3 times the file's size and the unpickling buffer one more; a margin
+    keeps the trainer, which the kernel would kill first, out of trouble."""
+    need = path.stat().st_size / 2**30 * 4 + LOW_MEMORY_MARGIN_GB
+    free = machine.available_ram_gb()
+    return f"low memory ({free:.1f} GB free, {need:.1f} GB needed)" if free < need else None
+
+
 def measure_strength(strategy_path: Path, hands: int, opponents: tuple[tuple[str, str, Path], ...] = ()) -> list[dict]:
     """Score the strategy at each fixed table and against ``(role, label, path)`` older versions of itself.
 
@@ -117,8 +128,13 @@ def measure_strength(strategy_path: Path, hands: int, opponents: tuple[tuple[str
         rows.append({"table": table, "role": "rule", "mean": round(mean, 2), "se": round(se, 2), "hands": hands,
                      "fallback": round(agent.fallback_rate, 3)})
     for role, label, path in opponents:
+        if (short := _low_memory(path)):
+            rows.append({"table": label, "role": role, "skipped": short})
+            continue
         other, other_cfg = load_strategy(path)
         if other_cfg != cfg:
+            rows.append({"table": label, "role": role, "skipped": "different game rules"})
+            del other
             continue
         agent, rival = StrategyAgent(strategy, seed=5), StrategyAgent(other, seed=9)
         mean, se = match(agent.choose, [rival.choose] * (cfg.players - 1), hands, cfg, seed=1)
@@ -225,7 +241,7 @@ def _opponents(workdir: Path, anchor: dict, version: int, previous_version: int 
     found = []
     if anchor["version"] != version:
         found.append(("anchor", f"vs anchor (v{anchor['version']})", workdir / ANCHOR_FILE))
-    if previous_version is not None and previous_version != version and (workdir / PREVIOUS_FILE).exists():
+    if previous_version not in (None, version, anchor["version"]) and (workdir / PREVIOUS_FILE).exists():
         found.append(("previous", f"vs previous (v{previous_version})", workdir / PREVIOUS_FILE))
     return tuple(found)
 
@@ -280,8 +296,8 @@ def build(previous: dict | None, release: Release, workdir: Path, hands: int) ->
         tag = next(r for r in rows if r["table"] == "2 TAG")
         entry = {"version": pool["version"], "iterations": pool["iterations"], "at": time.time(),
                  "mean": tag["mean"], "se": tag["se"], "hands": hands}
-        if fixed := next((r for r in rows if r.get("role") == "anchor"), None):
-            entry |= {"anchor_mean": fixed["mean"], "anchor_se": fixed["se"]}
+        if fixed := next((r for r in rows if r.get("role") == "anchor" and "mean" in r), None):
+            entry |= {"anchor_mean": fixed["mean"], "anchor_se": fixed["se"], "anchor_version": anchor["version"]}
         history.append(entry)
         strength = {"version": pool["version"], "at": time.time(), "tables": rows, "anchor": anchor,
                     "history": history[-STRENGTH_KEEP:]}
