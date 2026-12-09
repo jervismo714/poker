@@ -151,6 +151,7 @@ function summarize(spot, advice) {
     action: res.action, headline: res.headline, opponents: spot.opponents || [], heroTurn: Boolean(spot.heroTurn),
     why: Array.isArray(res.why) ? res.why : [res.why].filter(Boolean),
     notes, ev: evs ? evs.rows.map((r) => ({label: r.label, bb: +(r.ev).toFixed(2), best: r.key === evs.baseline})) : [],
+    sizes: evs && evs.sizes ? evs.sizes.map((r) => ({label: r.label, tag: r.tag, bb: +r.ev.toFixed(2), advised: !!r.advised})) : [],
   };
 }
 

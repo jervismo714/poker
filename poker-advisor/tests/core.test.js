@@ -319,3 +319,47 @@ test('reconcilePreflop: the overriding raise is the amount the EV row shows (who
   const row = C.preflopEVs(inp, out).rows.find((r) => r.key === 'raise');
   assert.strictEqual(row.amount, out.amount);
 });
+
+test('size ladder: preflop open prices several sizes, sorted best first, and matches the headline row at its own size', () => {
+  const inp = { hole: C.parseCards('As Ks'), players: 6, posIndex: 3, bb: 2, stack: 200, facing: 'none', iterations: 1500, rng: C.mulberry32(3) };
+  const res = C.preflopAdvice(inp);
+  const ev = C.preflopEVs(inp, res);
+  assert.ok(ev.sizes.length >= 6);
+  assert.deepStrictEqual(ev.sizes.map((s) => s.ev), [...ev.sizes.map((s) => s.ev)].sort((a, b) => b - a));
+  const adv = ev.sizes.find((s) => s.advised);
+  assert.ok(adv && Math.abs(adv.ev - ev.rows.find((r) => r.key === 'raise').ev) < 1e-6);
+  assert.ok(ev.sizes.every((s) => s.amount >= 4 && s.amount <= 200), 'nothing below a min raise or above the stack');
+});
+
+test('size ladder: facing a raise offers re-raise multiples; short stacks drop sizes they cannot afford', () => {
+  const inp = { hole: C.parseCards('Ah As'), players: 6, posIndex: 5, bb: 2, stack: 40, facing: 'raise', raiseTo: 6, callers: 0, iterations: 1200, rng: C.mulberry32(5) };
+  const ev = C.preflopEVs(inp, C.preflopAdvice(inp));
+  assert.ok(ev.sizes.every((s) => s.amount >= 12 && s.amount <= 40));
+  assert.ok(ev.sizes.some((s) => s.tag === '3x'));
+});
+
+test('size ladder: postflop bets run from a third of the pot to an overbet and the jam, bounded by the stack', () => {
+  const inp = { hole: C.parseCards('As Kd'), board: C.parseCards('Ks 7d 2c'), opponents: 1, pot: 20, toCall: 0, stack: 30, iterations: 1000, rng: C.mulberry32(3) };
+  const ev = C.postflopEVs(inp, C.postflopAdvice(inp));
+  assert.ok(ev.sizes.every((s) => s.amount <= 30) && ev.sizes.some((s) => s.tag === 'all-in'));
+  const facing = C.postflopEVs({ ...inp, toCall: 10, pot: 30, stack: 100 }, C.postflopAdvice({ ...inp, toCall: 10, pot: 30, stack: 100 }));
+  assert.ok(facing.sizes.every((s) => s.amount >= 20), 'a raise is at least double the bet');
+});
+
+test('size ladder: deep jams are left out unless shallow or advised (top pair at SPR 10, aces at 100bb)', () => {
+  const post = { hole: C.parseCards('As Kd'), board: C.parseCards('Ks 7d 2c'), opponents: 1, pot: 20, toCall: 0, stack: 200, iterations: 800, rng: C.mulberry32(3) };
+  assert.ok(!C.postflopEVs(post, C.postflopAdvice(post)).sizes.some((s) => s.tag === 'all-in'));
+  const pre = { hole: C.parseCards('Ah As'), players: 6, posIndex: 3, bb: 2, stack: 200, facing: 'none', iterations: 800, rng: C.mulberry32(3) };
+  assert.ok(!C.preflopEVs(pre, C.preflopAdvice(pre)).sizes.some((s) => s.tag === 'all-in'));
+  const short = { ...pre, stack: 40 };
+  assert.ok(C.preflopEVs(short, C.preflopAdvice(short)).sizes.some((s) => s.tag === 'all-in'), '20bb keeps the jam');
+});
+
+test('size ladder: a size that is also a main row shows that row\'s EV', () => {
+  const inp = { hole: C.parseCards('9h 8h'), board: C.parseCards('Th 7c 2h'), opponents: 1, pot: 20, toCall: 0, stack: 100, iterations: 1500, rng: C.mulberry32(3) };
+  const ev = C.postflopEVs(inp, C.postflopAdvice(inp));
+  for (const row of ev.rows.filter((r) => r.amount != null)) {
+    const same = ev.sizes.find((s) => s.amount === row.amount);
+    if (same) assert.strictEqual(same.ev, row.ev);
+  }
+});

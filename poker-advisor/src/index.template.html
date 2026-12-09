@@ -109,6 +109,10 @@ button.seat{z-index:1}
 .evRow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;margin-top:6px;border-radius:12px;border:2px solid transparent;background:var(--field);font-size:18px}
 .evRow span small{display:block;font-size:13px;color:var(--dim)}
 .evRow b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.evMore{margin-top:10px}
+.evMore summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--dim);font-size:16px;font-weight:600}
+.evMore .evRow.top{border-color:var(--accent)}
+.evMore .evNote{font-size:13px;color:var(--dim);margin-top:6px}
 .evRow.best{border-color:var(--good)}.evRow.best b{color:var(--good)}
 .evRow.down b{color:var(--bad)}.evRow.up b{color:var(--warn)}.evRow.flat b{color:var(--dim)}
 .seatActs{display:grid;gap:10px;margin-top:10px}
@@ -565,7 +569,19 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       const note = isBase ? 'suggested' : cls === 'up' ? 'model rates this higher' : '';
       const value = isBase || d === null ? sign(r.ev / bb) : `${sign(d)} <small>(${sign(r.ev / bb)})</small>`;
       return `<div class="evRow ${cls}"><span>${r.label}${note ? `<small>${note}</small>` : ''}</span><b>${value}</b></div>`;
+    }).join('') + sizeLadder(evs, bb, sign);
+  }
+
+  /** Every raise size the model prices, best first, behind a "see more sizes" fold. Open state survives re-renders. */
+  function sizeLadder(evs, bb, sign) {
+    const sizes = evs.sizes || [], sign2 = (x) => (x < 0 ? '−' : '+') + Math.abs(x).toFixed(2);
+    if (sizes.length < 2) return '';
+    const open = $('ev').querySelector('.evMore')?.open ? ' open' : '';
+    const rows = sizes.map((r, i) => {
+      const tag = r.advised ? 'suggested' : i === 0 ? 'highest in this model' : '';
+      return `<div class="evRow${i === 0 ? ' top' : ''}"><span>${r.label}<small>${[r.tag, tag].filter(Boolean).join(' · ')}</small></span><b>${sign2(r.ev / bb)}</b></div>`;
     }).join('');
+    return `<details class="evMore"${open}><summary>See more sizes (${sizes.length})</summary>${rows}<div class="evNote">Same rough model at each size, best first. Small gaps are within its noise.</div></details>`;
   }
 
   function show(res, notes, evs) {
