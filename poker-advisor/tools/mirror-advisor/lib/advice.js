@@ -48,7 +48,7 @@ function buildSpot(scan, amounts, seats, opts = {}, actions, size = null) {
   if (![0, 3, 4, 5].includes(board.length) || (board.length && !known(board))) {
     return {status: 'waiting', reason: `Reading the board… (${label(board)})`};
   }
-  if (amounts.chips) return {status: 'partial', reason: 'Amounts are in chips, not big blinds, so there is no advice yet (see the note above).', shown: {hole: label(hole), board: label(board)}};
+  if (amounts.chips) return {status: 'partial', reason: 'Amounts are in chips, not big blinds, so there is no advice yet (see the note below).', shown: {hole: label(hole), board: label(board)}};
   const assumptions = [];
   const heroStack = BB_ONLY(amounts.hero);
   const seated = heroStack !== null && seats.some((s) => s.hero);
