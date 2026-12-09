@@ -657,7 +657,7 @@
       const R2 = Math.min(stack, reRaiseMult * R);
       const callRaise = eqVs([reRaiseRange]) * (pot + (R2 - posted) + (R2 - theirBet)) - (R2 - posted);
       return { key: R >= stack ? 'allin' : 'raise', amount: R, label: R >= stack ? `All-in ${bbLabel(stack)}` : `Raise to ${bbLabel(R)}`,
-        ev: aggressiveEV({ pAll: fold, pot, reRaise, eqCalled: eqVs(calledRanges, R >= stack ? 1 : calledRealize), // a called jam has no postflop left to realise
+        ev: aggressiveEV({ pAll: fold, pot, reRaise: R >= stack ? 0 : reRaise, eqCalled: eqVs(calledRanges, R >= stack ? 1 : calledRealize), // nobody can re-raise a jam // a called jam has no postflop left to realise
           finalPot: pot + add + (R - theirBet), put: add, reRaiseEV: Math.max(-add, callRaise) }) };
     };
 
@@ -726,28 +726,46 @@
   }
 
   const MARGINAL_BB = 0.15; // below this a positive raise EV is within the model's noise and gets no note
-  const EV_OVERRIDE_BB = 0.5; // an unopened-pot fold becomes a raise when the EV model rates the raise at least this many bb above folding
+  const EV_OVERRIDE_BB = 0.5; // a chart fold becomes a raise when the EV model rates the raise at least this many bb above folding
+  const SHORT_OVERRIDE_BB = 15; // facing a raise, the override also applies at or below this stack (shove-or-fold territory)
+
+  const overridden = (res, row, gain, tag) => {
+    const jam = row.key === 'allin';
+    const amount = jam ? row.amount : Math.round(row.amount); // a jam keeps the exact stack, so the EV rows price it as the jam
+    const chart = res.why.slice(0, 2).join(' ');
+    return { ...res, action: jam ? 'ALL-IN' : 'RAISE', amount, headline: jam ? `All-in for ${Math.round(amount)}` : `Raise to ${amount}`, evOverride: true,
+      why: [`EV override${tag}: the chart says fold, but the EV model rates this ${jam ? 'jam' : 'raise'} +${gain.toFixed(1)}bb, so it is the better play. Chart view: ${chart}`, ...res.why.slice(2)] };
+  };
 
   /**
    * Keeps the headline and the EV rows from disagreeing. The chart (preflopAdvice) is the default; when it says Fold
-   * for an unopened or limped pot but the EV model rates a raise at least EV_OVERRIDE_BB above folding, the headline
-   * flips to that raise. A smaller positive EV keeps the Fold and says why. Returns `res` unchanged otherwise.
+   * but the EV model rates a raise at least EV_OVERRIDE_BB above folding (and above calling), the headline flips to
+   * it. That covers unopened and limped pots, and short stacks (<= SHORT_OVERRIDE_BB) facing a raise, where the
+   * jam is preferred. In unopened pots a smaller positive EV keeps the Fold and says why. Otherwise `res` is returned unchanged.
    */
   function reconcilePreflop(inp, res, evs) {
-    const open = inp.facing === 'none' || inp.facing === 'limp';
-    const row = evs.rows.find((r) => r.key === 'raise' || r.key === 'allin');
-    if (!open || res.action !== 'FOLD' || !row) return res;
+    if (res.action !== 'FOLD') return res;
     const bb = inp.bb;
-    const gain = row.ev / bb;
-    const chart = res.why.slice(0, 2).join(' ');
-    if (gain >= EV_OVERRIDE_BB) {
-      const jam = row.key === 'allin';
-      const amount = Math.round(row.amount);
-      return { ...res, action: jam ? 'ALL-IN' : 'RAISE', amount, headline: jam ? `All-in for ${amount}` : `Raise to ${amount}`, evOverride: true,
-        why: [`EV override: the chart says fold, but the EV model rates this raise +${gain.toFixed(1)}bb, so it is the better play. Chart view: ${chart}`, ...res.why.slice(2)] };
+    if (inp.facing === 'none' || inp.facing === 'limp') {
+      const row = evs.rows.find((r) => r.key === 'raise' || r.key === 'allin');
+      if (!row) return res;
+      const gain = row.ev / bb;
+      if (gain >= EV_OVERRIDE_BB) return overridden(res, row, gain, '');
+      if (gain > MARGINAL_BB) return { ...res, why: [...res.why, `Marginal: the EV model rates a raise about +${gain.toFixed(1)}bb, too thin to override the chart's fold (needs +${EV_OVERRIDE_BB}bb).`] };
+      return res;
     }
-    if (gain > MARGINAL_BB) return { ...res, why: [...res.why, `Marginal: the EV model rates a raise about +${gain.toFixed(1)}bb, too thin to override the chart's fold (needs +${EV_OVERRIDE_BB}bb).`] };
-    return res;
+    if (inp.facing !== 'raise' || inp.stack > SHORT_OVERRIDE_BB * bb) return res;
+    const aggressive = [...evs.rows, ...(evs.sizes ?? [])].filter((r) => (r.key === 'raise' || r.key === 'allin') && r.amount);
+    const call = evs.rows.find((r) => r.key === 'call')?.ev ?? 0;
+    const pick = aggressive.find((r) => r.key === 'allin') ?? aggressive.sort((x, y) => y.ev - x.ev)[0]; // shove or fold: prefer the jam
+    if (!pick || pick.ev / bb < EV_OVERRIDE_BB || pick.ev < call) return res;
+    // The ladder prices sizes relative to the advised row, so confirm with the rows the page will show once the headline flips.
+    const flipped = overridden(res, pick, pick.ev / bb, ' (short stack)');
+    const shown = preflopEVs(inp, flipped);
+    const row = shown.rows.find((r) => r.key === shown.baseline);
+    const callShown = shown.rows.find((r) => r.key === 'call')?.ev ?? 0;
+    if (!row || row.ev / bb < EV_OVERRIDE_BB || row.ev < callShown) return res;
+    return overridden(res, row, row.ev / bb, ' (short stack)');
   }
 
   // ------------------------------------------------------------- hand history

@@ -363,3 +363,25 @@ test('size ladder: a size that is also a main row shows that row\'s EV', () => {
     if (same) assert.strictEqual(same.ev, row.ev);
   }
 });
+
+test('short-stack override: 22 in the BB at 11.6bb facing 3bb on a loose table flips Fold to the jam and the rows agree', () => {
+  const inp = { hole: C.parseCards('2d 2c'), players: 2, posIndex: 1, bb: 2, stack: 23.2, facing: 'raise', raiseTo: 6, profile: 'loose', iterations: 2500, rng: C.mulberry32(3) };
+  const res = C.preflopAdvice(inp);
+  assert.strictEqual(res.action, 'FOLD');
+  const out = C.reconcilePreflop(inp, res, C.preflopEVs(inp, res));
+  assert.strictEqual(out.action, 'ALL-IN');
+  assert.ok(out.why[0].startsWith('EV override (short stack)') && out.why[0].includes('top 43%'), out.why[0]);
+  const shown = C.preflopEVs(inp, out);
+  const by = Object.fromEntries(shown.rows.map((r) => [r.key, r.ev]));
+  assert.strictEqual(shown.baseline, 'allin');
+  assert.ok(by.allin / inp.bb >= 0.5 && by.allin >= by.call, JSON.stringify(by));
+});
+
+test('short-stack override stays off above 15bb and for trash', () => {
+  const deep = { hole: C.parseCards('2d 2c'), players: 2, posIndex: 1, bb: 2, stack: 60, facing: 'raise', raiseTo: 6, profile: 'loose', iterations: 1500, rng: C.mulberry32(3) };
+  const r1 = C.preflopAdvice(deep);
+  assert.strictEqual(C.reconcilePreflop(deep, r1, C.preflopEVs(deep, r1)), r1);
+  const trash = { ...deep, hole: C.parseCards('7d 2c'), stack: 23.2 };
+  const r2 = C.preflopAdvice(trash);
+  assert.strictEqual(C.reconcilePreflop(trash, r2, C.preflopEVs(trash, r2)), r2);
+});
