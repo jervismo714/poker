@@ -498,6 +498,9 @@
   // caller, while equity is measured against everyone who calls.
 
   const MAX_FOLD = 0.5; // postflop: the most that folds to one bet, however big (a jam is not folded to like a pot-sized bet)
+  const OPEN_MULTS = [2, 2.2, 2.5, 3, 3.5, 4, 5]; // preflop open sizes tried (bb, plus one bb per limper)
+  const REPEAT_MULTS = [2.2, 2.5, 3, 4]; // re-raise sizes tried, as multiples of the bet faced
+  const SIZE_FRACS = [1 / 3, 0.5, 2 / 3, 0.75, 1, 1.25, 1.5, 2]; // postflop bet sizes tried in the ladder, as fractions of the pot
   const JAM_ROW_SPR = 2; // facing a bet, an all-in row is shown only below this stack-to-pot ratio (or when it is the suggestion)
   const FACING_FOLD = 0.8; // a player who already bet folds less to a raise
   const REALIZE = 0.9; // preflop: a hand realises about this share of its raw equity when it is not the aggressor in position
@@ -521,7 +524,30 @@
   const aggressiveEV = ({ pAll, pot, reRaise = 0, eqCalled, finalPot, put, lostIfReraised = 0, reRaiseEV = -lostIfReraised }) =>
     pAll * pot + (1 - pAll) * (reRaise * reRaiseEV + (1 - reRaise) * (eqCalled * finalPot - put));
 
-  /** `{rows: [{key, label, ev}], baseline}` for a postflop spot; `res` is postflopAdvice's answer for the same input. */
+  // The size ladder: the same EV model priced at other sizes. Anchored on the headline row (identical EV at its own
+  // size). A bigger raise is continued against less often and by a tighter range; a smaller one by more and wider.
+  const CONTINUE_EXP = 0.35, RANGE_EXP = 0.6;
+  const sizeShift = (add, addRef) => { const k = addRef / Math.max(add, 1e-9); return { cont: Math.pow(k, CONTINUE_EXP), range: Math.pow(k, RANGE_EXP) }; };
+  const LADDER_SEED = 7919;
+  const sameSize = (a, b) => Math.abs(a - b) < 0.005;
+  /**
+   * Prices every ladder size with the same random draws (so the curve across sizes is smooth, not Monte-Carlo noise),
+   * then shifts the curve so the advised size shows exactly the headline row's EV.
+   */
+  function anchorLadder(entries, advisedAmount, advisedEV) {
+    const ref = entries.find((e) => advisedAmount != null && sameSize(e.amount, advisedAmount));
+    const shift = ref && advisedEV != null ? advisedEV - ref.ev : 0;
+    return entries.map((e) => ({ ...e, ev: e.ev + shift }));
+  }
+  /** Sorts ladder rows best first (ties keep the smaller size first), dropping repeats of one chip amount. */
+  function finishLadder(rows, advisedAmount) {
+    const seen = new Set();
+    const out = rows.filter((r) => { const k = Math.round(r.amount * 100); if (seen.has(k)) return false; seen.add(k); return true; })
+      .map((r) => ({ ...r, advised: advisedAmount != null && sameSize(r.amount, advisedAmount) }));
+    return out.sort((a, b) => b.ev - a.ev || a.amount - b.amount);
+  }
+
+  /** `{rows: [{key, label, ev}], baseline, sizes}` for a postflop spot; `res` is postflopAdvice's answer for the same input. */
   function postflopEVs(inp, res) {
     const { hole, board, opponents, pot, toCall, stack, profile = 'normal', preflopRaised = true } = inp;
     const rangePct = PROFILES[profile][preflopRaised ? 'postflopRaised' : 'postflopLimped'];
@@ -535,8 +561,9 @@
     // the range that does call shrinks with the size of the bet: `defend` = pot / (pot + what they must call), so a
     // jam of ten pots is called by about the top tenth of their range. That mix is deliberately pessimistic about
     // aggression: it stops a huge jam from looking like a free win with strong hands.
+    let rng = inp.rng;
     const calledEq = (defend) => equity({
-      hole, board, iterations, rng: inp.rng,
+      hole, board, iterations, rng,
       ranges: Array.from({ length: opponents }, (_, i) => buildRange(Math.max(1, rangePct * defend), dead, i === 0 && facing ? bettorWeight(board, betToPot) : null)),
     }).equity;
     const aggressive = (R) => {
@@ -553,10 +580,10 @@
       rows.push({ key: 'fold', label: 'Fold', ev: 0 });
       rows.push({ key: 'call', label: `Call ${Math.round(cost)}`, ev: eq * (pot + cost) - cost });
       const raiseTo = Math.round(toCall * 3);
-      if (raiseTo < stack) rows.push({ key: 'raise', label: `Raise to ${raiseTo}`, ev: aggressive(raiseTo) });
+      if (raiseTo < stack) rows.push({ key: 'raise', amount: raiseTo, label: `Raise to ${raiseTo}`, ev: aggressive(raiseTo) });
       // Facing a bet, a jam is only valued when the rules suggest it or the stack is shallow (SPR < 2): the model's
       // calling range is built from starting hands, not made hands, so it overrates jamming deep with top pair.
-      if (stack > toCall && (res.action === 'ALL-IN' || stack / pot < JAM_ROW_SPR)) rows.push({ key: 'allin', label: `All-in ${Math.round(stack)}`, ev: aggressive(stack) });
+      if (stack > toCall && (res.action === 'ALL-IN' || stack / pot < JAM_ROW_SPR)) rows.push({ key: 'allin', amount: stack, label: `All-in ${Math.round(stack)}`, ev: aggressive(stack) });
       baseline = { FOLD: 'fold', CALL: 'call', RAISE: 'raise', 'ALL-IN': 'allin' }[res.action];
     } else {
       rows.push({ key: 'check', label: 'Check', ev: eq * pot });
@@ -567,12 +594,30 @@
         const R = Math.max(1, Math.round(f * pot));
         if (seen.has(R) && f !== res.betFrac) continue; // two fractions that round to the same chip amount are one row
         seen.add(R);
-        rows.push({ key: `bet${f}`, label: `Bet ${R} (${Math.round(f * 100)}% pot)`, ev: aggressive(R) });
+        rows.push({ key: `bet${f}`, amount: R, label: `Bet ${R} (${Math.round(f * 100)}% pot)`, ev: aggressive(R) });
       }
-      if (res.action === 'ALL-IN' || jam) rows.push({ key: 'allin', label: `All-in ${Math.round(stack)}`, ev: aggressive(stack) });
+      if (res.action === 'ALL-IN' || jam) rows.push({ key: 'allin', amount: stack, label: `All-in ${Math.round(stack)}`, ev: aggressive(stack) });
       baseline = res.action === 'CHECK' ? 'check' : res.action === 'ALL-IN' || jam ? 'allin' : `bet${Math.round((res.betFrac || 0) * 100) / 100}`;
     }
-    return { rows, baseline: rows.some((r) => r.key === baseline) ? baseline : null };
+    const pct = (f) => `${Math.round(f * 100)}% pot`;
+    const ladder = stack > toCall ? [{ tag: 'all-in', R: Math.round(stack) }] : []; // first, so a size equal to the stack is shown as the jam
+    if (facing) {
+      const potRaise = toCall + pot + toCall;
+      for (const [tag, R] of [['2.5x', 2.5 * toCall], ['3x', 3 * toCall], ['4x', 4 * toCall], ['pot', potRaise]]) ladder.push({ tag, R: Math.round(R) });
+    } else {
+      for (const f of SIZE_FRACS) ladder.push({ tag: pct(f), R: Math.max(1, Math.round(f * pot)) });
+    }
+    const advisedRow = rows.find((r) => r.key === baseline);
+    if (advisedRow?.amount) ladder.push({ tag: 'advised', R: Math.round(advisedRow.amount) });
+    const minTo = facing ? 2 * toCall : 1;
+    const priced = ladder.filter((l) => l.R >= minTo && l.R <= stack).map((l) => {
+      const jam = l.R >= stack;
+      rng = mulberry32(LADDER_SEED);
+      return { key: jam ? 'allin' : 'raise', amount: l.R, tag: l.tag, label: `${facing ? 'Raise' : 'Bet'} ${jam ? 'all-in ' : ''}${Math.round(l.R)}`, ev: aggressive(l.R) };
+    });
+    const adv = rows.find((r) => r.key === baseline);
+    const sizes = finishLadder(anchorLadder(priced, adv?.amount, adv?.ev), adv?.amount);
+    return { rows, baseline: rows.some((r) => r.key === baseline) ? baseline : null, sizes };
   }
 
   /** The same for a preflop spot, with equities against the profile's assumed ranges (Chen-ordered). */
@@ -588,10 +633,11 @@
     const posted = inp.posted ?? (isBB ? bb : isSB ? bb / 2 : 0);
     const dead = deadMask(hole);
     const iterations = Math.min(inp.iterations ?? 6000, 3000);
-    const eqVs = (pcts, realize = REALIZE) => realize * equity({ hole, board: [], ranges: pcts.map((pct) => buildRange(pct, dead)), iterations, rng: inp.rng }).equity;
+    let rng = inp.rng;
+    const eqVs = (pcts, realize = REALIZE) => realize * equity({ hole, board: [], ranges: pcts.map((pct) => buildRange(pct, dead)), iterations, rng }).equity;
     const bbLabel = (x) => `${+(x / bb).toFixed(1)}bb`;
     const rows = [];
-    let baseline;
+    let baseline, ladderAt = null, ladderTags = [];
 
     // Raise to R: `fold` is the chance everyone who must act folds, `reRaise` the share of continuing hands that re-raise.
     // When re-raised (to `reRaiseMult` times R, by `reRaiseRange`), we fold or call, whichever is better.
@@ -625,7 +671,15 @@
       const scale = Math.min(1, (1.5 * pot) / Math.max(add, 1e-9)); // a bigger raise is folded to less often
       const defence = openDefence(P, players, posIndex);
       const fold = defence.fold * Math.pow(0.5 * scale, limpers);
-      rows.push(raiseRow(size, pot, limpers ? bb : 0.5 * bb, fold, P.threeBet / (P.threeBet + defence.callPct), [limpers ? 25 : defence.callPct], P.threeBet, 3));
+      const callPct = limpers ? 25 : defence.callPct, reRaiseShare = P.threeBet / (P.threeBet + defence.callPct);
+      rows.push(raiseRow(size, pot, limpers ? bb : 0.5 * bb, fold, reRaiseShare, [callPct], P.threeBet, 3));
+      const add0 = Math.min(size, stack) - posted;
+      ladderAt = (R) => {
+        const sh = sizeShift(Math.min(R, stack) - posted, add0);
+        return raiseRow(R, pot, limpers ? bb : 0.5 * bb, 1 - Math.min(1, (1 - fold) * sh.cont), reRaiseShare, [Math.max(2, callPct * sh.range)], P.threeBet, 3);
+      };
+      const unit = limpers * bb;
+      ladderTags = [['all-in', stack], ...OPEN_MULTS.map((m) => [`${m}bb`, m * bb + unit]), ['pot', pot + 2 * bb]];
       baseline = { FOLD: 'fold', CHECK: isBB ? 'check' : 'fold', CALL: 'call', RAISE: 'raise', 'ALL-IN': 'allin' }[res.action];
     } else {
       const pot = inp.pot ?? 1.5 * bb + raiseTo * (1 + callers) + limpers * bb;
@@ -639,11 +693,28 @@
         const add = Math.min(size, stack) - posted;
         const scale = Math.min(1, (1.5 * pot) / Math.max(add, 1e-9)); // a bigger re-raise is folded to less often
         const fold = Math.min(0.6, (1 - cont / vs) * scale) * Math.pow(0.7 * scale, callers) * Math.pow(1 - P.continue / 100, behind);
-        rows.push(raiseRow(size, pot, raiseTo, fold, facing === 'raise' ? P.fourBet / P.continue : 0.5, [cont], facing === 'raise' ? P.fourBet : P.fourBet / 2, 2.3));
+        const reRaiseShare = facing === 'raise' ? P.fourBet / P.continue : 0.5, reRaiseRange = facing === 'raise' ? P.fourBet : P.fourBet / 2;
+        rows.push(raiseRow(size, pot, raiseTo, fold, reRaiseShare, [cont], reRaiseRange, 2.3));
+        ladderAt = (R) => {
+          const sh = sizeShift(Math.min(R, stack) - posted, add);
+          return raiseRow(R, pot, raiseTo, 1 - Math.min(1, (1 - fold) * sh.cont), reRaiseShare, [Math.max(2, cont * sh.range)], reRaiseRange, 2.3);
+        };
+        ladderTags = [['all-in', stack], ...REPEAT_MULTS.map((m) => [`${m}x`, m * raiseTo]), ['pot', raiseTo + pot + cost]];
       }
       baseline = { FOLD: 'fold', CALL: 'call', RAISE: 'raise', 'ALL-IN': 'allin' }[res.action];
     }
-    return { rows, baseline: rows.some((r) => r.key === baseline) ? baseline : null };
+    // Size ladder: every size is a legal raise (at least the minimum, at most the stack), rounded to 0.1bb.
+    let sizes = [];
+    if (ladderAt) {
+      const minTo = facing === 'none' || facing === 'limp' ? 2 * bb : 2 * raiseTo; // the smallest legal raise
+      const tried = ladderTags.map(([tag, R]) => [tag, Math.min(stack, Math.round(R / (0.1 * bb)) * 0.1 * bb)]).filter(([, R]) => R >= Math.min(minTo, stack) && R > posted);
+      const advised = rows.find((r) => r.key === 'raise' || r.key === 'allin')?.amount;
+      if (advised) tried.push(['advised', advised]);
+      const adv = rows.find((r) => r.key === baseline && r.amount);
+      const priced = tried.map(([tag, R]) => { rng = mulberry32(LADDER_SEED); return { ...ladderAt(R), tag }; });
+      sizes = finishLadder(anchorLadder(priced, adv?.amount, adv?.ev), adv?.amount);
+    }
+    return { rows, baseline: rows.some((r) => r.key === baseline) ? baseline : null, sizes };
   }
 
   const MARGINAL_BB = 0.15; // below this a positive raise EV is within the model's noise and gets no note
