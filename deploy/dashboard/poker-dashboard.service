@@ -7,5 +7,5 @@ After=network-online.target
 Type=oneshot
 User=ubuntu
 EnvironmentFile=/etc/poker-dashboard.env
-ExecStart=/home/ubuntu/poker-publish/scripts/publish_dashboard.sh
+ExecStart=/bin/bash /home/ubuntu/poker-publish/scripts/publish_dashboard.sh
 TimeoutStartSec=300

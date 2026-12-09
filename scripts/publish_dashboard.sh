@@ -13,20 +13,25 @@ cd "$DIR" || { echo "no clone at $DIR" >&2; exit 2; }
 
 now() { date +%s; }
 heartbeat() {  # status, detail
-  printf '{"ts": %s, "status": "%s", "detail": "%s"}\n' "$(now)" "$1" "$2" > dashboard/last-publish.json
+  python3 -c 'import json, sys, time; print(json.dumps({"ts": int(time.time()), "status": sys.argv[1], "detail": sys.argv[2]}))' \
+    "$1" "$2" > dashboard/last-publish.json
 }
 publish() {  # commit message
   git add dashboard
   git -c user.name="poker-train dashboard" -c user.email="dashboard@poker-train.invalid" commit -q -m "$1" || return 0
-  git pull -q --rebase origin main && git push -q origin HEAD:main
+  git pull -q --rebase origin main || { git rebase --abort; return 1; }
+  git push -q origin HEAD:main
 }
 
-git fetch -q origin main && git checkout -q -B main origin/main || { echo "fetch failed" >&2; exit 1; }
+# The clone is dedicated to publishing, so always recover from a half-finished earlier run.
+git rebase --abort 2>/dev/null; rm -f .git/index.lock
+git fetch -q origin main && git reset -q --hard origin/main && git checkout -q -B main origin/main \
+  || { echo "fetch failed" >&2; exit 1; }
 mkdir -p dashboard /tmp/dashboard-site
 
 if python3 multiway-cfr/scripts/monitor.py --static /tmp/dashboard-site/index.html \
      --entries /tmp/dashboard-site/ledger.json --stats /tmp/dashboard-site/stats.json 2>/tmp/dashboard-site/err.txt; then
-  age=$(( $(now) - $(cat dashboard/built-at.txt 2>/dev/null || echo 0) ))
+  built=$(cat dashboard/built-at.txt 2>/dev/null); age=$(( $(now) - ${built:-0} ))
   code=$(sha256sum multiway-cfr/scripts/monitor.py | cut -c1-16)
   if ! cmp -s /tmp/dashboard-site/ledger.json dashboard/ledger.json || [ "$age" -ge 3600 ] \
      || [ "$code" != "$(cat dashboard/built-from.txt 2>/dev/null)" ]; then
