@@ -30,6 +30,9 @@
   .ev:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .ev.best { border-color: var(--c); background: color-mix(in srgb, var(--c) 18%, #0e1a15); animation: pulse 2.4s ease-in-out infinite; }
   .ev.best b::after { content: ' \2713'; }
+  #sizes summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--dim); font-weight: 600; }
+  #sizes .size { display: flex; justify-content: space-between; align-items: center; padding: 8px 16px; margin-top: 6px; border-radius: 14px; border: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  #sizes .size.top { border-color: var(--accent); } #sizes small { display: block; font-size: 12px; color: var(--dim); }
   .ev .more { grid-column: 1 / -1; display: none; margin-top: 4px; font-size: 13px; color: var(--dim); }
   .ev[aria-expanded="true"] .more { display: block; }
   @keyframes pulse { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--c) 0%, transparent); } 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 28%, transparent); } }
@@ -49,7 +52,7 @@
 <div id="turn">YOUR TURN</div>
 <div id="action"></div>
 <div id="msg" class="muted"></div>
-<ul id="why"></ul><div id="ev"></div>
+<ul id="why"></ul><div id="ev"></div><div id="sizes"></div>
 <div id="opps"></div>
 <small id="assume"></small>
 <ul id="problems"></ul>
@@ -102,6 +105,10 @@ function render({state: s, settings, frameAt: f, now}) {
   $('ev').innerHTML = ready ? s.ev.map((r) => `<button type="button" class="ev ${actOf(r.label)} ${r.best ? 'best' : ''}" data-label="${text(r.label)}" aria-expanded="${open.has(r.label)}">` +
     `<b>${text(r.label)}</b><span class="val">${r.bb > 0 ? '+' : ''}${r.bb} BB</span>` +
     `<span class="more">${r.best ? 'Recommended.' : `${+Math.abs(rec - r.bb).toFixed(2)} BB ${r.bb > rec ? 'more' : 'less'} than the recommended play.`}</span></button>`).join('') : '';
+  const sizes = ready && s.sizes && s.sizes.length > 1 ? s.sizes : [];
+  const wasOpen = $('sizes').querySelector('details')?.open ? ' open' : '';
+  $('sizes').innerHTML = sizes.length ? `<details${wasOpen}><summary>See more sizes (${sizes.length})</summary>` + sizes.map((r, i) =>
+    `<div class="size ${i === 0 ? 'top' : ''}"><span>${text(r.label)}<small>${text([r.tag, r.advised ? 'recommended' : i === 0 ? 'highest in this model' : ''].filter(Boolean).join(' \u00b7 '))}</small></span><b>${r.bb > 0 ? '+' : ''}${r.bb} BB</b></div>`).join('') + '</details>' : '';
   $('opps').innerHTML = ready ? oppsHtml(s.opponents || []) : '';
   $('assume').textContent = ready && s.assumptions.length ? 'Assumed: ' + s.assumptions.join('; ') + '.' : '';
 }
