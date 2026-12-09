@@ -73,7 +73,7 @@ test('a scan fills pot, call and stack in big blinds and shows when the bot was 
     await page.setInputFiles('#scanFile', SCREENSHOT);
     await page.waitForSelector('.scanAmounts');
     assert.deepStrictEqual(await page.evaluate(() => ['pot', 'toCall', 'stack', 'players'].map((id) => document.getElementById(id).value)), ['4', '2', '99', '2']);
-    assert.match(await page.textContent('#tbStamp'), /^Bot last updated .*\d{2}:\d{2}/);
+    assert.match(await page.textContent('#tbStamp'), /^Bot last updated .*\d{2}:\d{2} Paris · \d{2}:\d{2} Singapore\n[\d,]+ iterations · /);
     assert.match(await page.textContent('#built'), /^Page updated /);
   });
 });
