@@ -18,6 +18,11 @@
 
   const LABEL_MIN_SCORE = 0.75;
   const LABEL_MIN_MARGIN = 0.05;
+  // Mirror frames (about 900px wide) blur the glyphs: "B" scores 0.70 there. A soft read is accepted only on large
+  // glyphs with a clear lead, and the whole label must still spell digits + "BB".
+  const SOFT_MIN_SCORE = 0.65;
+  const SOFT_MIN_MARGIN = 0.08;
+  const SOFT_MIN_HEIGHT = 14;
   const CARD_BACK_MIN_SHARE = 0.25;
   const HERO_BAND_TOP = 0.75; // the hero's plate sits low on every phone layout seen (0.82); opponents at 0.64
   const BACKS_GONE_BELOW = 0.03;
@@ -31,7 +36,8 @@
   /** `{label, ok}` for one glyph of a chip label. */
   function readLabelGlyph(comp, cw) {
     const [[label, score], [, second] = [null, 0]] = Scanner.matchGlyph(Scanner.normalizeGlyph(comp, cw), 'label');
-    return score >= LABEL_MIN_SCORE && score - second >= LABEL_MIN_MARGIN ? label : null;
+    if (score >= LABEL_MIN_SCORE && score - second >= LABEL_MIN_MARGIN) return label;
+    return score >= SOFT_MIN_SCORE && score - second >= SOFT_MIN_MARGIN && height(comp) >= SOFT_MIN_HEIGHT ? label : null;
   }
 
   /**
@@ -125,6 +131,9 @@
       }
       if (best && best.d <= BET_MAX_DISTANCE * img.width && best.seat.bet === null) best.seat.bet = label.value;
     }
+    // Callers that follow a table over time (the action tracker) also need the labels and the image size.
+    seats.labels = labels;
+    seats.size = {width: img.width, height: img.height};
     return seats;
   }
 

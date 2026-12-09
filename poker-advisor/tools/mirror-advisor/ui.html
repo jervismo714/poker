@@ -13,12 +13,15 @@
   .ev { display: flex; justify-content: space-between; max-width: 260px; } .ev.best { font-weight: 600; }
   .row { display: flex; gap: 8px; margin-top: 12px; align-items: center; }
   select { background: #1c232d; color: inherit; border: 1px solid #344052; border-radius: 6px; padding: 4px 6px; }
+  .opp { display: inline-block; margin: 2px 6px 2px 0; padding: 2px 8px; border-radius: 12px; background: #1c232d; font-size: 13px; }
+  .opp.unknown { background: #4a3417; } .opp.guess { outline: 1px dashed #8696a8; }
   #stale { color: #ffa657; display: none; }
 </style></head><body>
 <div id="cards" class="muted">—</div>
 <div id="action"></div>
 <div id="msg" class="muted"></div>
 <ul id="why"></ul><div id="ev"></div>
+<div id="opps"></div>
 <small id="assume"></small>
 <div class="row">
   <label>You are <select id="position"></select></label>
@@ -38,8 +41,17 @@ function render({state: s, settings}) {
   $('msg').textContent = ready ? '' : s.message || '';
   $('why').innerHTML = ready ? [...s.why, ...s.notes].map((w) => `<li>${text(w)}</li>`).join('') : '';
   $('ev').innerHTML = ready ? s.ev.map((r) => `<div class="ev ${r.best ? 'best' : ''}"><span>${text(r.label)}</span><span>${r.bb > 0 ? '+' : ''}${r.bb} BB</span></div>`).join('') : '';
+  $('opps').innerHTML = ready ? oppsHtml(s.opponents || []) : '';
   $('assume').textContent = ready && s.assumptions.length ? 'Assumed: ' + s.assumptions.join('; ') + '.' : '';
 }
+const ACTION = {fold: 'folded', in: 'in, no bet', call: 'called', raise: 'bet', allin: 'all-in'};
+function oppsHtml(list) {
+  return list.map((o) => {
+    if (o.certainty === 'unknown') return `<span class="opp unknown">Player ${o.n}: not readable <select data-n="${o.n}"><option value="">set…</option><option value="in">in, no bet</option><option value="fold">folded</option><option value="allin">all-in</option></select></span>`;
+    return `<span class="opp ${o.certainty}">Player ${o.n}: ${ACTION[o.action]}${o.amount ? ' ' + o.amount : ''}${o.certainty === 'guess' ? '?' : ''}</span>`;
+  }).join('');
+}
+$('opps').onchange = (e) => { if (e.target.dataset.n && e.target.value) fetch('/seat', {method: 'POST', body: JSON.stringify({n: +e.target.dataset.n, action: e.target.value})}); };
 const push = () => fetch('/config', {method: 'POST', body: JSON.stringify({position: $('position').value, profile: $('profile').value})});
 $('position').onchange = $('profile').onchange = push;
 const es = new EventSource('/events');
