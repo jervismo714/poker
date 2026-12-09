@@ -120,3 +120,21 @@ test('mergeHole pairs crosswise when the badge lists the cards in the other orde
   const fill = Hud.mergeHole([{rank: null, suit: 's'}, {rank: 'T', suit: 'c'}], badge);
   assert.deepStrictEqual(fill.hole.map((c) => `${c.rank}${c.suit}`), ['Ks', 'Tc']);
 });
+
+test('hero all-in (0 BB behind) gets "waiting for showdown", not fresh advice', () => {
+  const scan = {hole: [read('A', 'c'), read('8', 's')], board: []};
+  const amounts = {pot: {value: 10.3, unit: 'BB'}, toCall: null, hero: {value: 0, unit: 'BB'}, others: []};
+  const spot = buildSpot(scan, amounts, [{hero: true, hasCards: true, bet: 8.1, stack: 0, unit: 'BB'}], {heroTurn: false});
+  assert.strictEqual(spot.status, 'waiting');
+  assert.match(spot.reason, /all-in.*showdown/);
+});
+
+test('preflop, a pot bigger than the blinds with no bet read is not advised as an unopened pot', () => {
+  const scan = {hole: [read('A', 'c'), read('8', 's')], board: []};
+  const seats = [{hero: true, hasCards: true, bet: 0, stack: 30, unit: 'BB'}, {hero: false, hasCards: true, bet: 0, stack: 20, unit: 'BB'}];
+  const big = buildSpot(scan, {pot: {value: 10.3, unit: 'BB'}, toCall: null, hero: {value: 30, unit: 'BB'}, others: []}, seats, {});
+  assert.strictEqual(big.status, 'partial');
+  assert.match(big.reason, /pot is 10\.3 BB.*no bet was read/);
+  const blinds = buildSpot(scan, {pot: {value: 2.4, unit: 'BB'}, toCall: null, hero: {value: 30, unit: 'BB'}, others: []}, seats, {});
+  assert.strictEqual(blinds.status, 'ready');
+});

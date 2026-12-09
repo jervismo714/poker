@@ -17,6 +17,7 @@ const missingWords = (cards, what) => {
   const bad = cards.map((c, i) => (c.rank && c.suit ? null : `${what} card ${i + 1}${c.duplicate ? ' (read twice)' : c.conflict ? ' (two reads disagree)' : ''}`)).filter(Boolean);
   return bad.join(', ');
 };
+const OPENED_POT_BB = 4; // preflop: blinds 1.5 BB plus antes stay under this; a bigger pot means a bet or a raise was made
 const clamp = (x, lo, hi) => Math.min(Math.max(x, lo), hi);
 
 /** Position names for `players`, with the requested one if it exists there (else the button). */
@@ -69,6 +70,9 @@ function buildSpot(scan, amounts, seats, opts = {}, actions, size = null) {
   const used = boardOk ? board : board.slice(0, usable);
   const assumptions = [...(opts.notes || []), ...boardNote];
   const heroStack = BB_ONLY(amounts.hero);
+  if (heroStack === 0) {
+    return {status: 'waiting', reason: 'You are all-in (0 BB behind): nothing left to decide, waiting for the showdown.', shown: {hole: label(hole), board: label(board)}, heroTurn: false};
+  }
   const seated = heroStack !== null && seats.some((s) => s.hero);
   const players = clamp(seated ? seats.length : opts.players ?? 6, 2, 10);
   if (!seated) assumptions.push(`${players} players (stack row not read)`);
@@ -88,6 +92,11 @@ function buildSpot(scan, amounts, seats, opts = {}, actions, size = null) {
     if (seen === null) assumptions.push(`you are ${pos.name} (the table's dealer button was not found on screen)`);
     if (!derived) assumptions.push(seated ? 'no opponent seen holding cards: treated as unopened' : 'no raise seen (seats not read)');
     else if (derived.facing === 'none') assumptions.push('limpers not detected (1BB chips read as blinds)');
+    // Chips in the pot beyond the blinds and antes mean someone acted: "nobody raised" would be a guess, so say so.
+    const potBB = BB_ONLY(amounts.pot);
+    if (potBB !== null && potBB > OPENED_POT_BB && (!derived || derived.facing === 'none')) {
+      return {status: 'partial', reason: `The pot is ${potBB} BB, more than the blinds, but no bet was read in front of any player, so the advice would be a guess. Set what opponents did below.${turn ? ' It is your turn.' : ''}`, shown, heroTurn: turn, opponents: oppList};
+    }
     const {opps, ...facing} = derived || {facing: 'none'};
     return {status: 'ready', kind: 'preflop', position: {name: pos.name, fromButton: seen !== null}, inp: {...common, players, posIndex: pos.index, bb: 1, stack, ...facing}, assumptions, shown, opponents: oppList, heroTurn: turn};
   }
