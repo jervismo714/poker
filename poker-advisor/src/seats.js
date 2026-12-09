@@ -48,6 +48,8 @@
     const tall = Math.max(...parts.map(height));
     const big = parts.filter((c) => height(c) >= 0.8 * tall).sort((a, b) => a.x0 - b.x0);
     const small = parts.filter((c) => !big.includes(c));
+    // A fragment outside the glyph run (a split digit) must not be dropped silently: "2.5BB" would read as "5".
+    if (small.some((c) => c.x1 < big[0].x0 || c.x0 > big[big.length - 1].x1)) return null;
     if (big.length < 3 || big.length > 9 || tall < 8) return null;
     const baseline = Math.max(...big.map((c) => c.y1));
     let text = '';
@@ -129,7 +131,7 @@
         const d = Math.hypot(label.x - (seat.plate.x0 + seat.plate.x1) / 2, label.y - (seat.plate.y0 + seat.plate.y1) / 2);
         if (!best || d < best.d) best = {seat, d};
       }
-      if (best && best.d <= BET_MAX_DISTANCE * img.width && best.seat.bet === null) best.seat.bet = label.value;
+      if (best && best.d <= BET_MAX_DISTANCE * img.width && best.seat.bet === null) { best.seat.bet = label.value; label.taken = true; }
     }
     // Callers that follow a table over time (the action tracker) also need the labels and the image size.
     seats.labels = labels;

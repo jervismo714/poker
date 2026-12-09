@@ -23,7 +23,7 @@
 
   const SAME_SEAT = 0.06;       // seats closer than this (0..1 table units) are the same seat across frames
   const LOST_AFTER = 2;         // frames a seat must stay missing before it counts as lost
-  const ALLIN_NEAR = 0.2;       // chips within this share of the image width of a lost seat are its all-in
+  const ALLIN_NEAR = 0.12;      // chips within this share of the image width of a lost seat are its all-in
   const ALLIN_MIN_SHARE = 0.8;  // ...and must be at least this share of the stack it last showed
 
   const sameSeat = (a, b) => a.x !== undefined && b.x !== undefined && Math.hypot(a.x - b.x, a.y - b.y) <= SAME_SEAT;
@@ -36,6 +36,7 @@
     reset() {
       this.hands = (this.hands || 0) + 1; // lets a caller notice a new hand
       this.boardCount = null;
+      this.handKey = null;
       this.memory = []; // {index, x, y, stack, sawCards, folded, missing, bet}
       this.top = 0;     // largest bet in front this street
       this.bettor = null; // the seat that first reached it, null when two seats reached it together
@@ -51,10 +52,14 @@
      * of board cards read. Returns `{seats, actions}`: the reading's seats plus one for each opponent who
      * has gone missing, and an action per seat (null for the hero), each `{action, amount, certainty}`.
      */
-    observe({seats, boardCount}) {
+    observe({seats, boardCount, handKey = null}) {
       const hero = seats.find((s) => s.hero);
       const revived = seats.some((s, i) => { const m = this.find(s, i); return m && m.folded && !s.hero && s.hasCards; });
-      if ((this.boardCount !== null && boardCount < this.boardCount) || revived) this.reset();
+      // A new hand: the board got shorter, a folded seat holds cards again, or the hero's cards changed
+      // (a hand that ended preflop leaves the board at 0 and nobody folded).
+      const dealt = handKey !== null && this.handKey !== null && handKey !== this.handKey;
+      if ((this.boardCount !== null && boardCount < this.boardCount) || revived || dealt) this.reset();
+      if (handKey !== null) this.handKey = handKey;
       if (this.boardCount !== boardCount) { // a new street: last street's chips are in the pot
         this.top = 0; this.bettor = null;
         for (const m of this.memory) m.bet = 0;
@@ -98,7 +103,7 @@
         if (mems.includes(m)) continue;
         m.missing = (m.missing || 0) + 1;
         if (m.folded || m.missing < LOST_AFTER || !hero) continue;
-        const chip = (seats.labels || []).find((l) => width && m.x !== undefined
+        const chip = (seats.labels || []).find((l) => !l.taken && width && m.x !== undefined
           && Math.hypot(l.x - m.x * width, l.y - m.y * height) <= ALLIN_NEAR * width && l.value >= ALLIN_MIN_SHARE * (m.stack || 0));
         out.seats.push({hero: false, hasCards: true, backsUnclear: false, bet: chip ? chip.value : null, stack: 0, stackBefore: m.stack, unit: 'BB', x: m.x, y: m.y, lost: true});
         out.actions.push(chip ? certain('allin', chip.value, 'guess') : certain('in', 0, 'unknown'));

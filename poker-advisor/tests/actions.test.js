@@ -84,3 +84,23 @@ test('Analyzer on a real mirror frame reports the opponent\'s bet and lets an un
   assert.strictEqual(set.opponents[0].action, 'fold');
   assert.strictEqual(set.opponents[0].certainty, 'read');
 });
+
+test('a hand that ended preflop with no fold is a new hand when the hero\'s cards change', () => {
+  const t = new ActionTracker();
+  t.observe({boardCount: 0, handKey: 'AhKd', seats: frame([hero(), seat(0.4, {bet: 3}), seat(0.6)])});
+  const next = t.observe({boardCount: 0, handKey: '7c2d', seats: frame([hero(), seat(0.4, {bet: 1}), seat(0.6, {bet: 3})])});
+  assert.deepStrictEqual(summary(next), [null, 'in read', 'raise 3 read']);
+  const same = t.observe({boardCount: 0, handKey: null, seats: frame([hero(), seat(0.4, {bet: 1}), seat(0.6, {bet: 3})])});
+  assert.strictEqual(summary(same)[2], 'raise 3 read', 'a hole card misread (null key) is not a new hand');
+});
+
+test('a hand-set seat stays on the same player when the seat list shifts', () => {
+  const analyzer = new Analyzer({iterations: 200});
+  const cards = {hole: [{rank: 'A', suit: 'h'}, {rank: 'K', suit: 'd'}], board: []};
+  const amounts = {pot: null, toCall: {value: 0.5, unit: 'BB'}, hero: {value: 100, unit: 'BB'}, others: []};
+  const read = (seats) => ({cards, amounts, seats, actions: seats.map((s) => (s.hero ? null : {action: 'in', amount: 0, certainty: 'unknown'}))});
+  analyzer.advance(read([hero(), seat(0.4), seat(0.8)]));
+  analyzer.setOpponent(2, 'fold'); // the seat at x=0.8
+  const state = analyzer.advance(read([hero(), seat(0.8), seat(0.4)])) || analyzer.advance(read([hero(), seat(0.8), seat(0.4)]));
+  assert.deepStrictEqual(state.opponents.map((o) => o.action), ['fold', 'in']);
+});

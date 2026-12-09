@@ -17,6 +17,9 @@ function checkSetting(key, value) {
   return found;
 }
 
+/** The hero's two hole cards as a key, or null while they are not fully read (so a misread never looks like a new hand). */
+const handKey = (hole) => (hole.length === 2 && hole.every((c) => c.rank && c.suit) ? hole.map((c) => c.rank + c.suit).join('') : null);
+
 class Analyzer {
   /** `settings`: {position, profile, players, iterations}; position and profile can change live via `configure`. */
   constructor(settings = {}) {
@@ -27,7 +30,7 @@ class Analyzer {
     this.candidate = null;
     this.stableKey = null;
     this.tracker = new ActionTracker();
-    this.overrides = new Map(); // opponent number -> {action, amount}: seats the person set by hand (this hand only)
+    this.overrides = []; // [{x, y, action, amount}]: seats the person set by hand, found again by place (this hand only)
   }
 
   /** Reads one frame; returns the new summary when the advice changed, else null. */
@@ -36,8 +39,8 @@ class Analyzer {
     const cards = scan(img);
     const seen = seatsReader.readSeats(img, cards);
     const before = this.tracker.hands;
-    const {seats, actions} = this.tracker.observe({seats: seen, boardCount: cards.board.filter((c) => c.rank || c.suit).length});
-    if (this.tracker.hands !== before) this.overrides.clear(); // a new hand: hand-set seats no longer apply
+    const {seats, actions} = this.tracker.observe({seats: seen, boardCount: cards.board.filter((c) => c.rank || c.suit).length, handKey: handKey(cards.hole)});
+    if (this.tracker.hands !== before) this.overrides = []; // a new hand: hand-set seats no longer apply
     return this.advance({cards, amounts: amountsReader.read(img, cards), seats, actions});
   }
 
@@ -58,11 +61,10 @@ class Analyzer {
 
   /** The tracker's actions with the person's hand-set seats on top (opponent n = n-th non-hero seat). */
   applyOverrides(seats, actions) {
-    let n = 0;
     return actions.map((a, i) => {
-      if (seats[i].hero) return a;
-      const set = this.overrides.get(++n);
-      return set ? {...set, certainty: 'read'} : a;
+      const s = seats[i];
+      const set = !s.hero && this.overrides.find((o) => Math.hypot(o.x - s.x, o.y - s.y) <= 0.06);
+      return set ? {action: set.action, amount: set.amount, certainty: 'read'} : a;
     });
   }
 
@@ -71,7 +73,9 @@ class Analyzer {
     if (!['in', 'fold', 'allin'].includes(action)) throw new Error(`action must be in, fold or allin (got "${action}")`);
     if (!Number.isInteger(n) || n < 1) throw new Error('opponent must be a number from 1');
     const last = this.read && this.read.seats.filter((s) => !s.hero)[n - 1];
-    this.overrides.set(n, {action, amount: action === 'allin' ? (last && (last.stackBefore || last.stack + (last.bet || 0))) || 0 : 0});
+    if (!last) throw new Error(`no opponent ${n} on the table`);
+    const rest = this.overrides.filter((o) => Math.hypot(o.x - last.x, o.y - last.y) > 0.06);
+    this.overrides = [...rest, {x: last.x, y: last.y, action, amount: action === 'allin' ? last.stackBefore || last.stack + (last.bet || 0) || 0 : 0}];
     return this.read ? this.publish(this.spotFor(this.read)) : this.state;
   }
 
@@ -82,7 +86,7 @@ class Analyzer {
    */
   pause(message) {
     this.read = this.candidate = this.stableKey = null;
-    this.tracker.reset(); this.overrides.clear();
+    this.tracker.reset(); this.overrides = [];
     if (this.state.status === 'waiting' && this.state.message === message) return null;
     return (this.state = {status: 'waiting', message, shown: null, at: Date.now()});
   }
