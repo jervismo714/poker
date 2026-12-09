@@ -71,7 +71,7 @@ class Analyzer {
   }
 
   spotFor({cards, amounts, seats, actions, heroTurn, notes, size}) {
-    return buildSpot(cards, amounts, seats, {...this.settings, heroTurn, notes}, actions && this.applyOverrides(seats, actions), size);
+    return buildSpot(cards, amounts, seats, {...this.settings, heroTurn, notes, handSet: this.overrides.length > 0}, actions && this.applyOverrides(seats, actions), size);
   }
 
   /** The tracker's actions with the person's hand-set seats on top (opponent n = n-th non-hero seat). */
