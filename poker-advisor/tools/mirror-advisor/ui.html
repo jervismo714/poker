@@ -79,17 +79,18 @@ function render({state: s, settings}) {
   if (fromButton) $('seat').querySelector('b').textContent = s.position.name;
   if (s.shown) {
     $('cards').className = '';
-    $('cards').innerHTML = `<div class="hand">${cardRow(s.shown.hole)}</div>` + (s.shown.board ? `<div class="sep"></div><div class="board">${cardRow(s.shown.board)}</div>` : '');
-  } else { $('cards').className = 'muted'; $('cards').textContent = '\u2014'; }
+    const key = s.shown.hole + '|' + s.shown.board;
+    if ($('cards').dataset.key !== key) $('cards').dataset.key = key, $('cards').innerHTML = `<div class="hand">${cardRow(s.shown.hole)}</div>` + (s.shown.board ? `<div class="sep"></div><div class="board">${cardRow(s.shown.board)}</div>` : '');
+  } else { $('cards').className = 'muted'; $('cards').textContent = '\u2014'; delete $('cards').dataset.key; }
   const ready = s.status === 'ready';
   $('action').textContent = ready ? s.headline : ''; $('action').className = ready ? s.action.replace('-', '') : '';
   $('msg').textContent = ready ? '' : s.message || '';
   $('why').innerHTML = ready ? [...s.why, ...s.notes].map((w) => `<li>${text(w)}</li>`).join('') : '';
-  const best = ready ? Math.max(...s.ev.map((r) => r.bb)) : 0;
+  const rec = ready ? (s.ev.find((r) => r.best) || {bb: 0}).bb : 0; // the advisor's pick (not always the top-EV row)
   const open = new Set([...document.querySelectorAll('.ev[aria-expanded="true"]')].map((b) => b.dataset.label));
   $('ev').innerHTML = ready ? s.ev.map((r) => `<button type="button" class="ev ${actOf(r.label)} ${r.best ? 'best' : ''}" data-label="${text(r.label)}" aria-expanded="${open.has(r.label)}">` +
     `<b>${text(r.label)}</b><span class="val">${r.bb > 0 ? '+' : ''}${r.bb} BB</span>` +
-    `<span class="more">${r.best ? 'Best by expected value.' : `${+(best - r.bb).toFixed(2)} BB less than the best option.`}</span></button>`).join('') : '';
+    `<span class="more">${r.best ? 'Recommended.' : `${+Math.abs(rec - r.bb).toFixed(2)} BB ${r.bb > rec ? 'more' : 'less'} than the recommended play.`}</span></button>`).join('') : '';
   $('opps').innerHTML = ready ? oppsHtml(s.opponents || []) : '';
   $('assume').textContent = ready && s.assumptions.length ? 'Assumed: ' + s.assumptions.join('; ') + '.' : '';
 }
