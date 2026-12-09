@@ -52,16 +52,30 @@ function prepareFrame(img, {trimTop = 0} = {}) {
   return box.x === 0 && box.y === 0 && box.w === base.width && box.h === base.height ? base : crop(base, box);
 }
 
-/** Cheap fingerprint of a frame (sampled pixels) so unchanged frames are not re-scanned. */
+/**
+ * Cheap fingerprint of a frame so unchanged frames are not re-scanned. Hashes every 2nd row and 3rd pixel
+ * (about 1/6 of the frame, a few ms), so even a small chip label changing moves the hash.
+ */
 function fingerprint(img) {
+  const {width, height, data} = img;
   let h = 2166136261;
-  const step = Math.max(1, Math.floor(img.data.length / 4 / 20000)) * 4;
-  for (let i = 0; i < img.data.length; i += step) {
-    h = Math.imul(h ^ (img.data[i] >> 2), 16777619);
-    h = Math.imul(h ^ (img.data[i + 1] >> 2), 16777619);
-    h = Math.imul(h ^ (img.data[i + 2] >> 2), 16777619);
+  for (let y = 0; y < height; y += 2) {
+    const row = y * width * 4;
+    for (let x = 0; x < width; x += 3) {
+      const i = row + x * 4;
+      h = Math.imul(h ^ (data[i] >> 2 | (data[i + 1] >> 2) << 6 | (data[i + 2] >> 2) << 12), 16777619);
+    }
   }
-  return `${img.width}x${img.height}:${h >>> 0}`;
+  return `${width}x${height}:${h >>> 0}`;
 }
 
-module.exports = {prepareFrame, fingerprint, crop};
+/** True when the picture is (almost) all black: the phone is locked or the recording stopped, so there is no table to read. */
+function isBlank(img) {
+  const {data} = img;
+  const step = Math.max(1, Math.floor(data.length / 4 / 5000)) * 4;
+  let lit = 0, n = 0;
+  for (let i = 0; i < data.length; i += step, n++) if (Math.max(data[i], data[i + 1], data[i + 2]) > 12) lit++;
+  return lit <= 0.002 * n;
+}
+
+module.exports = {prepareFrame, fingerprint, isBlank, crop};
