@@ -103,8 +103,14 @@ test('an unrecognised mark between two digits makes the number unread, never joi
 
 // Real mirrored PokerStars frame (`mirror-advisor --save-frames`): bold app font, hero "kamingg" bottom-left
 // with a cyan "99 BB" on a dark pill under the hole cards. Used to read as null: the cyan ink is a lighter
-// (r up to ~140) than the other skins and its digits score 0.73-0.80 against the templates.
+// (r up to ~140) than the other skins and its digits score 0.73-0.80 against the templates (a smaller, softer mirror frame).
 test('mirrored PokerStars frame: hero stack 99 BB, opponent 97 BB', () => {
   const img = fixture('mirror-pokerstars-5c2s-Qc7c4sKd.png');
   assert.deepStrictEqual(readTable(img), {pot: BB(4), toCall: BB(2), hero: BB(99), others: [BB(97)]});
+});
+
+test('small frames: the looser digit rule never turns ClubGG 100.5 into 1005', () => {
+  const img = V.downscale(fixture('clubgg-QsTd-preflop.png'), 0.4);
+  const {hero} = readTable(img);
+  assert.ok(hero === null || hero.value === 100.5, `hero read as ${JSON.stringify(hero)}`);
 });

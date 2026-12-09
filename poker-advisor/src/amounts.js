@@ -18,10 +18,11 @@
 
   const DIGIT_MIN_SCORE = 0.8;
   const DIGIT_MIN_MARGIN = 0.05;
-  // A bold app font the templates were not drawn from scores 0.73-0.80 on the right digit; accept it only
-  // with a clearly wider margin over the runner-up.
+  // Softer, smaller mirror frames score the right digit 0.73-0.80; accept that only with a clearly wider
+  // margin over the runner-up and on glyphs tall enough to be trusted.
   const DIGIT_SOFT_MIN_SCORE = 0.7;
   const DIGIT_SOFT_MIN_MARGIN = 0.1;
+  const DIGIT_SOFT_MIN_HEIGHT = 14; // px; on smaller glyphs it misread ClubGG 100.5 as 1005 (PR #32 review)
   const WORD_MIN_SCORE = 0.65;
   const WORD_MIN_MARGIN = 0.15; // words differ a lot, so a wide margin is cheap
   const MAX_DIGITS = 7;
@@ -78,7 +79,7 @@
       Scanner.matchGlyph(Scanner.normalizeGlyph(comp, cw), 'digits');
     const margin = score - second;
     const sure = (score >= DIGIT_MIN_SCORE && margin >= DIGIT_MIN_MARGIN) ||
-      (score >= DIGIT_SOFT_MIN_SCORE && margin >= DIGIT_SOFT_MIN_MARGIN);
+      (score >= DIGIT_SOFT_MIN_SCORE && margin >= DIGIT_SOFT_MIN_MARGIN && height(comp) >= DIGIT_SOFT_MIN_HEIGHT);
     return {label: sure ? label : null, score};
   }
 
