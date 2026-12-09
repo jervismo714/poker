@@ -2,7 +2,7 @@ name: dashboard
 
 # Publishes the co-training dashboard at https://<owner>.github.io/poker/dashboard/ by committing
 # dashboard/index.html to main (GitHub Pages already serves main). Reads the contributions from the
-# cotrain-data release, so no local computer is needed. Commits only when the ledger changed, or the
+# cotrain-data release, so no local computer is needed. Commits only when the ledger or monitor.py changed, or the
 # page is over 6 hours old (its "last 24 hours" chart moves with the clock).
 on:
   schedule:
@@ -38,11 +38,14 @@ jobs:
         run: |
           mkdir -p dashboard
           age=$(( $(date +%s) - $(cat dashboard/built-at.txt 2>/dev/null || echo 0) ))
-          if cmp -s /tmp/site/ledger.json dashboard/ledger.json && [ "$age" -lt 21600 ]; then
+          code=$(sha256sum multiway-cfr/scripts/monitor.py | cut -c1-16)
+          if cmp -s /tmp/site/ledger.json dashboard/ledger.json && [ "$age" -lt 21600 ] \
+             && [ "$code" = "$(cat dashboard/built-from.txt 2>/dev/null)" ]; then
             echo "nothing new"; exit 0
           fi
           cp /tmp/site/index.html /tmp/site/ledger.json dashboard/
           date +%s > dashboard/built-at.txt
+          echo "$code" > dashboard/built-from.txt
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add dashboard
