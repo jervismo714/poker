@@ -3,11 +3,11 @@ name: dashboard
 # Publishes the co-training dashboard at https://<owner>.github.io/poker/dashboard/ by committing
 # dashboard/index.html to main (GitHub Pages already serves main). Reads the contributions from the
 # cotrain-data release, so no local computer is needed. Commits only when the ledger or monitor.py changed, or the
-# page is over 1 hour old (host figures from stats.json, published by `cotrain.py stats`, and the "last 24 hours" chart move
+# page is over 1 hour old (GitHub delays scheduled runs under load, so it asks every 15 minutes) (host figures from stats.json, published by `cotrain.py stats`, and the "last 24 hours" chart move
 # with the clock).
 on:
   schedule:
-    - cron: "7,37 * * * *"
+    - cron: "*/15 * * * *"
   push:
     branches: [main]
     paths:
