@@ -5,6 +5,8 @@ const amountsReader = require('../../../src/amounts.js');
 const seatsReader = require('../../../src/seats.js');
 const {ActionTracker} = require('../../../src/actions.js');
 const {buildSpot, advise, summarize, POSITIONS, PROFILES} = require('./advice.js');
+const {diagnose} = require('./diagnose.js');
+const {isBlank} = require('./frame.js');
 
 const WAITING = {status: 'waiting', message: 'Looking for the table…'};
 const MIN_WIDTH = 850; // below this the scanner stops reading hole cards (SCANNER.md probes)
@@ -41,6 +43,7 @@ class Analyzer {
 
   /** Reads one frame; returns the new summary when the advice changed, else null. */
   analyze(img) {
+    if (isBlank(img)) return this.pause('The mirror picture is black: unlock the phone, or restart the recording (QuickTime: stop and start the Movie Recording).');
     if (img.width < MIN_WIDTH) return this.pause(`Window too small (${img.width}px wide): enlarge the mirror window to at least ${MIN_WIDTH}px (about half the screen height on a Retina Mac).`);
     const cards = scan(img);
     const seen = seatsReader.readSeats(img, cards);
@@ -94,12 +97,12 @@ class Analyzer {
     this.read = this.candidate = this.stableKey = null;
     this.tracker.reset(); this.overrides = [];
     if (this.state.status === 'waiting' && this.state.message === message) return null;
-    return (this.state = {status: 'waiting', message, shown: null, at: Date.now()});
+    return (this.state = {status: 'waiting', message, shown: null, problems: [], at: Date.now()});
   }
 
   publish(spot) {
     const advice = spot.status === 'ready' ? advise(spot, this.settings) : null;
-    this.state = {...summarize(spot, advice), at: Date.now()};
+    this.state = {...summarize(spot, advice), problems: this.read ? diagnose(this.read) : [], at: Date.now()};
     return this.state;
   }
 

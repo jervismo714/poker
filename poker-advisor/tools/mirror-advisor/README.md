@@ -33,18 +33,19 @@ Needs Node 18+ (`node -v`; `brew install node` if missing). No packages to insta
 
 ## What it shows
 
-Your hand and board as read, then the advisor's action, why, rough EV per action, and the assumptions it had to make. A reading must repeat on two frames before it is advised on, so card flips and chip animations do not flicker the advice.
+Your hand and board as read, then the advisor's action, why, rough EV per action, and the assumptions it had to make. A reading must repeat on two frames before it is advised on (the second look is taken about 0.1 s after the first, and a picture that has stopped moving is still re-checked every 2 s), so card flips and chip animations do not flicker the advice.
 
 It cannot read everything off the screen yet:
 - **Your seat** (dealer button) is not read: pick it in the overlay (default BTN). Preflop advice depends on it.
 - **Who is still in, and who bet,** comes from the seat reader (card backs and chip labels), the same way the web page reads a screenshot. Players it cannot see cards for count as folded. Post-flop assumes the pot was raised.
 - **Postflop advice is withheld** unless the pot, the bet to call and your stack were all read; you see "could not read the pot" instead of a guess.
+- **What failed, in words.** Under the advice the overlay lists everything it could not read ("The pot was not read", "Amounts are shown in chips", "Hand only partly read: card 1 (suit)", "something covers the bottom-left: move the mouse pointer off the window"). A black picture and a frozen mirror ("No new picture for 6s") are reported separately.
 - When the window disappears, capture fails, or the window is too small, the page says so and shows no advice rather than the last hand's.
 - It only works for the portrait ClubGG-style layout the scanner was built on.
 
 ## Options
 
-`--window TEXT`, `--list`, `--interval MS` (500, at least 100), `--trim-top PX` (cuts that many pixels off the top before the black bars are cropped; for a window title bar that is part of the capture, about 56 on a Retina Mac. Start with 0: if QuickTime draws its title bar over the picture, cutting would remove real table), `--position` (UTG, UTG+1, LJ, HJ, CO, BTN, SB, BB), `--profile` (tight, normal, loose), `--port`, `--open`, `--help`.
+`--window TEXT`, `--list`, `--interval MS` (250, at least 100), `--trim-top PX` (cuts that many pixels off the top before the black bars are cropped; for a window title bar that is part of the capture, about 56 on a Retina Mac. Start with 0: if QuickTime draws its title bar over the picture, cutting would remove real table), `--position` (UTG, UTG+1, LJ, HJ, CO, BTN, SB, BB), `--profile` (tight, normal, loose), `--port`, `--open`, `--help`.
 
 - `--image FILE.png` advises on one screenshot and exits. It runs anywhere, with no mirroring.
 - `--save-frames DIR` keeps every changed frame as a PNG. If the helper misreads a hand, send that frame: every misread becomes a scanner test fixture (see `SCANNER.md`).

@@ -9,13 +9,14 @@ const {prepareFrame, fingerprint} = require('./lib/frame.js');
 const {encodePng} = require('./lib/pngenc.js');
 const {Analyzer, checkSetting} = require('./lib/analyzer.js');
 const {startServer} = require('./lib/server.js');
+const {runLoop} = require('./lib/loop.js');
 const windows = require('./lib/windows.js');
 
 const HELP = `Usage: node tools/mirror-advisor/cli.js [options]
   --window TEXT     mirrored window to read: part of the app or window name (default: auto-detect QuickTime / AirPlay)
   --list            list on-screen windows and exit
   --image FILE      advise on one PNG screenshot and exit (no Mac capture needed)
-  --interval MS     time between captures (default 500, at least 100)
+  --interval MS     time between captures (default 250, at least 100)
   --trim-top PX     extra pixels to cut off the top of the window (title bar), default 0
   --position NAME   your seat: UTG, UTG+1, LJ, HJ, CO, BTN, SB or BB (default BTN; can be changed on the page)
   --profile NAME    opponents: tight, normal or loose (default normal)
@@ -25,7 +26,7 @@ const HELP = `Usage: node tools/mirror-advisor/cli.js [options]
 `;
 
 function parseArgs(argv) {
-  const opts = {interval: 500, trimTop: 0, port: 8765, position: 'BTN', profile: 'normal'};
+  const opts = {interval: 250, trimTop: 0, port: 8765, position: 'BTN', profile: 'normal'};
   const flags = {'--list': 'list', '--open': 'open', '--help': 'help', '-h': 'help'};
   const values = {'--window': 'window', '--image': 'image', '--interval': 'interval', '--trim-top': 'trimTop',
     '--position': 'position', '--profile': 'profile', '--port': 'port', '--save-frames': 'saveFrames'};
@@ -57,8 +58,6 @@ async function runOnce(file, opts) {
   console.log(JSON.stringify(state, null, 2));
 }
 
-const PICK_REFRESH_MS = 5000;
-
 async function runLive(opts) {
   const analyzer = new Analyzer({position: opts.position, profile: opts.profile});
   const {broadcast, url} = await startServer(analyzer, opts.port).catch((err) => {
@@ -67,40 +66,12 @@ async function runLive(opts) {
   console.log(`Overlay: ${url}`);
   if (opts.open) execFile('open', ['-na', 'Google Chrome', '--args', `--app=${url}`, '--window-size=380,520'], () => execFile('open', [url], () => {}));
   if (opts.saveFrames) fs.mkdirSync(opts.saveFrames, {recursive: true});
-
-  let last = '', announced = '', saved = 0, win = null, pickedAt = 0;
-  // Nothing current can be read: show why (and never the old advice) on the page and in the terminal once.
-  const stale = (message) => {
-    last = ''; win = null;
-    const state = analyzer.pause(message);
-    if (state) broadcast(state);
-    if (message !== announced) { announced = message; console.log(message); }
-  };
-  for (;;) {
-    try {
-      if (!win || Date.now() - pickedAt > PICK_REFRESH_MS) {
-        const found = windows.pickWindow(await windows.listWindows(), opts.window);
-        pickedAt = Date.now();
-        if (found && (!win || found.id !== win.id)) console.log(`Reading window ${found.id}: ${found.owner} "${found.title}" (${found.w}x${found.h}). Use --window to pick another.`);
-        win = found;
-      }
-      if (!win) stale('No mirrored iPhone window found. Start QuickTime (File > New Movie Recording, pick your iPhone) or AirPlay to this Mac.');
-      else {
-        const img = prepareFrame(await windows.captureWindow(win.id), {trimTop: opts.trimTop});
-        announced = '';
-        const print = fingerprint(img);
-        if (print !== last || !analyzer.settled) { // an unchanged frame still gets its confirming look
-          if (print !== last && opts.saveFrames) savePng(opts.saveFrames, img, saved++);
-          last = print;
-          const state = analyzer.analyze(img);
-          if (state) { broadcast(state); console.log(describe(state)); }
-        }
-      }
-    } catch (err) {
-      stale(`${err.message}${/not authorized|could not create image/i.test(err.message) ? ' (grant Screen Recording to the app running this: System Settings > Privacy & Security)' : ''}`);
-    }
-    await new Promise((resolve) => setTimeout(resolve, opts.interval));
-  }
+  let saved = 0;
+  await runLoop({
+    analyzer, broadcast, windows, prepareFrame, fingerprint, log: console.log,
+    onFrame: (img, changed) => { if (changed && opts.saveFrames) savePng(opts.saveFrames, img, saved++); },
+    onState: (state) => console.log(describe(state)),
+  }, {interval: opts.interval, trimTop: opts.trimTop, windowMatch: opts.window});
 }
 
 async function main() {

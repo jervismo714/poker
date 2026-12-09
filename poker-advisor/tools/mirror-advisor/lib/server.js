@@ -9,7 +9,7 @@ const PAGE = fs.readFileSync(path.join(__dirname, '..', 'ui.html'));
 function startServer(analyzer, port) {
   const clients = new Set();
   const origins = new Set([`http://127.0.0.1:${port}`, `http://localhost:${port}`]);
-  const send = (res, state) => res.write(`data: ${JSON.stringify({state, settings: analyzer.settings})}\n\n`);
+  const send = (res, state) => res.write(`data: ${JSON.stringify({state, settings: analyzer.settings, frameAt: analyzer.frameAt || null, now: Date.now()})}\n\n`);
 
   const hosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
 
