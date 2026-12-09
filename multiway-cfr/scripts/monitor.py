@@ -363,7 +363,7 @@ th{color:var(--muted);font-weight:500}.n{text-align:right;font-variant-numeric:t
 
 SCRIPT = """<div id="tip"></div><noscript><style>.tab{display:block}</style></noscript><script>
 const showTab = () => {
-  const name = location.hash === '#machines' ? 'machines' : 'overview';
+  const name = location.hash === '#machines' || !document.getElementById('overview') ? 'machines' : 'overview';
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.id === name));
   document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on', a.hash === '#' + name));
 };
