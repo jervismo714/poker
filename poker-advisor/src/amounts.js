@@ -274,8 +274,8 @@
    * Stacks: the hero's is the one under the hero's cards; if the hero's own figure is unreadable
    * it stays null rather than borrowing an opponent's.
    */
-  function readStacks(img, hole) {
-    const stacks = stackLines(img).map((s) => ({amount: s.amount, y: s.box.y1, x: s.box.x0}));
+  function readStacks(img, hole, chips = false) {
+    const stacks = stackLines(img, 0.25, {chips}).map((s) => ({amount: s.amount, y: s.box.y1, x: s.box.x0}));
     const isHero = heroTest(hole);
     return {hero: (stacks.find(isHero) || {}).amount || null,
             others: stacks.filter((s) => !isHero(s)).map((s) => s.amount)};
@@ -285,10 +285,10 @@
    * `{pot, toCall, hero, others}` from a table screenshot and the scanner's `{hole, board}` card lists
    * (the board's first card locates the pot, the hole cards locate the hero's stack). `toCall` is 0 only when the call button is positively labelled "Check".
    */
-  function read(img, {hole, board} = {}) {
+  function read(img, {hole, board} = {}, {chipStacks = false} = {}) {
     const pot = readPot(img, board && board[0] ? board[0].box : null);
     const call = readToCall(img);
-    const stacks = readStacks(img, hole);
+    const stacks = readStacks(img, hole, chipStacks); // chipStacks: the caller knows the table counts in chips and will convert
     // Chip-denominated table ("196" instead of "98 BB"): nothing can be put in big blinds without the blinds.
     const chips = [pot, call.read].some((a) => a && a.unit === 'chips') ||
       (!stacks.hero && !stacks.others.length && stackLines(img, 0.25, {chips: true}).length > 0);

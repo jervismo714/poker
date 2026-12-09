@@ -68,7 +68,7 @@ function buildSpot(scan, amounts, seats, opts = {}, actions, size = null) {
     }
     boardNote.push(`board not fully read: advised on the first ${usable} cards (${label(board.slice(0, usable))})`);
   }
-  if (amounts.chips) return {status: 'partial', reason: `Amounts are in chips, not big blinds, so there is no advice yet (see the note below).${turn ? ' It is your turn.' : ''}`, shown: {hole: label(hole), board: label(board)}, heroTurn: turn};
+  if (amounts.chips) return {status: 'partial', reason: `Amounts are in chips: enter how many chips one big blind is (box on the page, or --bb N), or switch the table to BB display.${turn ? ' It is your turn.' : ''}`, shown: {hole: label(hole), board: label(board)}, heroTurn: turn};
   const used = boardOk ? board : board.slice(0, usable);
   const assumptions = [...(opts.notes || []), ...boardNote];
   const heroStack = BB_ONLY(amounts.hero);
@@ -113,7 +113,7 @@ function buildSpot(scan, amounts, seats, opts = {}, actions, size = null) {
   // but a bet to call that is neither read nor worked out from the chips would make "check" look safe while facing a bet.
   const unsafe = chips || (toCallBB === null && fromSeats === null);
   if (missing.length && (!turn || unsafe)) {
-    const why = chips ? 'amounts are in chips: switch the table to show big blinds (BB)' : `could not read the ${missing.join(', ')}`;
+    const why = chips ? 'amounts are in chips: enter the big blind in chips (box on the page, or --bb N), or switch the table to show big blinds (BB)' : `could not read the ${missing.join(', ')}`;
     return {status: 'partial', reason: `Cards read; ${why}.${turn ? ' It is your turn.' : ''}`, shown, heroTurn: turn};
   }
   // The hero's turn must always get advice: fill each missing number from the chips on the table, or a stated default.

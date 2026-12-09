@@ -232,7 +232,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       <li>It ignores position postflop, stack-to-pot ratio beyond all-in cases, and player history. Treat it as a second opinion, not an oracle.</li>
     </ul>
   </details>
-<footer id="built" data-built="2026-12-09T20:34Z"></footer>
+<footer id="built" data-built="2026-12-09T21:19Z"></footer>
 <footer><a href="../../dashboard/">Training dashboard →</a></footer>
 </main>
 <div class="sheet hidden" id="cardSheet" role="dialog" aria-modal="true" aria-label="Pick a card"><div class="padCard cardCard">
@@ -1833,8 +1833,8 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
    * Stacks: the hero's is the one under the hero's cards; if the hero's own figure is unreadable
    * it stays null rather than borrowing an opponent's.
    */
-  function readStacks(img, hole) {
-    const stacks = stackLines(img).map((s) => ({amount: s.amount, y: s.box.y1, x: s.box.x0}));
+  function readStacks(img, hole, chips = false) {
+    const stacks = stackLines(img, 0.25, {chips}).map((s) => ({amount: s.amount, y: s.box.y1, x: s.box.x0}));
     const isHero = heroTest(hole);
     return {hero: (stacks.find(isHero) || {}).amount || null,
             others: stacks.filter((s) => !isHero(s)).map((s) => s.amount)};
@@ -1844,10 +1844,10 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
    * `{pot, toCall, hero, others}` from a table screenshot and the scanner's `{hole, board}` card lists
    * (the board's first card locates the pot, the hole cards locate the hero's stack). `toCall` is 0 only when the call button is positively labelled "Check".
    */
-  function read(img, {hole, board} = {}) {
+  function read(img, {hole, board} = {}, {chipStacks = false} = {}) {
     const pot = readPot(img, board && board[0] ? board[0].box : null);
     const call = readToCall(img);
-    const stacks = readStacks(img, hole);
+    const stacks = readStacks(img, hole, chipStacks); // chipStacks: the caller knows the table counts in chips and will convert
     // Chip-denominated table ("196" instead of "98 BB"): nothing can be put in big blinds without the blinds.
     const chips = [pot, call.read].some((a) => a && a.unit === 'chips') ||
       (!stacks.hero && !stacks.others.length && stackLines(img, 0.25, {chips: true}).length > 0);
@@ -2024,8 +2024,8 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
    * no hole cards the lowest seat (clearly below the others) is taken as the hero. Returns `[{x, y, stack, hero, hasCards, bet, plate}]`
    * left to right; x and y are the plate's centre as 0..1 shares of the image, `plate` is its box in pixels.
    */
-  function readSeats(img, {hole} = {}) {
-    const stacks = Amounts.stackLines(img, SEAT_SEARCH_TOP);
+  function readSeats(img, {hole} = {}, {chips = false} = {}) {
+    const stacks = Amounts.stackLines(img, SEAT_SEARCH_TOP, {chips});
     const labels = chipLabels(img);
     const heroBox = hole && hole.length >= 2 ? hole[0].box : null;
     const seats = stacks.map(({amount, box}) => {

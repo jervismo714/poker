@@ -159,8 +159,8 @@
    * no hole cards the lowest seat (clearly below the others) is taken as the hero. Returns `[{x, y, stack, hero, hasCards, bet, plate}]`
    * left to right; x and y are the plate's centre as 0..1 shares of the image, `plate` is its box in pixels.
    */
-  function readSeats(img, {hole} = {}) {
-    const stacks = Amounts.stackLines(img, SEAT_SEARCH_TOP);
+  function readSeats(img, {hole} = {}, {chips = false} = {}) {
+    const stacks = Amounts.stackLines(img, SEAT_SEARCH_TOP, {chips});
     const labels = chipLabels(img);
     const heroBox = hole && hole.length >= 2 ? hole[0].box : null;
     const seats = stacks.map(({amount, box}) => {
