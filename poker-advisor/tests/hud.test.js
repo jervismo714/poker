@@ -138,3 +138,18 @@ test('preflop, a pot bigger than the blinds with no bet read is not advised as a
   const blinds = buildSpot(scan, {pot: {value: 2.4, unit: 'BB'}, toCall: null, hero: {value: 30, unit: 'BB'}, others: []}, seats, {});
   assert.strictEqual(blinds.status, 'ready');
 });
+
+test('a win-streak badge ("31") painted over the first hole card\'s pip or corner is recovered from the top-left badge', () => {
+  const cases = {'clubgg-QsTd-preflop.png': 'Qs Td', 'clubgg-Ah9h-preflop.png': 'Ah 9h', 'table-qd6c-3c5sAs3s.png': 'Qd 6c'};
+  for (const [file, expected] of Object.entries(cases)) {
+    for (const [from, to] of [[0.8, 1.15], [0.55, 0.95], [0.35, 0.75]]) {
+      const img = load(file), w = img.width, {box} = Scanner.scan(img).hole[0];
+      for (let y = Math.round(box.y + from * box.w); y < Math.round(box.y + to * box.w); y++) {
+        for (let x = Math.round(box.x - 0.2 * box.w); x < Math.round(box.x + 0.5 * box.w); x++) { const i = (y * w + x) * 4; img.data[i] = 235; img.data[i + 1] = 120; img.data[i + 2] = 20; }
+      }
+      const scan = Scanner.scan(img);
+      const {hole} = Hud.mergeHole(scan.hole, Hud.readHandBadge(img), scan.board.filter((c) => c.rank && c.suit));
+      assert.strictEqual(hole.map((c) => `${c.rank}${c.suit}`).join(' '), expected, `${file} cover ${from}-${to}`);
+    }
+  }
+});
