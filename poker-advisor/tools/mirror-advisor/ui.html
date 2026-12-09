@@ -21,6 +21,8 @@
   select { background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; font: inherit; }
   .opp { display: inline-block; margin: 3px 6px 3px 0; padding: 3px 10px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); font-size: 13px; }
   .opp.unknown { border-color: var(--warn); color: var(--warn); } .opp.guess { border-style: dashed; color: var(--dim); }
+  #problems { color: var(--warn); margin: 8px 0 0; padding-left: 18px; font-size: 13px; } #problems:empty { display: none; }
+  #frozen { color: var(--bad); font-weight: 600; margin-top: 8px; display: none; }
   #stale { color: var(--warn); display: none; margin-top: 10px; font-weight: 600; }
 </style></head><body>
 <div id="cards" class="muted">—</div>
@@ -29,6 +31,8 @@
 <ul id="why"></ul><div id="ev"></div>
 <div id="opps"></div>
 <small id="assume"></small>
+<ul id="problems"></ul>
+<div id="frozen"></div>
 <div class="row">
   <label>You are <select id="position"></select></label>
   <label>Opponents <select id="profile"><option>normal</option><option>tight</option><option>loose</option></select></label>
@@ -39,7 +43,10 @@ const $ = (id) => document.getElementById(id);
 const POSITIONS = ['UTG', 'UTG+1', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB'];
 $('position').innerHTML = POSITIONS.map((p) => `<option>${p}</option>`).join('');
 const text = (s) => String(s).replace(/[&<>]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'}[c]));
-function render({state: s, settings}) {
+let frameAt = null, skew = 0;
+function render({state: s, settings, frameAt: f, now}) {
+  frameAt = f; skew = now ? Date.now() - now : 0;
+  $('problems').innerHTML = (s.problems || []).map((p) => `<li>${text(p)}</li>`).join('');
   $('position').value = settings.position || 'BTN'; $('profile').value = settings.profile || 'normal';
   $('cards').textContent = s.shown ? `${s.shown.hole}${s.shown.board ? '  |  ' + s.shown.board : ''}` : '—';
   const ready = s.status === 'ready';
@@ -58,6 +65,11 @@ function oppsHtml(list) {
   }).join('');
 }
 $('opps').onchange = (e) => { if (e.target.dataset.n && e.target.value) fetch('/seat', {method: 'POST', body: JSON.stringify({n: +e.target.dataset.n, action: e.target.value})}); };
+setInterval(() => { // frames stopped arriving: the mirror is frozen, the phone locked or the window hidden
+  const age = frameAt ? (Date.now() - skew - frameAt) / 1000 : 0;
+  $('frozen').style.display = age > 4 ? 'block' : 'none';
+  $('frozen').textContent = `No new picture for ${Math.round(age)}s: is the phone unlocked and the mirror window visible?`;
+}, 1000);
 const push = () => fetch('/config', {method: 'POST', body: JSON.stringify({position: $('position').value, profile: $('profile').value})});
 $('position').onchange = $('profile').onchange = push;
 const es = new EventSource('/events');
