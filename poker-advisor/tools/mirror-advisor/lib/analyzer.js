@@ -85,7 +85,7 @@ class Analyzer {
     const profiler = this.profiler;
     const boardCount = cards.board.filter((c) => c.rank || c.suit).length;
     profiler.observe({hand: this.tracker.hands, seats, actions, boardCount});
-    const showdown = boardCount >= 3 || actions.some((a) => a && a.action === 'allin');
+    const showdown = boardCount >= 5 || actions.some((a) => a && a.action === 'allin'); // hands are shown after the river or an all-in: no reading before
     if (!showdown) return;
     const taken = [...cards.hole, ...cards.board].filter((c) => c.rank && c.suit).map((c) => c.rank + c.suit);
     for (const s of seats) {

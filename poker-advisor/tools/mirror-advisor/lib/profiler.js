@@ -4,6 +4,7 @@
 const C = require('../../../src/core.js');
 
 const SAME_SEAT = 0.06;      // seats closer than this (0..1 table units) are one seat across frames, as in the tracker
+const LEFT_AFTER_MS = 90 * 1000; // a seat nobody is read at for this long has been vacated
 const MAX_SHOWN = 30;        // showdown hands remembered per seat
 const STREETS = ['pre', 'flop', 'turn', 'river'];
 const streetOf = (boardCount) => STREETS[boardCount >= 5 ? 3 : boardCount >= 4 ? 2 : boardCount >= 3 ? 1 : 0];
@@ -41,7 +42,9 @@ class OpponentProfiler {
     const limit = this.now() - this.ttlMs;
     const before = this.seats.length;
     this.seats = this.seats.filter((s) => s.lastSeen >= limit);
-    return before - this.seats.length;
+    const dropped = before - this.seats.length;
+    if (dropped && this.store) { if (this.seats.length) this.store.save(this.toJSON()); else this.store.clear(); }
+    return dropped;
   }
 
   setNickname(x, y, name) {
@@ -84,16 +87,32 @@ class OpponentProfiler {
       if (a && a.action === 'fold') rec.folded = true;
     }
     if (heroOpened && !cur.raised) { markFacedRaise(entries, null); cur.raised = true; } // the hero's raise: every opponent in faces it
+    else if (street === 'pre' && cur.raised && hero && (hero.bet || 0) > Math.max(1, ...seats.filter((x) => !x.hero).map((x) => x.bet || 0))) cur.preRaiser = null; // the hero re-raised: the opener is no longer the aggressor
+    if (street === 'flop' && cur.preRaiser) { // the last preflop raiser sees a flop: a c-bet chance (before this frame's actions, so a bet seen at once still counts)
+      const e = entries.find((x) => x.seat.id === cur.preRaiser);
+      if (e && !e.rec.folded) e.rec.cbetOpp = true;
+    }
     for (const {seat, rec, a} of entries) {
       if (!a || a.certainty !== 'read') continue;
       const put = ['call', 'raise', 'allin'].includes(a.action) && (a.amount || 0) > 0;
       if (street === 'pre') this.countPreflop(seat, rec, a, put, entries);
       else this.countPostflop(seat, rec, a, put, street);
     }
-    if (street === 'flop' && cur.preRaiser) { // the last preflop raiser sees a flop: a c-bet chance
-      const e = entries.find((x) => x.seat.id === cur.preRaiser);
-      if (e && !e.rec.folded) e.rec.cbetOpp = true;
+    this.dropLeft(entries);
+  }
+
+  /** A place with nobody read there for LEFT_AFTER_MS is a player who left: the next one to sit there starts from nothing. */
+  dropLeft(entries) {
+    if (!entries.length) return; // nothing read this frame: the table is not on screen, not a seat that emptied
+    const now = this.now();
+    const here = new Set(entries.filter((e) => !e.s.lost).map((e) => e.seat.id)); // a seat the tracker only remembers (its plate is gone) is not read
+    for (const seat of this.seats) {
+      if (here.has(seat.id)) { delete seat.missingSince; continue; }
+      seat.missingSince = seat.missingSince || now;
     }
+    const before = this.seats.length;
+    this.seats = this.seats.filter((s) => !s.missingSince || now - s.missingSince < LEFT_AFTER_MS);
+    if (this.seats.length !== before) this.save();
   }
 
   countPreflop(seat, rec, a, put, entries) {
@@ -173,6 +192,7 @@ class OpponentProfiler {
 
   /** Stats of whoever sits at each place in `places` (`[{x, y}]`), null for a seat never counted. */
   statsAt(places) {
+    this.expire();
     return places.map((p) => { const seat = p && p.x !== undefined ? this.find(p.x, p.y) : null; return seat ? this.stats(seat) : null; });
   }
 
@@ -190,7 +210,6 @@ class OpponentProfiler {
   }
 
   save() {
-    this.expire();
     if (this.store) this.store.save(this.toJSON());
   }
 }

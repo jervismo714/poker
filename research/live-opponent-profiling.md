@@ -15,7 +15,7 @@ While the mirror advisor reads a live table it counts, per opponent seat, what t
 
 ## How the counts become ranges
 - Fewer than 20 hands on a seat: the table setting (tight/normal/loose) is used unchanged (`--profile`, the overlay menu). `minHands` is a constructor option.
-- From 20 hands: VPIP is smoothed against the setting (the setting counts as 10 hands), then every PROFILES field is interpolated between the tight (15%), normal (25%) and loose (40%) anchors, extended to 8-60%. So a loose-passive player gets wider call and postflop ranges, a nit narrower ones.
+- From 20 hands: VPIP is smoothed against the setting (the setting counts as 10 hands) and never goes below the setting, because limps are not read (the tracker takes 1 BB chips for blinds), so a limper would look tight. Then every PROFILES field is interpolated between the tight (15%), normal (25%) and loose (40%) anchors, extended to 8-60%. So a loose-passive player gets wider call and postflop ranges, a nit narrower ones.
 - PFR blends into the opener range (up to half weight), 3-bet% into the re-raise range (setting counts as 8 chances), aggression factor widens or narrows the range a bet shows by (AF / 1.5)^0.25, clamped to 0.85-1.2.
 - With several opponents in the pot the fields are averaged; opponents without a read stay at the setting. The overlay says which read was used. Every number here is an assumption, not a solved result.
 
@@ -26,9 +26,9 @@ While the mirror advisor reads a live table it counts, per opponent seat, what t
 - Nothing is kept across sessions unless asked for.
 
 ## Known limits
-- Seats are identified by place, not by name (names are not read). A new player taking a seat inherits its notes: use the wipe button or the 4h expiry; a nickname box per seat is only a label. Switching tables with the same seat layout mixes notes the same way.
-- Counting is as good as the tracker. Preflop 1 BB chips read as blinds, so limps are not seen as VPIP; a blind that calls a raise is. A bettor who is then raised looks like a caller. Both are noted in earlier PRs and undercount a little.
-- The showdown reader is tested with real card pixels pasted above a real plate, not with a real ClubGG showdown frame (none saved yet). Run with `--save-frames` through a showdown to get one. Revealed hands are shown in the overlay as the hand class and average preflop strength; they do not yet move the ranges.
+- Seats are identified by place, not by name (names are not read). A seat nobody is read at for 90 seconds is forgotten, so a newcomer starts fresh; a player swapped within a minute still inherits the notes (use the wipe button); a nickname box per seat is only a label. Switching tables with the same seat layout mixes notes the same way.
+- Counting is as good as the tracker. Preflop 1 BB chips read as blinds, so limps are not seen as VPIP (hence the VPIP floor); a blind that calls a raise is. A bettor who is then raised looks like a caller. Both are noted in earlier PRs and undercount a little.
+- The showdown reader is tested with real card pixels pasted above a real plate, not with a real ClubGG showdown frame (none saved yet). Run with `--save-frames` through a showdown to get one. Hands are read only after the river or an all-in. Revealed hands are shown in the overlay as the hand class and average preflop strength; they do not yet move the ranges.
 - A hand that ends the program before the next deal is committed on exit.
 
 ## Tests

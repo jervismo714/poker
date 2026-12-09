@@ -132,7 +132,7 @@ function profilingHtml(list, tracking) {
   });
   if (!tracking) return '';
   return `<details${document.querySelector('#profiling details')?.open ? ' open' : ''}><summary>Opponent notes (${rows.length})</summary>${rows.join('') || '<small>Nothing counted yet.</small>'}` +
-    `<button type="button" id="wipe">Wipe opponent notes now</button><br><small>Kept in memory for a few hours only; gone when this program ends.</small></details>`;
+    `<button type="button" id="wipe">Wipe opponent notes now</button><br><small>Kept in memory for a few hours only; gone when this program ends. Players are told apart by seat, not name: a seat empty for 90 seconds is forgotten, and VPIP counts only raises and calls (limps are not read yet, so it never narrows the ranges).</small></details>`;
 }
 const ACTION = {fold: 'folded', in: 'in, no bet', call: 'called', raise: 'bet', allin: 'all-in'};
 function oppsHtml(list) {

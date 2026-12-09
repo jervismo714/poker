@@ -13,6 +13,7 @@ const {runLoop} = require('./lib/loop.js');
 const windows = require('./lib/windows.js');
 const {OpponentProfiler} = require('./lib/profiler.js');
 const {ProfileStore} = require('./lib/profile-store.js');
+const {onShutdown} = require('./lib/shutdown.js');
 
 const HELP = `Usage: node tools/mirror-advisor/cli.js [options]
   --window TEXT     mirrored window to read: part of the app or window name (default: auto-detect QuickTime / AirPlay)
@@ -70,11 +71,9 @@ async function runOnce(file, opts) {
 /** The opponent profiler for a live run (null when switched off): notes survive a crash within the time limit, not a clean exit. */
 function makeProfiler(opts) {
   if (opts.noProfiling) return null;
-  const store = new ProfileStore(opts.profileFile);
+  const store = new ProfileStore(opts.profileFile || undefined, opts.port);
   const profiler = new OpponentProfiler({ttlHours: opts.profileHours ?? 4, store});
-  const finish = () => { profiler.commit(); if (!opts.keepProfiles) store.clear(); };
-  process.once('exit', finish);
-  for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, () => process.exit(0));
+  onShutdown(() => { profiler.commit(); if (!opts.keepProfiles) store.clear(); });
   return profiler;
 }
 

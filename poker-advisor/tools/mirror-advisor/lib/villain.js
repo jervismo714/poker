@@ -37,7 +37,9 @@ const priorVpip = (profile) => (VPIP_ANCHORS.find(([n]) => n === profile) || VPI
 function villainProfile(stats, base = 'normal') {
   const {hands, raw} = stats;
   const prior = priorVpip(base);
-  const vpip = ((raw.vpip + PRIOR_HANDS * prior / 100) / (hands + PRIOR_HANDS)) * 100;
+  // Limps are not read yet (the tracker takes 1 BB chips for blinds), so a player who limps a lot counts as playing few hands:
+  // the count can only say "at least this loose", and VPIP never narrows the ranges below the table setting.
+  const vpip = Math.max(prior, ((raw.vpip + PRIOR_HANDS * prior / 100) / (hands + PRIOR_HANDS)) * 100);
   const p = atVpip(vpip);
   const pfr = (raw.pfr / Math.max(hands, 1)) * 100;
   const w = (hands / (hands + 30)) * PFR_WEIGHT;
@@ -48,7 +50,7 @@ function villainProfile(stats, base = 'normal') {
   p.postflopRaised = clamp(p.postflopRaised * k, 5, 90);
   p.postflopLimped = clamp(p.postflopLimped * k, 10, 95);
   for (const f of FIELDS) p[f] = +p[f].toFixed(1);
-  return {...p, name: `read: VPIP ${Math.round(vpip)}%, ${hands} hands`};
+  return {...p, name: `read: VPIP at least ${Math.round(vpip)}%, ${hands} hands`};
 }
 
 /**

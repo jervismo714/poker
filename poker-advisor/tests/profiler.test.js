@@ -128,12 +128,13 @@ const stats = (hands, vpip, pfr, tb = 0, opp = 0, aggr = 0, calls = 0) => ({hand
   raw: {vpip: Math.round(hands * vpip / 100), pfr: Math.round(hands * pfr / 100), threeBet: tb, threeBetOpp: opp, aggr, calls},
   vpip, pfr, threeBet: opp ? Math.round(100 * tb / opp) : null, af: calls ? aggr / calls : null});
 
-test('a loose-passive player gets wider ranges than the setting, a tight one narrower', () => {
+test('a loose-passive player gets wider ranges than the setting; a low VPIP never narrows them (limps are not read)', () => {
   const fish = villainProfile(stats(60, 55, 6, 0, 10, 6, 24), 'normal');
-  const nit = villainProfile(stats(60, 12, 9, 1, 10, 8, 4), 'normal');
+  const limper = villainProfile(stats(60, 5, 3, 0, 10, 2, 12), 'normal');
   const normal = C.PROFILES.normal;
   assert.ok(fish.call > normal.call && fish.postflopRaised > normal.postflopRaised, JSON.stringify(fish));
-  assert.ok(nit.call < normal.call && nit.postflopRaised < normal.postflopRaised, JSON.stringify(nit));
+  assert.ok(limper.call >= normal.call && limper.raiser >= 0.7 * normal.raiser, JSON.stringify(limper));
+  assert.match(limper.name, /at least/);
 });
 
 test('a small sample stays near the setting; more hands move it further', () => {
@@ -215,4 +216,65 @@ test('Analyzer: profiling feeds advice only after enough hands, and wiping goes 
   analyzer.wipeProfiles();
   assert.strictEqual(analyzer.opponentRead(seats, [null, {action: 'in', amount: 0, certainty: 'read'}]).profile, 'normal');
   assert.ok(opps.length);
+});
+
+// --- review fixes ---
+
+const {onShutdown} = require('../tools/mirror-advisor/lib/shutdown.js');
+const {EventEmitter} = require('events');
+
+test('shutdown cleanup runs once on exit, Ctrl+C, kill and a closed Terminal window (SIGHUP)', () => {
+  for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP', 'exit']) {
+    const proc = Object.assign(new EventEmitter(), {exit: (code) => proc.emit('exit', code)});
+    let runs = 0;
+    onShutdown(() => { runs++; }, proc);
+    proc.emit(sig);
+    assert.strictEqual(runs, 1, sig);
+  }
+});
+
+test('c-bet seen on the first flop frame still counts', () => {
+  const p = new OpponentProfiler();
+  play(p, [[[0, table({bet: 3}, {})], [0, table({bet: 3}, {bet: 3})], [3, table({bet: 4}, {})]]]);
+  assert.deepStrictEqual([statOf(p, V1).cbet, p.find(V1, 0.5).cbetOpp], [100, 1]);
+});
+
+test('after the hero 3-bets, the opener leading the flop is not a c-bet', () => {
+  const p = new OpponentProfiler();
+  play(p, [[[0, table({bet: 3})], [0, table({bet: 3}, {}, {}, {bet: 9})], [0, table({bet: 9}, {}, {}, {bet: 9})], [3, table({bet: 6})]]]);
+  assert.deepStrictEqual([p.find(V1, 0.5).cbetOpp, p.find(V1, 0.5).cbet], [0, 0]);
+});
+
+test('seats unseen for the time limit disappear from the stats and the file even with no hand played', () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'prof-')), 'o.json');
+  let t = 1_000_000;
+  const p = new OpponentProfiler({ttlHours: 4, now: () => t, store: new ProfileStore(file)});
+  play(p, [[[0, table({bet: 3})]]]);
+  assert.ok(fs.existsSync(file));
+  t += 10 * 3600e3;
+  assert.deepStrictEqual(p.statsAt([{x: V1, y: 0.5}]), [null]);
+  assert.ok(!fs.existsSync(file));
+});
+
+test('a seat nobody is read at for 90 seconds is forgotten: a newcomer starts fresh, a short gap keeps the notes', () => {
+  let t = 1_000_000;
+  const p = new OpponentProfiler({now: () => t});
+  const tracker = new ActionTracker();
+  const hand = (n, seats) => { const out = tracker.observe({seats: frame(seats), boardCount: 0, handKey: `k${n}`}); p.observe({hand: tracker.hands, seats: out.seats, actions: out.actions, boardCount: 0}); };
+  hand(1, table({bet: 3}, {bet: 3}));
+  t += 30e3; hand(1, [hero(), seat(V2, {bet: 3})]);           // V1's seat is not read for 30 s
+  assert.ok(p.find(V1, 0.5), 'short gap: kept');
+  t += 20e3; hand(1, table({bet: 3}, {bet: 3}));              // back
+  assert.strictEqual(p.find(V1, 0.5).missingSince, undefined);
+  t += 100e3; hand(1, [hero(), seat(V2, {bet: 3})]);
+  t += 100e3; hand(1, [hero(), seat(V2, {bet: 3})]);
+  assert.strictEqual(p.find(V1, 0.5), null, 'gone for over 90 s');
+});
+
+test('store: default file is per overlay port, and a loosened file mode is tightened on the next save', () => {
+  assert.notStrictEqual(new ProfileStore(undefined, 8765).file, new ProfileStore(undefined, 8766).file);
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'prof-')), 'o.json');
+  fs.writeFileSync(file, '{}', {mode: 0o644});
+  new ProfileStore(file).save({seats: []});
+  assert.strictEqual(fs.statSync(file).mode & 0o077, 0);
 });
