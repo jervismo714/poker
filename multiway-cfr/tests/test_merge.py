@@ -4,7 +4,7 @@ import pytest
 
 from multiway_cfr import abstraction
 from multiway_cfr.game import Config, initial_state
-from multiway_cfr.mccfr import MCCFR, Node
+from multiway_cfr.mccfr import MCCFR
 from multiway_cfr.merge import MergeError, merge, write_checkpoint, write_strategy
 from multiway_cfr.train import load_checkpoint, load_strategy, save_checkpoint
 
@@ -17,8 +17,7 @@ def train(nodes, iteration, seed, iterations=40):
     solver = MCCFR(lambda: initial_state(rng, CFG), 3, seed=seed, prune_after=10**9)
     solver.iteration = iteration
     for key, (reg, strat) in nodes.items():
-        node = solver.nodes[key] = Node(len(reg))
-        node.regret_sum, node.strategy_sum = list(reg), list(strat)
+        solver.nodes[key] = (list(reg), list(strat))
     solver.train(iterations)
     return solver
 

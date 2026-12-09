@@ -13,7 +13,7 @@ from multiway_cfr import merge as merge_tool
 from multiway_cfr.cotrain import ledger, machine, store, workflow
 from multiway_cfr.cotrain.github import AlreadyExists
 from multiway_cfr.game import Config, initial_state
-from multiway_cfr.mccfr import MCCFR, Node
+from multiway_cfr.mccfr import MCCFR
 from multiway_cfr.train import save_checkpoint
 
 CFG = Config(players=3)
@@ -66,8 +66,7 @@ def trained_checkpoint(path: Path, seed: int, resume: Path | None = None, iterat
         solver.iteration = state["iteration"]
         base_fp = state.get("base_fp") or merge_tool.state_fingerprint(state)  # as train.py does
         for key, (reg, strat) in state["nodes"].items():
-            node = solver.nodes[key] = Node(len(reg))
-            node.regret_sum, node.strategy_sum = list(reg), list(strat)
+            solver.nodes[key] = (list(reg), list(strat))
     solver.train(iterations)
     save_checkpoint(solver, CFG, path, base_fp)
 
