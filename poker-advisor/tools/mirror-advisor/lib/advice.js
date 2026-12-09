@@ -52,13 +52,20 @@ function buildSpot(scan, amounts, seats, opts = {}, actions) {
   const turnNote = turn ? ' It is your turn, but advice needs both cards.' : '';
   if (hole.length !== 2) return {status: 'waiting', reason: `No hand found (no cards under your name). Is the table on screen?${turnNote}`, heroTurn: turn};
   if (!known(hole)) return {status: 'waiting', reason: `Reading your hand: ${missingWords(hole, 'your')} not read yet (${label(hole)}).${turnNote}`, shown: {hole: label(hole), board: ''}, heroTurn: turn};
-  if (![0, 3, 4, 5].includes(board.length) || (board.length && !known(board))) {
-    // On the hero's turn a board with a bad count is still advised on the cards that are read when at least the flop is.
-    if (!(turn && board.length >= 3 && known(board.slice(0, 3)))) {
+  // Cards of the board that are fully read, in order, up to the first gap; advice may use 3, 4 or 5 of them.
+  const readRun = board.findIndex((c) => !(c.rank && c.suit));
+  const usable = [5, 4, 3, 0].find((n) => n <= (readRun < 0 ? board.length : readRun));
+  const boardOk = [0, 3, 4, 5].includes(board.length) && (!board.length || known(board));
+  const boardNote = [];
+  if (!boardOk) {
+    // On the hero's turn the cards that are read are enough when they make at least a flop; never an unread card.
+    if (!(turn && usable >= 3)) {
       return {status: 'waiting', reason: `Reading the board: ${board.length} cards seen, ${missingWords(board, 'board') || 'count looks wrong'} (${label(board) || 'none'}).${turnNote}`, shown: {hole: label(hole), board: ''}, heroTurn: turn};
     }
+    boardNote.push(`board not fully read: advised on the first ${usable} cards (${label(board.slice(0, usable))})`);
   }
-  const assumptions = [...(opts.notes || [])];
+  const used = boardOk ? board : board.slice(0, usable);
+  const assumptions = [...(opts.notes || []), ...boardNote];
   const heroStack = BB_ONLY(amounts.hero);
   const seated = heroStack !== null && seats.some((s) => s.hero);
   const players = clamp(seated ? seats.length : opts.players ?? 6, 2, 10);
@@ -73,7 +80,7 @@ function buildSpot(scan, amounts, seats, opts = {}, actions) {
   const unsure = oppList.filter((o) => o.certainty === 'unknown');
   if (unsure.length) assumptions.push(`${unsure.length === 1 ? 'one opponent' : `${unsure.length} opponents`} could not be read (counted as still in: set them below)`);
 
-  if (!board.length) {
+  if (!used.length) {
     const pos = pickPosition(players, opts.position);
     assumptions.push(`you are ${pos.name} (the table's dealer button is not read)`);
     if (!derived) assumptions.push(seated ? 'no opponent seen holding cards: treated as unopened' : 'no raise seen (seats not read)');
@@ -85,13 +92,16 @@ function buildSpot(scan, amounts, seats, opts = {}, actions) {
   let pot = BB_ONLY(amounts.pot), toCallBB = toCall;
   const chips = [amounts.pot, amounts.toCall].some((x) => x && x.unit && x.unit !== 'BB');
   const missing = [pot === null && 'pot', toCall === null && 'bet to call', !seated && 'your stack'].filter(Boolean);
-  if (missing.length && !turn) {
+  const fromSeats = derived && Number.isFinite(derived.toCall) ? derived.toCall : null;
+  // Chips-mode numbers are never advised on (the person must switch to BB); on the hero's turn a pot can be estimated,
+  // but a bet to call that is neither read nor worked out from the chips would make "check" look safe while facing a bet.
+  const unsafe = chips || (toCallBB === null && fromSeats === null);
+  if (missing.length && (!turn || unsafe)) {
     const why = chips ? 'amounts are in chips: switch the table to show big blinds (BB)' : `could not read the ${missing.join(', ')}`;
-    return {status: 'partial', reason: `Cards read; ${why}.`, shown, heroTurn: turn};
+    return {status: 'partial', reason: `Cards read; ${why}.${turn ? ' It is your turn.' : ''}`, shown, heroTurn: turn};
   }
   // The hero's turn must always get advice: fill each missing number from the chips on the table, or a stated default.
-  const fromSeats = derived && Number.isFinite(derived.toCall) ? derived.toCall : null;
-  if (toCallBB === null) { toCallBB = fromSeats ?? 0; assumptions.push(`bet to call ${toCallBB}BB (${fromSeats === null ? 'not read: assumed none' : 'worked out from the opponents\' chips'})`); }
+  if (toCallBB === null) { toCallBB = fromSeats; assumptions.push(`bet to call ${toCallBB}BB (worked out from the opponents' chips)`); }
   if (pot === null) {
     const bets = seats.reduce((a, s) => a + (s.bet || 0), 0);
     pot = Math.max(3, 2 * bets + toCallBB);
@@ -99,7 +109,7 @@ function buildSpot(scan, amounts, seats, opts = {}, actions) {
   }
   const opponents = clamp(derived ? derived.opps : 1, 1, 9);
   if (!derived) assumptions.push('1 opponent (no one seen holding cards)');
-  const inp = {...common, board: toInts(board.slice(0, board.length === 4 || board.length === 5 ? board.length : 3)), opponents, pot: Math.max(pot, toCallBB), toCall: toCallBB, stack, preflopRaised: opts.preflopRaised ?? true};
+  const inp = {...common, board: toInts(used), opponents, pot: Math.max(pot, toCallBB), toCall: toCallBB, stack, preflopRaised: opts.preflopRaised ?? true};
   assumptions.push(`pre-flop was ${inp.preflopRaised ? 'raised' : 'limped'} (not tracked)`);
   return {status: 'ready', kind: 'postflop', inp, assumptions, shown, opponents: oppList, heroTurn: turn};
 }

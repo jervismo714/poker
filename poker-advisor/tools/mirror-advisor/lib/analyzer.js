@@ -63,7 +63,7 @@ class Analyzer {
   advance(read) {
     this.read = read;
     const spot = this.spotFor(read);
-    const key = JSON.stringify([spot.status, spot.shown, spot.reason, spot.inp, spot.assumptions, spot.opponents]); // all of it: any change in the spot (a raise arriving) is re-advised
+    const key = JSON.stringify([spot.status, spot.shown, spot.reason, spot.inp, spot.assumptions, spot.opponents, Boolean(spot.heroTurn)]); // all of it: any change in the spot (a raise arriving) is re-advised
     if (key !== this.candidate) { this.candidate = key; return null; } // wait for a second matching frame
     if (key === this.stableKey) return null;
     this.stableKey = key;

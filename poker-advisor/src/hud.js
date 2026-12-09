@@ -164,8 +164,14 @@
       if (!badge.every(full)) return {hole, notes};
       return {hole: badge.map((c) => ({rank: c.rank, suit: c.suit, fromBadge: true})), notes: ['hand read from the top-left badge']};
     }
+    // The badge may list the cards in the other order: pair them crosswise when only that pairing agrees.
+    const agree = (c, b) => (!c.rank || !b.rank || c.rank === b.rank) && (!c.suit || !b.suit || c.suit === b.suit);
+    const evidence = (c) => Number(Boolean(c.rank)) + Number(Boolean(c.suit));
+    const straight = agree(hole[0], badge[0]) && agree(hole[1], badge[1]);
+    const crossed = agree(hole[0], badge[1]) && agree(hole[1], badge[0]) && evidence(hole[0]) + evidence(hole[1]) > 0;
+    const pairs = !straight && crossed ? [badge[1], badge[0]] : badge;
     const merged = hole.map((card, i) => {
-      const b = badge[i], out = {...card};
+      const b = pairs[i], out = {...card};
       for (const key of ['rank', 'suit']) {
         if (!b[key]) continue;
         if (!card[key]) { out[key] = b[key]; out.fromBadge = true; }

@@ -63,8 +63,9 @@ function render({state: s, settings, frameAt: f, now}) {
 const ACTION = {fold: 'folded', in: 'in, no bet', call: 'called', raise: 'bet', allin: 'all-in'};
 function oppsHtml(list) {
   return list.map((o) => {
-    if (o.certainty === 'unknown') return `<span class="opp unknown">Player ${o.n}: not readable <select data-n="${o.n}"><option value="">set…</option><option value="in">in, no bet</option><option value="fold">folded</option><option value="allin">all-in</option></select></span>`;
-    return `<span class="opp ${o.certainty}">Player ${o.n}: ${o.checked ? 'checked' : ACTION[o.action]}${o.amount ? ' ' + o.amount : ''}${o.certainty === 'guess' ? '?' : ''}</span>`;
+    const menu = `<select data-n="${o.n}"><option value="">set…</option><option value="in">in, no bet</option><option value="fold">folded</option><option value="allin">all-in</option></select>`;
+    if (o.certainty === 'unknown') return `<span class="opp unknown">Player ${o.n}: not readable ${menu}</span>`;
+    return `<span class="opp ${o.certainty}">Player ${o.n}: ${o.checked ? 'checked' : ACTION[o.action]}${o.amount ? ' ' + o.amount : ''}${o.certainty === 'guess' ? '?' : ''}${o.checked ? ' ' + menu : ''}</span>`;
   }).join('');
 }
 $('opps').onchange = (e) => { if (e.target.dataset.n && e.target.value) fetch('/seat', {method: 'POST', body: JSON.stringify({n: +e.target.dataset.n, action: e.target.value})}); };
