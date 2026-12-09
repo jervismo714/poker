@@ -20,6 +20,18 @@ function checkSetting(key, value) {
   return found;
 }
 
+/** Chips-mode amounts in big blinds: every figure divided by the chips in one big blind (`chips` flag dropped, so advice runs). */
+function toBigBlinds({chips, ...amounts}, bb) {
+  const conv = (a) => (a ? {value: +(a.value / bb).toFixed(2), unit: 'BB'} : a);
+  return {...amounts, pot: conv(amounts.pot), toCall: conv(amounts.toCall), hero: conv(amounts.hero), others: amounts.others.map(conv)};
+}
+
+/** Seats and chip labels read in chips, converted in place to big blinds (the tracker keeps the labels and seats the same objects). */
+function scaleSeats(seats, bb) {
+  for (const s of seats) { s.stack = +(s.stack / bb).toFixed(2); s.unit = 'BB'; if (s.bet !== null && s.bet !== undefined) s.bet = +(s.bet / bb).toFixed(2); }
+  for (const l of seats.labels || []) l.value = +(l.value / bb).toFixed(2);
+}
+
 /** The hero's two hole cards as a key, or null while they are not fully read (so a misread never looks like a new hand). */
 const handKey = (hole) => (hole.length === 2 && hole.every((c) => c.rank && c.suit) ? hole.map((c) => c.rank + c.suit).join('') : null);
 
@@ -47,7 +59,12 @@ class Analyzer {
     if (isBlank(img)) return this.pause('The mirror picture is black: unlock the phone, or restart the recording (QuickTime: stop and start the Movie Recording).');
     if (img.width < MIN_WIDTH) return this.pause(`Window too small (${img.width}px wide): enlarge the mirror window to at least ${MIN_WIDTH}px (about half the screen height on a Retina Mac).`);
     const raw = scan(img);
-    const seen = seatsReader.readSeats(img, raw);
+    let amounts = amountsReader.read(img, raw);
+    const chipTable = Boolean(amounts.chips);
+    const bb = this.settings.bb;
+    if (chipTable && bb) amounts = toBigBlinds(amountsReader.read(img, raw, {chipStacks: true}), bb);
+    const seen = seatsReader.readSeats(img, raw, {chips: chipTable && Boolean(bb)});
+    if (chipTable && bb) scaleSeats(seen, bb);
     const badge = hudReader.mergeHole(raw.hole, hudReader.readHandBadge(img), raw.board.filter((c) => c.rank && c.suit));
     const cards = {...raw, hole: badge.hole};
     const bars = hudReader.readTimeBars(img, seen);
@@ -56,7 +73,7 @@ class Analyzer {
     const before = this.tracker.hands;
     const {seats, actions} = this.tracker.observe({seats: seen, boardCount: cards.board.filter((c) => c.rank || c.suit).length, handKey: handKey(cards.hole)});
     if (this.tracker.hands !== before) this.overrides = []; // a new hand: hand-set seats no longer apply
-    return this.advance({cards, amounts: amountsReader.read(img, raw), seats, actions, heroTurn, notes: badge.notes, size: {width: img.width, height: img.height}});
+    return this.advance({cards, amounts, seats, actions, heroTurn, notes: badge.notes, size: {width: img.width, height: img.height}});
   }
 
   /** Debounces one reading of the table (cards, amounts, seats): advises once it has been seen twice in a row. */
@@ -112,11 +129,18 @@ class Analyzer {
     return this.state;
   }
 
-  /** Applies new position/profile to the last reading and re-advises. Throws, changing nothing, on an unknown value. */
+  /** Applies new position/profile/bb to the last reading and re-advises. Throws, changing nothing, on an unknown value. */
   configure(patch) {
     const next = {...this.settings};
+    if ('bb' in patch) {
+      const bb = patch.bb === '' || patch.bb === null ? null : Number(patch.bb);
+      if (bb !== null && !(Number.isFinite(bb) && bb > 0)) throw new Error(`bb must be a positive number of chips (got "${patch.bb}")`);
+      next.bb = bb;
+    }
     for (const key of Object.keys(CHOICES)) if (key in patch) next[key] = checkSetting(key, patch[key]);
+    const unitChanged = next.bb !== this.settings.bb;
     this.settings = next;
+    if (unitChanged) { this.read = this.candidate = this.stableKey = null; this.tracker.reset(); this.overrides = []; return this.state; } // the old reading is in other units: the next frame is read afresh
     return this.read ? this.publish(this.spotFor(this.read)) : this.state;
   }
 }
