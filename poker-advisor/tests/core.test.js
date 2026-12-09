@@ -93,6 +93,48 @@ test('postflop value, air and pot odds', () => {
   assert.ok(['RAISE', 'ALL-IN'].includes(nuts.action));
 });
 
+const post2 = (o) => C.postflopAdvice({ stack: 100, toCall: 0, iterations: 5000, rng: C.mulberry32(11), ...o });
+
+test('flop HU overpair triggers BET at 60%+ pot', () => {
+  const res = post2({ hole: C.parseCards('Qh Qd'), board: C.parseCards('9s 7c 2d'), opponents: 1, pot: 5, profile: 'loose' });
+  assert.equal(res.action, 'BET');
+  assert.ok(res.betFrac >= 0.6);
+});
+
+test('flop 2-way set triggers BET', () => {
+  const res = post2({ hole: C.parseCards('7h 7d'), board: C.parseCards('7s Kc 2d'), opponents: 2, pot: 6, profile: 'normal' });
+  assert.equal(res.action, 'BET');
+});
+
+test('baseline matches argmax-EV within margin', () => {
+  const cases = [
+    { hole: 'Kh Kd', board: 'Ks 7c 2d' },
+    { hole: 'Ah 5d', board: 'Ks 7c 2d Jh', toCall: 600, pot: 1200 },
+    { hole: 'Kh Kd', board: 'Ks 7c 2d', toCall: 300, pot: 900 },
+  ];
+  for (const c of cases) {
+    const inp = { opponents: 2, pot: 600, toCall: 0, stack: 8000, rng: C.mulberry32(7), iterations: 5000, ...c, hole: C.parseCards(c.hole), board: C.parseCards(c.board) };
+    const res = C.postflopAdvice(inp);
+    const { rows, baseline } = C.postflopEVs(inp, res);
+    assert.ok(rows.find((r) => r.key === baseline).ev + 0.1 >= Math.max(...rows.map((r) => r.ev)));
+  }
+});
+
+test('marginal top pair stays CHECK or smaller', () => {
+  const res = post2({ hole: C.parseCards('Qh 7d'), board: C.parseCards('Ks 7c 2d'), opponents: 1, pot: 4, profile: 'normal' });
+  assert.ok(res.action !== 'BET' || res.betFrac <= 0.5);
+});
+
+test('EV swap to a small bet with no draw rewrites headline and sizing', () => {
+  const inp = { hole: C.parseCards('Kh 8d'), board: C.parseCards('9s 7c 2d'), opponents: 1, pot: 10, toCall: 0, stack: 100, iterations: 5000, rng: C.mulberry32(11) };
+  const res = { ...C.postflopAdvice(inp), action: 'BET', betFrac: 0.75, headline: 'Bet for value', sizing: 'Bet 66-85% of pot (stale).', stderr: 0 };
+  const { baseline } = C.postflopEVs(inp, res);
+  assert.equal(baseline, 'bet0.33');
+  assert.equal(res.action, 'BET');
+  assert.ok(res.headline && res.headline.length > 0);
+  assert.ok(res.sizing.includes('33%') && !res.sizing.includes('stale'));
+});
+
 // ------------------------------------------------------------ hand history
 
 const F = { type: 'fold' }, X = { type: 'check' }, CALL = { type: 'call' };

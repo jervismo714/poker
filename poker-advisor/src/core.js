@@ -432,6 +432,17 @@
     };
   }
 
+  /** Equity-edge cutoffs for a value bet (big, small) by street and number of opponents. */
+  function valueThresholds(boardLen, opps) {
+    const bucket = opps >= 3 ? '3' : String(opps);
+    const T = {
+      3: { '1': { big: 0.40, small: 0.20 }, '2': { big: 0.45, small: 0.25 }, '3': { big: 0.55, small: 0.35 } },
+      4: { '1': { big: 0.45, small: 0.22 }, '2': { big: 0.50, small: 0.28 }, '3': { big: 0.58, small: 0.38 } },
+      5: { '1': { big: 0.55, small: 0.30 }, '2': { big: 0.55, small: 0.30 }, '3': { big: 0.60, small: 0.40 } },
+    };
+    return (T[boardLen] && T[boardLen][bucket]) || { big: 0.55, small: 0.30 };
+  }
+
   function postflopAdvice(inp) {
     const { hole, board, opponents, pot, toCall, stack, profile = 'normal', preflopRaised = true } = inp;
     const iterations = inp.iterations ?? 10000;
@@ -449,6 +460,7 @@
     const { equity: eq, stderr } = equity({ hole, board, ranges, iterations, rng: inp.rng });
     const fair = 1 / (opponents + 1);
     const edge = (eq - fair) / (1 - fair);
+    const vt = valueThresholds(board.length, opponents);
     const cost = Math.min(toCall, stack);
     const needed = facingBet ? cost / (pot + cost) : 0;
     const draw = hasDraw(hole, board);
@@ -464,7 +476,7 @@
 
     if (facingBet) {
       why.push(`Pot odds: calling ${Math.round(cost)} into ${Math.round(pot)} needs ${pctEq(needed)} equity.`);
-      if (edge >= 0.55) {
+      if (edge >= vt.big) {
         const raiseTo = Math.round(toCall * 3);
         return raiseTo >= stack * 0.6
           ? out('ALL-IN', `All-in for ${Math.round(stack)}`, 'Far ahead of the range that bets: get the money in.')
@@ -477,8 +489,8 @@
 
     const bet = (lo, hi) => `${Math.round(pot * lo)}–${Math.round(pot * hi)} (${Math.round(lo * 100)}–${Math.round(hi * 100)}% of pot)`;
     const sized = (frac, headline, text) => ({ ...out('BET', headline, text), betFrac: frac }); // betFrac: the bet's size as a share of the pot
-    if (edge >= 0.55) return sized(0.75, 'Bet for value', `Bet ${bet(0.66, 0.85)}. Charge draws and weaker pairs.`);
-    if (edge >= 0.3) return sized(0.4, 'Bet for value, smaller', `Bet ${bet(0.33, 0.5)}. Ahead of most calling hands but not a monster.`);
+    if (edge >= vt.big) return sized(0.75, 'Bet for value', `Bet ${bet(0.66, 0.85)}. Charge draws and weaker pairs.`);
+    if (edge >= vt.small) return sized(0.4, 'Bet for value, smaller', `Bet ${bet(0.33, 0.5)}. Ahead of most calling hands but not a monster.`);
     if (draw && opponents <= 2 && edge >= 0.05) return sized(0.4, 'Semi-bluff (or check)', `A ${bet(0.33, 0.5)} bet wins now and keeps outs when called; checking is fine too.`);
     return out('CHECK', 'Check', edge < 0.1 ? 'Not enough equity to bet; take a free card or showdown.' : 'Medium strength: check and call a small bet.');
   }
@@ -603,6 +615,26 @@
       }
       if (res.action === 'ALL-IN' || jam) rows.push({ key: 'allin', amount: stack, label: `All-in ${Math.round(stack)}`, ev: aggressive(stack) });
       baseline = res.action === 'CHECK' ? 'check' : res.action === 'ALL-IN' || jam ? 'allin' : `bet${Math.round((res.betFrac || 0) * 100) / 100}`;
+    }
+    const best = rows.reduce((b, r, i, a) => (r.ev > a[b].ev ? i : b), 0);
+    const rulesEV = rows.find((r) => r.key === baseline)?.ev ?? -Infinity;
+    const margin = Math.max(0.15, 3 * (res.stderr ?? 0) * (inp.pot ?? 1));
+    if (rows[best].ev > rulesEV + margin) {
+      const row = rows[best];
+      baseline = row.key;
+      const evText = `${row.label} (EV ${row.ev >= 0 ? '+' : ''}${row.ev.toFixed(2)} BB).`;
+      if (row.key === 'fold') { res.action = 'FOLD'; res.headline = 'Fold'; res.sizing = ''; }
+      else if (row.key === 'check') { res.action = 'CHECK'; res.headline = 'Check'; res.sizing = ''; }
+      else if (row.key === 'call') { res.action = 'CALL'; res.headline = row.label; res.sizing = evText; }
+      else if (row.key === 'raise') { res.action = 'RAISE'; res.headline = row.label; res.sizing = evText; }
+      else if (row.key === 'allin') { res.action = 'ALL-IN'; res.headline = row.label; res.sizing = evText; }
+      else if (row.key.startsWith('bet')) {
+        const frac = parseFloat(row.key.slice(3));
+        res.action = 'BET';
+        res.betFrac = frac;
+        res.headline = frac >= 0.6 ? 'Bet for value' : frac >= 0.4 ? 'Bet for value, smaller' : hasDraw(hole, board) ? 'Semi-bluff' : 'Bet small';
+        res.sizing = `Bet about ${Math.round(frac * 100)}% of pot.`;
+      }
     }
     const pct = (f) => `${Math.round(f * 100)}% pot`;
     // The jam follows the same rule as the rows (shallow, or advised): the model's called range overrates deep jams.
