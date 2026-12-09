@@ -291,6 +291,10 @@
     loose:  { postflopRaised: 30, postflopLimped: 70, raiser: 25, threeBet: 6,   call: 17, fourBet: 3.5, continue: 9 },
   };
 
+  // `profile` is a name above, or a ready-made object of the same fields (the mirror helper's read of the villains).
+  const profileOf = (profile) => (profile && typeof profile === 'object' ? profile : PROFILES[profile]);
+  const profileName = (profile) => (profile && typeof profile === 'object' ? profile.name || 'custom' : profile);
+
   // Open-raise percent by number of players still to act behind you (SB = 1, BTN = 2).
   const OPEN_PCT = { 1: 40, 2: 45, 3: 30, 4: 22, 5: 18, 6: 15, 7: 13, 8: 12 };
   const HEADS_UP_OPEN_PCT = 75;
@@ -328,7 +332,7 @@
     const limpers = facing === 'limp' ? inp.limpers ?? 0 : 0;
     const callers = facing === 'raise' ? inp.callers ?? 0 : 0;
     const raiseTo = inp.raiseTo ?? 0;
-    const P = PROFILES[profile];
+    const P = profileOf(profile);
     const cls = classOf(hole);
     const names = positionNames(players);
     const pos = names[posIndex];
@@ -385,7 +389,7 @@
       const speculative = cls.pair || cls.suited;
       const impliedOdds = !speculative ? 1 : depth === 'deep' && stackBB >= 80 && callCost * 15 <= stack ? 0.85 : depth !== 'deep' && stack < 15 * callCost ? 1.3 : 1;
       const callPctStack = callPct / impliedOdds;
-      why.push(`Assuming a ${profile} table: re-raise the top ${pctText(threeBet)}, call the top ${pctText(callPctStack)} against a ${R.toFixed(1)}bb raise.`);
+      why.push(`Assuming a ${profileName(profile)} table: re-raise the top ${pctText(threeBet)}, call the top ${pctText(callPctStack)} against a ${R.toFixed(1)}bb raise.`);
       if (impliedOdds !== 1) why.push(impliedOdds < 1 ? `Deep (${stackBB.toFixed(0)}bb): a ${cls.pair ? 'pair' : 'suited hand'} has the implied odds to call a little wider.` : `Only ${(stack / callCost).toFixed(0)}x the price behind: a ${cls.pair ? 'pair' : 'suited hand'} lacks the implied odds, so it needs a stronger hand to call.`);
       if (short || raiseTo >= stack) {
         const jam = raiseTo >= stack ? callPct : shoveRange(stackBB) * 0.6;
@@ -421,7 +425,7 @@
     const share = (range) => equity({ hole, board: [], ranges: [range], iterations, rng }).equity;
     const notes = [`Equity against one random hand: ${(share(buildRange(100, dead)) * 100).toFixed(0)}%.`];
     if (facing === 'raise' || facing === 'threebet') {
-      const P = PROFILES[profile];
+      const P = profileOf(profile);
       const pct = facing === 'raise' ? P.raiser : P.continue;
       notes.push(`Equity against the top ${pct}% (assumed range of the ${facing === 'raise' ? 'raiser' : 're-raiser'}): ${(share(buildRange(pct, dead)) * 100).toFixed(0)}%.`);
     }
@@ -448,7 +452,7 @@
   function postflopAdvice(inp) {
     const { hole, board, opponents, pot, toCall, stack, profile = 'normal', preflopRaised = true } = inp;
     const iterations = inp.iterations ?? 10000;
-    const P = PROFILES[profile];
+    const P = profileOf(profile);
     const rangePct = preflopRaised ? P.postflopRaised : P.postflopLimped;
     const dead = deadMask([...hole, ...board]);
     const facingBet = toCall > 0;
@@ -470,7 +474,7 @@
     const why = [
       `Hand: ${hand}.`,
       `Equity ${pctEq(eq)} (±${(stderr * 200).toFixed(0)}) against ${opponents} opponent${opponents > 1 ? 's' : ''}; an even share would be ${pctEq(fair)}.`,
-      `Opponents assumed to hold the top ${rangePct}% of hands (${preflopRaised ? 'raised' : 'limped'} pot, ${profile} table)` +
+      `Opponents assumed to hold the top ${rangePct}% of hands (${preflopRaised ? 'raised' : 'limped'} pot, ${profileName(profile)} table)` +
         (facingBet ? `; the bettor's range is narrowed to hands that would bet ${(betToPot * 100).toFixed(0)}% of the pot.` : '.'),
     ];
     // Stack-to-pot ratio: low SPR means a decent hand is already committed; high SPR means stacking off needs a much stronger one.
@@ -576,7 +580,7 @@
   /** `{rows: [{key, label, ev}], baseline, sizes}` for a postflop spot; `res` is postflopAdvice's answer for the same input. */
   function postflopEVs(inp, res) {
     const { hole, board, opponents, pot, toCall, stack, profile = 'normal', preflopRaised = true } = inp;
-    const rangePct = PROFILES[profile][preflopRaised ? 'postflopRaised' : 'postflopLimped'];
+    const rangePct = profileOf(profile)[preflopRaised ? 'postflopRaised' : 'postflopLimped'];
     const dead = deadMask([...hole, ...board]);
     const facing = toCall > 0;
     const prior = pot - toCall;
@@ -651,7 +655,7 @@
   /** The same for a preflop spot, with equities against the profile's assumed ranges (Chen-ordered). */
   function preflopEVs(inp, res) {
     const { hole, players, posIndex, bb, stack, facing, profile = 'normal' } = inp;
-    const P = PROFILES[profile];
+    const P = profileOf(profile);
     const limpers = facing === 'limp' ? inp.limpers ?? 0 : 0;
     const callers = facing === 'raise' ? inp.callers ?? 0 : 0;
     const raiseTo = inp.raiseTo ?? 0;

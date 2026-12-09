@@ -65,3 +65,6 @@ stack figure vanished with a large chip label at its old place). "Check" is show
 each opponent; a seat it cannot read is highlighted and has a dropdown (in / folded / all-in) that applies to the
 current hand only. Not read yet: limpers (1 BB chips look like blinds), the dealer button, and the app's own action
 text on the name plates (no real frame of it yet: send one from `--save-frames`).
+
+## Opponent notes (live)
+The helper counts how each opponent seat plays (VPIP, PFR, 3-bet, c-bet, aggression, hands shown at showdown) and, from 20 hands on, prices the advice against that player instead of the table setting. The overlay's "Opponent notes" fold shows the numbers and a wipe button. Notes sit in memory and a temp file, are forgotten after 4 hours without seeing a seat (`--profile-hours N`), and the file is deleted when the helper ends (`--keep-profiles` to keep it, `--no-profiling` to turn it off). Seats are told apart by place, not by name, so wipe when a new player sits down. Details: `research/live-opponent-profiling.md`.

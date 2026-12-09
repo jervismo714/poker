@@ -11,6 +11,9 @@ const {Analyzer, checkSetting} = require('./lib/analyzer.js');
 const {startServer} = require('./lib/server.js');
 const {runLoop} = require('./lib/loop.js');
 const windows = require('./lib/windows.js');
+const {OpponentProfiler} = require('./lib/profiler.js');
+const {ProfileStore} = require('./lib/profile-store.js');
+const {onShutdown} = require('./lib/shutdown.js');
 
 const HELP = `Usage: node tools/mirror-advisor/cli.js [options]
   --window TEXT     mirrored window to read: part of the app or window name (default: auto-detect QuickTime / AirPlay)
@@ -24,22 +27,27 @@ const HELP = `Usage: node tools/mirror-advisor/cli.js [options]
   --port N          overlay page port (default 8765)
   --open            open the overlay page in an app-style window
   --save-frames DIR save every changed frame there as PNG (to turn a misread into a test fixture)
+  --no-profiling    do not track how each opponent plays (on by default; counts live only in memory and a temp file)
+  --profile-hours N forget an opponent after N hours without seeing them (default 4)
+  --keep-profiles   keep the opponent notes file when this program ends (default: deleted on exit)
+  --profile-file F  where the opponent notes are kept (default: a file in the system temp folder)
 `;
 
 function parseArgs(argv) {
   const opts = {interval: 250, trimTop: 0, port: 8765, position: 'BTN', profile: 'normal'};
-  const flags = {'--list': 'list', '--open': 'open', '--help': 'help', '-h': 'help'};
+  const flags = {'--list': 'list', '--open': 'open', '--no-profiling': 'noProfiling', '--keep-profiles': 'keepProfiles', '--help': 'help', '-h': 'help'};
   const values = {'--window': 'window', '--image': 'image', '--interval': 'interval', '--trim-top': 'trimTop',
-    '--position': 'position', '--profile': 'profile', '--bb': 'bb', '--port': 'port', '--save-frames': 'saveFrames'};
+    '--position': 'position', '--profile': 'profile', '--bb': 'bb', '--port': 'port', '--save-frames': 'saveFrames', '--profile-hours': 'profileHours', '--profile-file': 'profileFile'};
   for (let i = 0; i < argv.length; i++) {
     if (flags[argv[i]]) opts[flags[argv[i]]] = true;
     else if (values[argv[i]]) {
       if (i + 1 >= argv.length) throw new Error(`${argv[i]} needs a value`);
-      opts[values[argv[i]]] = ['interval', 'trimTop', 'port', 'bb'].includes(values[argv[i]]) ? Number(argv[++i]) : argv[++i];
+      opts[values[argv[i]]] = ['interval', 'trimTop', 'port', 'bb', 'profileHours'].includes(values[argv[i]]) ? Number(argv[++i]) : argv[++i];
     } else throw new Error(`unknown option ${argv[i]}`);
   }
   if (![opts.interval, opts.trimTop, opts.port].every(Number.isFinite)) throw new Error('numbers expected for --interval, --trim-top, --port');
   if (opts.bb !== undefined && !(opts.bb > 0)) throw new Error('--bb needs a positive number of chips');
+  if (opts.profileHours !== undefined && !(opts.profileHours > 0)) throw new Error('--profile-hours needs a positive number of hours');
   opts.interval = Math.max(opts.interval, 100);
   opts.position = checkSetting('position', opts.position);
   opts.profile = checkSetting('profile', opts.profile);
@@ -60,8 +68,17 @@ async function runOnce(file, opts) {
   console.log(JSON.stringify(state, null, 2));
 }
 
+/** The opponent profiler for a live run (null when switched off): notes survive a crash within the time limit, not a clean exit. */
+function makeProfiler(opts) {
+  if (opts.noProfiling) return null;
+  const store = new ProfileStore(opts.profileFile || undefined, opts.port);
+  const profiler = new OpponentProfiler({ttlHours: opts.profileHours ?? 4, store});
+  onShutdown(() => { profiler.commit(); if (!opts.keepProfiles) store.clear(); });
+  return profiler;
+}
+
 async function runLive(opts) {
-  const analyzer = new Analyzer({position: opts.position, profile: opts.profile, bb: opts.bb});
+  const analyzer = new Analyzer({position: opts.position, profile: opts.profile, bb: opts.bb}, {profiler: makeProfiler(opts)});
   const {broadcast, url} = await startServer(analyzer, opts.port).catch((err) => {
     throw new Error(err.code === 'EADDRINUSE' ? `Port ${opts.port} is busy (is another mirror-advisor running?). Use --port.` : err.message);
   });

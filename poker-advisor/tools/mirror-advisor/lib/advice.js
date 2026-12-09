@@ -70,7 +70,7 @@ function buildSpot(scan, amounts, seats, opts = {}, actions, size = null) {
   }
   if (amounts.chips) return {status: 'partial', reason: `Amounts are in chips: enter how many chips one big blind is (box on the page, or --bb N), or switch the table to BB display.${turn ? ' It is your turn.' : ''}`, shown: {hole: label(hole), board: label(board)}, heroTurn: turn};
   const used = boardOk ? board : board.slice(0, usable);
-  const assumptions = [...(opts.notes || []), ...boardNote];
+  const assumptions = [...(opts.notes || []), ...(opts.profileNotes || []), ...boardNote];
   const heroStack = BB_ONLY(amounts.hero);
   if (heroStack === 0) {
     return {status: 'waiting', reason: 'You are all-in (0 BB behind): nothing left to decide, waiting for the showdown.', shown: {hole: label(hole), board: label(board)}, heroTurn: false};

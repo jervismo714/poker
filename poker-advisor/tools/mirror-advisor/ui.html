@@ -43,6 +43,11 @@
   select { background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; font: inherit; }
   .opp { display: inline-block; margin: 3px 6px 3px 0; padding: 3px 10px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); font-size: 13px; }
   .opp.unknown { border-color: var(--warn); color: var(--warn); } .opp.guess { border-style: dashed; color: var(--dim); }
+  #profiling summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--dim); font-weight: 600; }
+  #profiling .prof { display: grid; gap: 2px; padding: 8px 14px; margin-top: 6px; border-radius: 14px; border: 1px solid var(--line); font-variant-numeric: tabular-nums; font-size: 13px; }
+  #profiling .prof.used { border-color: var(--accent); } #profiling .prof small { color: var(--dim); }
+  #profiling input { width: 9em; background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 2px 6px; font: inherit; }
+  #profiling button { margin-top: 8px; min-height: 40px; padding: 6px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--text); font: inherit; cursor: pointer; }
   #problems { color: var(--warn); margin: 8px 0 0; padding-left: 18px; font-size: 13px; } #problems:empty { display: none; }
   #frozen { color: var(--bad); font-weight: 600; margin-top: 8px; display: none; }
   #turn { display: none; margin: 8px 0 0; font-weight: 800; letter-spacing: .06em; font-size: 12px; color: #04130c; background: var(--good); border-radius: 999px; padding: 2px 12px; width: fit-content; }
@@ -55,6 +60,7 @@
 <ul id="why"></ul><div id="ev"></div><div id="sizes"></div>
 <div id="opps"></div>
 <small id="assume"></small>
+<div id="profiling"></div>
 <ul id="problems"></ul>
 <div id="frozen"></div>
 <div class="row">
@@ -111,7 +117,22 @@ function render({state: s, settings, frameAt: f, now}) {
   $('sizes').innerHTML = sizes.length ? `<details${wasOpen}><summary>See more sizes (${sizes.length})</summary>` + sizes.map((r, i) =>
     `<div class="size ${i === 0 ? 'top' : ''}"><span>${text(r.label)}<small>${text([r.tag, r.advised ? 'recommended' : i === 0 ? 'highest in this model' : ''].filter(Boolean).join(' \u00b7 '))}</small></span><b>${r.bb > 0 ? '+' : ''}${r.bb} BB</b></div>`).join('') + '</details>' : '';
   $('opps').innerHTML = ready ? oppsHtml(s.opponents || []) : '';
+  if (!$('profiling').contains(document.activeElement)) $('profiling').innerHTML = profilingHtml(s.profiling, Array.isArray(s.profiling)); // not while a name is being typed
   $('assume').textContent = ready && s.assumptions.length ? 'Assumed: ' + s.assumptions.join('; ') + '.' : '';
+}
+/** How the opponents have played so far this session (counted from the screen, kept only for a few hours). */
+function profilingHtml(list, tracking) {
+  const rows = (list || []).filter(Boolean).map((p) => {
+    const stat = (v, unit = '%') => (v === null || v === undefined ? '\u2013' : v + unit);
+    const used = p.reliable ? ' used' : '';
+    const show = p.showdown ? `<small>Showed ${p.showdown.n}: ${text(p.showdown.hands.join(', '))} (average hand in the top ${p.showdown.avgPct}%)</small>` : '';
+    return `<div class="prof${used}"><span><b>${text(p.nickname || 'Player ' + p.n)}</b> <input data-nick="${p.n}" value="${text(p.nickname || '')}" placeholder="name" aria-label="Name for player ${p.n}"></span>` +
+      `<span>${p.hands} hands \u00b7 VPIP ${stat(p.vpip)} \u00b7 PFR ${stat(p.pfr)} \u00b7 3-bet ${stat(p.threeBet)} \u00b7 c-bet ${stat(p.cbet)} \u00b7 aggression ${stat(p.af, '')}</span>` +
+      `<small>${p.reliable ? 'Advice uses this read.' : `Not used yet: advice waits for 20 hands (${p.hands} so far).`}</small>${show}</div>`;
+  });
+  if (!tracking) return '';
+  return `<details${document.querySelector('#profiling details')?.open ? ' open' : ''}><summary>Opponent notes (${rows.length})</summary>${rows.join('') || '<small>Nothing counted yet.</small>'}` +
+    `<button type="button" id="wipe">Wipe opponent notes now</button><br><small>Kept in memory for a few hours only; gone when this program ends. Players are told apart by seat, not name: a seat empty for 90 seconds is forgotten, and VPIP counts only raises and calls (limps are not read yet, so it never narrows the ranges).</small></details>`;
 }
 const ACTION = {fold: 'folded', in: 'in, no bet', call: 'called', raise: 'bet', allin: 'all-in'};
 function oppsHtml(list) {
@@ -122,6 +143,8 @@ function oppsHtml(list) {
   }).join('');
 }
 $('opps').onchange = (e) => { if (e.target.dataset.n && e.target.value) fetch('/seat', {method: 'POST', body: JSON.stringify({n: +e.target.dataset.n, action: e.target.value})}); };
+$('profiling').onclick = (e) => { if (e.target.id === 'wipe') fetch('/wipe', {method: 'POST', body: '{}'}); };
+$('profiling').onchange = (e) => { if (e.target.dataset.nick) fetch('/nickname', {method: 'POST', body: JSON.stringify({n: +e.target.dataset.nick, name: e.target.value})}); };
 $('ev').onclick = (e) => { const b = e.target.closest('.ev'); if (b) b.setAttribute('aria-expanded', b.getAttribute('aria-expanded') !== 'true'); };
 setInterval(() => { // frames stopped arriving: the mirror is frozen, the phone locked or the window hidden
   const age = frameAt ? (Date.now() - skew - frameAt) / 1000 : 0;

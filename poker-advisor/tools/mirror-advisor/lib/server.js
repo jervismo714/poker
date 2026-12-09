@@ -26,9 +26,15 @@ function startServer(analyzer, port) {
       req.on('close', () => clients.delete(res));
       return send(res, analyzer.state);
     }
-    if (req.method === 'POST' && (req.url === '/config' || req.url === '/seat')) {
+    const handlers = {
+      '/config': (b) => analyzer.configure(b),
+      '/seat': (b) => analyzer.setOpponent(b.n, b.action),
+      '/nickname': (b) => analyzer.setNickname(b.n, b.name),
+      '/wipe': () => analyzer.wipeProfiles(),
+    };
+    if (req.method === 'POST' && handlers[req.url]) {
       if (!origins.has(req.headers.origin)) { res.writeHead(403); return res.end(); }
-      const apply = req.url === '/seat' ? (b) => analyzer.setOpponent(b.n, b.action) : (b) => analyzer.configure(b);
+      const apply = handlers[req.url];
       let body = '';
       req.on('data', (chunk) => { body += chunk; if (body.length > 4096) req.destroy(); });
       req.on('end', () => {
