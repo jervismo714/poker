@@ -228,7 +228,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       <li>It ignores position postflop, stack-to-pot ratio beyond all-in cases, and player history. Treat it as a second opinion, not an oracle.</li>
     </ul>
   </details>
-<footer id="built" data-built="2026-12-09T15:37Z"></footer>
+<footer id="built" data-built="2026-12-09T15:41Z"></footer>
 <footer><a href="../../dashboard/">Training dashboard →</a></footer>
 </main>
 <div class="sheet hidden" id="cardSheet" role="dialog" aria-modal="true" aria-label="Pick a card"><div class="padCard cardCard">
@@ -1132,24 +1132,28 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
 
   /**
    * White card-width runs on one row in [fromFrac, toFrac) of the height: minN..maxN runs of similar
-   * width, each starting within one card width of the previous. Of the rows that qualify, keeps the one
-   * with the most runs, then the most white, which is a row through the cards' corners rather than one
-   * clipped by pips, chips or overlapping cards.
+   * width, each starting within one card width of the previous. Rows through the cards' big centre pips
+   * split a card in two, so the run count is chosen by vote: the count most rows agree on wins (ties go
+   * to the fewer runs, then the row with the most white, a row through the corners).
    */
   function findCardRuns(img, fromFrac, toFrac, minN, maxN) {
     const {width: w, height: h, data} = img;
     const step = Math.max(1, Math.round(h / 400));
-    let best = [], bestWhite = 0;
+    const byCount = new Map(); // run count -> {rows, best, bestWhite}
     for (let y = Math.round(h * fromFrac); y < h * toFrac; y += step) {
       const runs = whiteRuns(data, w, y).filter((r) => r.w > w * 0.03 && r.w < w * 0.14);
-      if (runs.length < minN || runs.length > maxN || runs.length < best.length) continue;
+      if (runs.length < minN || runs.length > maxN) continue;
       const avg = runs.reduce((a, r) => a + r.w, 0) / runs.length;
       if (!runs.every((r) => Math.abs(r.w - avg) < avg * 0.35)) continue;
       if (!runs.every((r, i) => i === 0 || r.x - (runs[i - 1].x + runs[i - 1].w) < avg)) continue;
       const white = runs.reduce((a, r) => a + r.w, 0);
-      if (runs.length > best.length || white > bestWhite) { best = runs; bestWhite = white; }
+      const slot = byCount.get(runs.length) || {rows: 0, best: [], bestWhite: 0};
+      slot.rows++;
+      if (white > slot.bestWhite) { slot.best = runs; slot.bestWhite = white; }
+      byCount.set(runs.length, slot);
     }
-    return best.length >= minN ? best : [];
+    const winner = [...byCount.entries()].sort((a, b) => b[1].rows - a[1].rows || a[0] - b[0])[0];
+    return winner ? winner[1].best : [];
   }
 
   /**
