@@ -318,7 +318,7 @@ def hourly_chart(entries: list[dict], colour: dict[str, int], hours: int = 24) -
         for i, v in enumerate(series[who]):
             if v <= 0:
                 continue
-            tip = f"{who}, {starts[i].astimezone().strftime('%b %d %H:00')}: {v:,.0f} iterations"
+            tip = f"{html.escape(who)}, {starts[i].astimezone().strftime('%b %d %H:00')}: {v:,.0f} iterations"
             bars += (f'<rect class="cell c{colour[who]}" x="{left + i * slot + 1:.1f}" y="{y(floor[i] + v):.1f}" '
                      f'width="{slot - 2:.1f}" height="{y(floor[i]) - y(floor[i] + v):.1f}"><title>{tip}</title></rect>')
             floor[i] += v
@@ -435,7 +435,8 @@ def render() -> None:
     tag = [r for r in evals if r["table"] == "2 TAG"]
 
     seen = contributions(wait="--once" in sys.argv)
-    machines = machines_tab(seen["entries"], live_run(data, started, "This computer (live run)"),
+    live = live_run(data, started, "This computer (live run)") if pid else []  # once stopped it may be submitted: no double count
+    machines = machines_tab(seen["entries"], live,
                             seen["fetched"], seen["error"])
 
     tiles = "".join([
