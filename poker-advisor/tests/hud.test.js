@@ -120,3 +120,41 @@ test('mergeHole pairs crosswise when the badge lists the cards in the other orde
   const fill = Hud.mergeHole([{rank: null, suit: 's'}, {rank: 'T', suit: 'c'}], badge);
   assert.deepStrictEqual(fill.hole.map((c) => `${c.rank}${c.suit}`), ['Ks', 'Tc']);
 });
+
+test('hero all-in (0 BB behind) gets "waiting for showdown", not fresh advice', () => {
+  const scan = {hole: [read('A', 'c'), read('8', 's')], board: []};
+  const amounts = {pot: {value: 10.3, unit: 'BB'}, toCall: null, hero: {value: 0, unit: 'BB'}, others: []};
+  const spot = buildSpot(scan, amounts, [{hero: true, hasCards: true, bet: 8.1, stack: 0, unit: 'BB'}], {heroTurn: false});
+  assert.strictEqual(spot.status, 'waiting');
+  assert.match(spot.reason, /all-in.*showdown/);
+});
+
+test('preflop, a pot the chips in front do not explain is not advised as unopened; limped and ante pots still are', () => {
+  const scan = {hole: [read('A', 'c'), read('8', 's')], board: []};
+  const seat = (bet, hero = false) => ({hero, hasCards: true, bet, stack: 30, unit: 'BB'});
+  const amounts = (pot) => ({pot: {value: pot, unit: 'BB'}, toCall: null, hero: {value: 30, unit: 'BB'}, others: []});
+  const big = buildSpot(scan, amounts(10.3), [seat(0, true), seat(0)], {});
+  assert.strictEqual(big.status, 'partial');
+  assert.match(big.reason, /pot is 10\.3 BB but only 0 BB of chips/);
+  assert.strictEqual(buildSpot(scan, amounts(10.3), [seat(0, true), seat(0)], {handSet: true}).status, 'ready', 'a hand-set seat lifts the guard');
+  assert.strictEqual(buildSpot(scan, amounts(2.4), [seat(0, true), seat(0)], {}).status, 'ready');
+  const limpers = [seat(0.5, true), seat(1), seat(1), seat(1), seat(1)];
+  assert.strictEqual(buildSpot(scan, amounts(5.5), limpers, {}).status, 'ready', 'three limpers: the chips explain the pot');
+  const antes = Array.from({length: 8}, (_, i) => seat(i === 1 ? 0.5 : i === 2 ? 1 : 0, i === 0));
+  assert.strictEqual(buildSpot(scan, amounts(3.5), antes, {}).status, 'ready', '8 seats with 0.25 BB antes (blinds chips read) are within the guard margin');
+});
+
+test('a win-streak badge ("31") painted over the first hole card\'s pip or corner is recovered from the top-left badge', () => {
+  const cases = {'clubgg-QsTd-preflop.png': 'Qs Td', 'clubgg-Ah9h-preflop.png': 'Ah 9h', 'table-qd6c-3c5sAs3s.png': 'Qd 6c'};
+  for (const [file, expected] of Object.entries(cases)) {
+    for (const [from, to] of [[0.8, 1.15], [0.55, 0.95], [0.35, 0.75]]) {
+      const img = load(file), w = img.width, {box} = Scanner.scan(img).hole[file === 'table-qd6c-3c5sAs3s.png' ? 1 : 0];
+      for (let y = Math.round(box.y + from * box.w); y < Math.round(box.y + to * box.w); y++) {
+        for (let x = Math.round(box.x - 0.2 * box.w); x < Math.round(box.x + 0.5 * box.w); x++) { const i = (y * w + x) * 4; img.data[i] = 235; img.data[i + 1] = 120; img.data[i + 2] = 20; }
+      }
+      const scan = Scanner.scan(img);
+      const {hole} = Hud.mergeHole(scan.hole, Hud.readHandBadge(img), scan.board.filter((c) => c.rank && c.suit));
+      assert.strictEqual(hole.map((c) => `${c.rank}${c.suit}`).join(' '), expected, `${file} cover ${from}-${to}`);
+    }
+  }
+});

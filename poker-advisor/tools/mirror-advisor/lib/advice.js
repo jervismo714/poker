@@ -17,6 +17,9 @@ const missingWords = (cards, what) => {
   const bad = cards.map((c, i) => (c.rank && c.suit ? null : `${what} card ${i + 1}${c.duplicate ? ' (read twice)' : c.conflict ? ' (two reads disagree)' : ''}`)).filter(Boolean);
   return bad.join(', ');
 };
+// Preflop: a pot this much bigger than the chips read in front of players (blinds, limpers, antes up to ~0.25 BB x 9)
+// means a bet or raise went into the pot unseen. The pot figure includes the chips in front, as the screen shows it.
+const UNEXPLAINED_POT_BB = 2.5;
 const clamp = (x, lo, hi) => Math.min(Math.max(x, lo), hi);
 
 /** Position names for `players`, with the requested one if it exists there (else the button). */
@@ -69,6 +72,9 @@ function buildSpot(scan, amounts, seats, opts = {}, actions, size = null) {
   const used = boardOk ? board : board.slice(0, usable);
   const assumptions = [...(opts.notes || []), ...boardNote];
   const heroStack = BB_ONLY(amounts.hero);
+  if (heroStack === 0) {
+    return {status: 'waiting', reason: 'You are all-in (0 BB behind): nothing left to decide, waiting for the showdown.', shown: {hole: label(hole), board: label(board)}, heroTurn: false};
+  }
   const seated = heroStack !== null && seats.some((s) => s.hero);
   const players = clamp(seated ? seats.length : opts.players ?? 6, 2, 10);
   if (!seated) assumptions.push(`${players} players (stack row not read)`);
@@ -88,6 +94,13 @@ function buildSpot(scan, amounts, seats, opts = {}, actions, size = null) {
     if (seen === null) assumptions.push(`you are ${pos.name} (the table's dealer button was not found on screen)`);
     if (!derived) assumptions.push(seated ? 'no opponent seen holding cards: treated as unopened' : 'no raise seen (seats not read)');
     else if (derived.facing === 'none') assumptions.push('limpers not detected (1BB chips read as blinds)');
+    // Pot chips that no chip in front of a player explains mean someone acted unseen: "nobody raised" would be a guess.
+    // Skipped once the person set a seat by hand (the overlay must not ask for something it cannot take).
+    const potBB = BB_ONLY(amounts.pot);
+    const inFront = seats.reduce((a, s) => a + (s.bet || 0), 0);
+    if (potBB !== null && !opts.handSet && potBB - inFront > UNEXPLAINED_POT_BB && (!derived || derived.facing === 'none')) {
+      return {status: 'partial', reason: `The pot is ${potBB} BB but only ${+inFront.toFixed(1)} BB of chips were read in front of players, so a bet or raise was missed and the advice would be a guess.${turn ? ' It is your turn.' : ''}`, shown, heroTurn: turn, opponents: oppList};
+    }
     const {opps, ...facing} = derived || {facing: 'none'};
     return {status: 'ready', kind: 'preflop', position: {name: pos.name, fromButton: seen !== null}, inp: {...common, players, posIndex: pos.index, bb: 1, stack, ...facing}, assumptions, shown, opponents: oppList, heroTurn: turn};
   }
