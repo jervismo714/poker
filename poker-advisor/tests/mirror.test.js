@@ -109,7 +109,7 @@ test('a raise arriving with the same cards is re-advised', () => {
   const table = (bet) => ({cards, amounts, seats: [seat({hero: true}), seat({bet})]});
   assert.strictEqual(analyzer.advance(table(1)), null);
   const unopened = analyzer.advance(table(1));
-  assert.strictEqual(unopened.headline, 'Raise to 3');
+  assert.strictEqual(unopened.headline, 'Raise to 2.5');
   assert.strictEqual(analyzer.advance(table(3)), null);
   const facingRaise = analyzer.advance(table(3));
   assert.ok(facingRaise, 'advice must change when only the action changes');

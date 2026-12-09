@@ -232,7 +232,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       <li>It ignores position postflop, stack-to-pot ratio beyond all-in cases, and player history. Treat it as a second opinion, not an oracle.</li>
     </ul>
   </details>
-<footer id="built" data-built="2026-12-09T20:34Z"></footer>
+<footer id="built" data-built="2026-12-09T21:22Z"></footer>
 <footer><a href="../../dashboard/">Training dashboard →</a></footer>
 </main>
 <div class="sheet hidden" id="cardSheet" role="dialog" aria-modal="true" aria-label="Pick a card"><div class="padCard cardCard">
@@ -565,6 +565,10 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   const clamp = (x, lo, hi) => Math.min(Math.max(x, lo), hi);
   const pctText = (p) => (p < 10 ? p.toFixed(1) : Math.round(p)) + '%';
 
+  /** Stack depth in big blinds: 'deep' (> 50), 'mid' (20-50) or 'short' (< 20; jam-or-fold below 15). Each tier changes sizes and calling ranges. */
+  const depthOf = (stackBB) => (stackBB > 50 ? 'deep' : stackBB >= 20 ? 'mid' : 'short');
+  const COMMIT_SHARE = { deep: 0.45, mid: 0.33, short: 0.33 }; // a raise this large a share of the stack is a jam: the rest cannot be folded away
+
   function shoveRange(stackBB) {
     return stackBB <= 8 ? 50 : stackBB <= 12 ? 35 : 25;
   }
@@ -591,7 +595,9 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     const posted = inp.posted ?? (isBB ? bb : isSB ? bb / 2 : 0);
     const why = [`${cls.label} is in the top ${pctText(cls.pct)} of starting hands (Chen-score ordering).`];
     const out = (action, amount, headline) => ({ street: 'preflop', action, amount, headline, why, handClass: cls.label, pct: cls.pct });
-    const raiseOrJam = (size) => (size >= stack * 0.45 ? out('ALL-IN', stack, `All-in for ${Math.round(stack)}`) : out('RAISE', Math.round(size), `Raise to ${Math.round(size)}`));
+    const chipRound = (x) => (bb < 10 ? Math.round(x * 10) / 10 : Math.round(x)); // chips when the page counts chips, 0.1 BB when it counts BB
+    const depth = depthOf(stackBB);
+    const raiseOrJam = (size) => (size >= stack * COMMIT_SHARE[depth] ? out('ALL-IN', stack, `All-in for ${Math.round(stack)}`) : out('RAISE', chipRound(size), `Raise to ${chipRound(size)}`));
     const short = stackBB <= 15;
 
     if (facing === 'none' || facing === 'limp') {
@@ -605,8 +611,8 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
         return cls.pct <= shoveRange(stackBB) ? out('ALL-IN', stack, `All-in for ${Math.round(stack)}`) : checkOr('FOLD', 'Fold');
       }
       if (cls.pct <= raisePct) {
-        const sizeBB = (late || isSB ? 2.5 : 3) + limpers;
-        why.push(`Open to ${sizeBB}bb${limpers ? ' (plus 1bb per limper)' : ''}.`);
+        const sizeBB = (depth === 'mid' ? (late || isSB ? 2 : 2.5) : late || isSB ? 2.5 : 3) + limpers;
+        why.push(`Open to ${sizeBB}bb${limpers ? ' (plus 1bb per limper)' : ''}${depth === 'mid' ? `: a smaller open at ${stackBB.toFixed(0)}bb keeps the stack-to-pot ratio playable` : ''}.`);
         return raiseOrJam(sizeBB * bb);
       }
       const speculative = cls.pair || cls.suited;
@@ -630,18 +636,24 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     if (facing === 'raise') {
       const threeBet = P.threeBet;
       const callPct = P.call * clamp(3 / R, 0.5, 1.5) * (isBB ? 1.4 : isSB ? 0.8 : late ? 1.25 : 1) * (1 + 0.15 * Math.min(callers, 3));
-      why.push(`Assuming a ${profile} table: re-raise the top ${pctText(threeBet)}, call the top ${pctText(callPct)} against a ${R.toFixed(1)}bb raise.`);
+      // Implied odds: suited and paired hands win big pots only when stacks are deep behind the call; shallow, they are worth less.
+      const speculative = cls.pair || cls.suited;
+      const impliedOdds = !speculative ? 1 : depth === 'deep' && stackBB >= 80 && callCost * 15 <= stack ? 0.85 : depth !== 'deep' && stack < 15 * callCost ? 1.3 : 1;
+      const callPctStack = callPct / impliedOdds;
+      why.push(`Assuming a ${profile} table: re-raise the top ${pctText(threeBet)}, call the top ${pctText(callPctStack)} against a ${R.toFixed(1)}bb raise.`);
+      if (impliedOdds !== 1) why.push(impliedOdds < 1 ? `Deep (${stackBB.toFixed(0)}bb): a ${cls.pair ? 'pair' : 'suited hand'} has the implied odds to call a little wider.` : `Only ${(stack / callCost).toFixed(0)}x the price behind: a ${cls.pair ? 'pair' : 'suited hand'} lacks the implied odds, so it needs a stronger hand to call.`);
       if (short || raiseTo >= stack) {
         const jam = raiseTo >= stack ? callPct : shoveRange(stackBB) * 0.6;
         why.push(raiseTo >= stack ? 'They are all-in: it is a pure call-or-fold.' : `Short stack (${stackBB.toFixed(0)}bb): shove or fold.`);
         return cls.pct <= jam ? out(raiseTo >= stack ? 'CALL' : 'ALL-IN', callCost, raiseTo >= stack ? 'Call all-in' : `All-in for ${Math.round(stack)}`) : out('FOLD', 0, 'Fold');
       }
       if (cls.pct <= threeBet) {
-        const size = (late ? 3 : 4) * raiseTo + raiseTo * callers;
-        why.push(`Re-raise to about ${(size / bb).toFixed(0)}bb (${late ? 'in position' : 'out of position'} sizing).`);
+        const mult = depth === 'deep' ? (late ? 3 : 4) : depth === 'mid' ? (late ? 2.5 : 3) : 2.5; // shallower: a smaller re-raise already commits the stack
+        const size = mult * raiseTo + raiseTo * callers;
+        why.push(size >= stack * COMMIT_SHARE[depth] ? `Re-raising to ${(size / bb).toFixed(0)}bb would commit about ${Math.round((100 * size) / stack)}% of your ${stackBB.toFixed(0)}bb: just jam.` : `Re-raise to about ${(size / bb).toFixed(0)}bb (${late ? 'in position' : 'out of position'} sizing, ${depth} stack).`);
         return raiseOrJam(size);
       }
-      if (cls.pct <= callPct) return out('CALL', callCost, `Call ${Math.round(callCost)}`);
+      if (cls.pct <= callPctStack) return out('CALL', callCost, `Call ${Math.round(callCost)}`);
       return out('FOLD', 0, 'Fold');
     }
 
@@ -716,7 +728,11 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       `Opponents assumed to hold the top ${rangePct}% of hands (${preflopRaised ? 'raised' : 'limped'} pot, ${profile} table)` +
         (facingBet ? `; the bettor's range is narrowed to hands that would bet ${(betToPot * 100).toFixed(0)}% of the pot.` : '.'),
     ];
-    const out = (action, headline, sizing) => ({ street: 'postflop', action, headline, sizing, equity: eq, stderr, needed, edge, hand, why });
+    // Stack-to-pot ratio: low SPR means a decent hand is already committed; high SPR means stacking off needs a much stronger one.
+    const spr = pot > 0 ? stack / pot : Infinity;
+    const sprTier = spr < 3 ? 'low' : spr > 8 ? 'high' : 'mid';
+    if (sprTier !== 'mid') why.push(`Stack-to-pot ratio ${spr.toFixed(1)} (${sprTier}): ${sprTier === 'low' ? 'a good hand is committed, so get the money in' : 'deep behind, so only big hands should stack off'}.`);
+    const out = (action, headline, sizing) => ({ street: 'postflop', action, headline, sizing, equity: eq, stderr, needed, edge, hand, spr, why });
 
     if (facingBet) {
       why.push(`Pot odds: calling ${Math.round(cost)} into ${Math.round(pot)} needs ${pctEq(needed)} equity.`);
@@ -726,13 +742,17 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
           ? out('ALL-IN', `All-in for ${Math.round(stack)}`, 'Far ahead of the range that bets: get the money in.')
           : out('RAISE', `Raise to about ${raiseTo}`, 'Raise to about 3x their bet for value.');
       }
-      if (eq >= needed + 0.03) return out('CALL', `Call ${Math.round(cost)}`, `Equity beats the price by ${((eq - needed) * 100).toFixed(0)} points.`);
+      const stackOff = cost >= stack * 0.6 && spr >= 3; // the call puts most of a deep stack in: reverse implied odds make a thin edge costly
+      const margin = sprTier === 'low' ? 0 : stackOff ? 0.08 : 0.03;
+      if (eq >= needed + margin) return out('CALL', `Call ${Math.round(cost)}`, `Equity beats the price by ${((eq - needed) * 100).toFixed(0)} points.`);
       if (draw && board.length === 3 && eq >= needed - 0.04) return out('CALL', `Call ${Math.round(cost)}`, 'Close on price; drawing hands get paid when they hit. Fold if the bet grows.');
+      if (stackOff && eq >= needed + 0.03) return out('FOLD', 'Fold', `Equity beats the price, but this call puts ${Math.round((100 * cost) / stack)}% of a deep stack in with a thin edge: not enough to stack off.`);
       return out('FOLD', 'Fold', `Equity is ${((needed - eq) * 100).toFixed(0)} points short of what the call needs.`);
     }
 
     const bet = (lo, hi) => `${Math.round(pot * lo)}–${Math.round(pot * hi)} (${Math.round(lo * 100)}–${Math.round(hi * 100)}% of pot)`;
     const sized = (frac, headline, text) => ({ ...out('BET', headline, text), betFrac: frac }); // betFrac: the bet's size as a share of the pot
+    if (sprTier === 'low' && edge >= 0.3) return out('ALL-IN', `All-in for ${Math.round(stack)}`, `Low stack-to-pot ratio (${spr.toFixed(1)}): with this much equity the stack is going in anyway, so jam now.`);
     if (edge >= 0.55) return sized(0.75, 'Bet for value', `Bet ${bet(0.66, 0.85)}. Charge draws and weaker pairs.`);
     if (edge >= 0.3) return sized(0.4, 'Bet for value, smaller', `Bet ${bet(0.33, 0.5)}. Ahead of most calling hands but not a monster.`);
     if (draw && opponents <= 2 && edge >= 0.05) return sized(0.4, 'Semi-bluff (or check)', `A ${bet(0.33, 0.5)} bet wins now and keeps outs when called; checking is fine too.`);
