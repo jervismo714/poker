@@ -1,1 +1,24 @@
-[]
+[
+ {
+  "base_version": 1,
+  "cpu_seconds": null,
+  "finished": "2026-12-09T08:58:58+00:00",
+  "iterations": 2267300,
+  "merged": 2,
+  "name": "contrib-v0001-oracle-20261209T085900Z-702767.ckpt.xz",
+  "platform": "Linux aarch64, 2 cores",
+  "train_seconds": null,
+  "who": "oracle"
+ },
+ {
+  "base_version": 1,
+  "cpu_seconds": null,
+  "finished": "2026-12-09T09:05:15+00:00",
+  "iterations": 213650,
+  "merged": 3,
+  "name": "contrib-v0001-mac-20261209T090517Z-ebdaf6.ckpt.xz",
+  "platform": "Linux aarch64, 2 cores",
+  "train_seconds": null,
+  "who": "mac"
+ }
+]
