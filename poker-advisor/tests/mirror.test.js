@@ -97,7 +97,8 @@ test('Analyzer advises only after a reading repeats, and re-advises when the pos
   assert.strictEqual(first.shown.hole, 'Qs Td');
   assert.strictEqual(analyzer.analyze(preflop), null); // unchanged: not advised twice
   const moved = analyzer.configure({position: 'UTG'});
-  assert.match(moved.assumptions.join(' '), /you are SB\/BTN/); // heads-up: no UTG seat, falls back to the button
+  assert.deepStrictEqual(moved.position, {name: 'SB/BTN', fromButton: true}); // read from the table's D marker: the setting is not used
+  assert.doesNotMatch(moved.assumptions.join(' '), /you are/);
   assert.strictEqual(moved.street, 'preflop');
 });
 

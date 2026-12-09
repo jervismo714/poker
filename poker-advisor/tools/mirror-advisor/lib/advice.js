@@ -2,6 +2,7 @@
 // advice. Everything the screen does not show (position, who raised) is an assumption, listed in the result.
 const C = require('../../../src/core.js');
 const Table = require('../../../src/table.js');
+const Seats = require('../../../src/seats.js');
 
 const POSITIONS = ['UTG', 'UTG+1', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB'];
 const PROFILES = Object.keys(C.PROFILES);
@@ -40,13 +41,14 @@ function opponentList(seats, actions) {
  * holds cards and who has bet decide the pot's story, as on the page; `actions` (the tracker's, one per seat) replaces
  * those defaults when given. `opts`: position, profile, players.
  */
-function buildSpot(scan, amounts, seats, opts = {}, actions) {
+function buildSpot(scan, amounts, seats, opts = {}, actions, size = null) {
   const hole = scan.hole, board = scan.board.filter((c) => c.rank || c.suit);
   if (hole.length !== 2) return {status: 'waiting', reason: 'No hand found. Is the table on screen?'};
   if (!known(hole)) return {status: 'waiting', reason: `Reading your hand… (${label(hole)})`};
   if (![0, 3, 4, 5].includes(board.length) || (board.length && !known(board))) {
     return {status: 'waiting', reason: `Reading the board… (${label(board)})`};
   }
+  if (amounts.chips) return {status: 'partial', reason: 'Amounts are in chips, not big blinds, so there is no advice yet (see the note below).', shown: {hole: label(hole), board: label(board)}};
   const assumptions = [];
   const heroStack = BB_ONLY(amounts.hero);
   const seated = heroStack !== null && seats.some((s) => s.hero);
@@ -63,12 +65,13 @@ function buildSpot(scan, amounts, seats, opts = {}, actions) {
   if (unsure.length) assumptions.push(`${unsure.length === 1 ? 'one opponent' : `${unsure.length} opponents`} could not be read (counted as still in: set them below)`);
 
   if (!board.length) {
-    const pos = pickPosition(players, opts.position);
-    assumptions.push(`you are ${pos.name} (the table's dealer button is not read)`);
+    const seen = seated && size ? Seats.heroPositionIndex(seats, size) : null; // from the dealer button, not assumed
+    const pos = seen === null ? pickPosition(players, opts.position) : {index: seen, name: C.positionNames(players)[seen]};
+    if (seen === null) assumptions.push(`you are ${pos.name} (the table's dealer button was not found on screen)`);
     if (!derived) assumptions.push(seated ? 'no opponent seen holding cards: treated as unopened' : 'no raise seen (seats not read)');
     else if (derived.facing === 'none') assumptions.push('limpers not detected (1BB chips read as blinds)');
     const {opps, ...facing} = derived || {facing: 'none'};
-    return {status: 'ready', kind: 'preflop', inp: {...common, players, posIndex: pos.index, bb: 1, stack, ...facing}, assumptions, shown, opponents: oppList};
+    return {status: 'ready', kind: 'preflop', position: {name: pos.name, fromButton: seen !== null}, inp: {...common, players, posIndex: pos.index, bb: 1, stack, ...facing}, assumptions, shown, opponents: oppList};
   }
 
   const pot = BB_ONLY(amounts.pot);
@@ -98,7 +101,7 @@ function summarize(spot, advice) {
   if (spot.status !== 'ready') return {status: spot.status, message: spot.reason, shown: spot.shown || null};
   const {res, notes, evs} = advice;
   return {
-    status: 'ready', street: spot.kind, shown: spot.shown, assumptions: spot.assumptions,
+    status: 'ready', street: spot.kind, shown: spot.shown, assumptions: spot.assumptions, position: spot.position || null,
     action: res.action, headline: res.headline, opponents: spot.opponents || [],
     why: Array.isArray(res.why) ? res.why : [res.why].filter(Boolean),
     notes, ev: evs ? evs.rows.map((r) => ({label: r.label, bb: +(r.ev).toFixed(2), best: r.key === evs.baseline})) : [],

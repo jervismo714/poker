@@ -228,7 +228,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       <li>It ignores position postflop, stack-to-pot ratio beyond all-in cases, and player history. Treat it as a second opinion, not an oracle.</li>
     </ul>
   </details>
-<footer id="built" data-built="2026-12-09T19:26Z"></footer>
+<footer id="built" data-built="2026-12-09T19:29Z"></footer>
 <footer><a href="../../dashboard/">Training dashboard →</a></footer>
 </main>
 <div class="sheet hidden" id="cardSheet" role="dialog" aria-modal="true" aria-label="Pick a card"><div class="padCard cardCard">
@@ -1715,10 +1715,10 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
    * Every cyan "<digits> BB" figure on the table, left to right: `{amount, box}` with the figure's box in image
    * pixels. Groups that do not read as a stack (avatars, rings) are ignored.
    */
-  function stackLines(img, top = 0.25) {
+  function stackLines(img, top = 0.25, {chips = false} = {}) {
     const {lines, cw, box} = textLines(img, clampBox(img, 0, img.height * top, img.width, img.height), cyan);
     return lines.map((l) => ({amount: readNumber(l.parts, cw), box: {x0: box.x0 + l.x0, y0: box.y0 + l.y0, x1: box.x0 + l.x1, y1: box.y0 + l.y1}}))
-      .filter((s) => s.amount && s.amount.unit === 'BB' && s.amount.value > 0);
+      .filter((s) => s.amount && (s.amount.unit === 'BB' || chips) && s.amount.value > 0);
   }
 
   /**
@@ -1740,7 +1740,11 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     const pot = readPot(img, board && board[0] ? board[0].box : null);
     const call = readToCall(img);
     const stacks = readStacks(img, hole);
+    // Chip-denominated table ("196" instead of "98 BB"): nothing can be put in big blinds without the blinds.
+    const chips = [pot, call.read].some((a) => a && a.unit === 'chips') ||
+      (!stacks.hero && !stacks.others.length && stackLines(img, 0.25, {chips: true}).length > 0);
     return {
+      ...(chips ? {chips} : {}),
       pot,
       toCall: call.read || (call.isCheck ? {value: 0, unit: pot ? pot.unit : 'BB'} : null),
       hero: stacks.hero,
@@ -1832,6 +1836,65 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     return out;
   }
 
+  // --- Dealer button -------------------------------------------------------
+
+  // The button is a tan disc with a dark "D", about 4% of the screen width, beside the dealer's seat.
+  const tan = (r, g, b) => r >= 170 && g >= 120 && b <= 150 && r - b >= 55 && r >= g;
+  const DEALER_SIZE = [0.025, 0.075]; // of the image width
+  const DEALER_MAX_DISTANCE = 0.3; // of the image width, from the dealer's plate centre
+  const TABLE_CENTRE_Y = 0.52;
+
+  /** Centre `{x, y}` (image pixels) of the dealer button, or null. Needs a round tan disc with a dark mark inside, which pot digits and chips lack. */
+  function readDealerButton(img) {
+    const {width: w, height: h, data} = img;
+    const box = Amounts.clampBox(img, 0, h * 0.25, w, h * 0.9);
+    const {comps, cw} = Amounts.colourComponents(img, box, tan);
+    const found = comps.filter((c) => {
+      const cwid = c.x1 - c.x0 + 1, chei = c.y1 - c.y0 + 1;
+      if (cwid < DEALER_SIZE[0] * w || cwid > DEALER_SIZE[1] * w || Math.abs(cwid / chei - 1) > 0.25) return false;
+      if (c.pixels.length < 0.35 * cwid * chei) return false;
+      let dark = 0;
+      for (let y = c.y0; y <= c.y1; y++) {
+        for (let x = c.x0; x <= c.x1; x++) {
+          const i = ((box.y0 + y) * w + box.x0 + x) * 4;
+          if (data[i] + data[i + 1] + data[i + 2] < 240) dark++;
+        }
+      }
+      return dark >= 0.08 * cwid * chei;
+    });
+    if (found.length !== 1) return null; // none, or ambiguous: never guess
+    const c = found[0];
+    return {x: box.x0 + (c.x0 + c.x1) / 2, y: box.y0 + (c.y0 + c.y1) / 2};
+  }
+
+  /** Marks the seat nearest the dealer button `dealer: true` (none when the button is far from every seat). */
+  function markDealer(img, seats) {
+    for (const seat of seats) seat.dealer = false;
+    const button = readDealerButton(img);
+    if (!button) return;
+    let best = null;
+    for (const seat of seats) {
+      const d = Math.hypot(button.x - (seat.plate.x0 + seat.plate.x1) / 2, button.y - (seat.plate.y0 + seat.plate.y1) / 2);
+      if (!best || d < best.d) best = {seat, d};
+    }
+    if (best && best.d <= DEALER_MAX_DISTANCE * img.width) best.seat.dealer = true;
+  }
+
+  /**
+   * The hero's position index in `C.positionNames(seats.length)` from the dealer button: seats are taken clockwise
+   * around the table centre. Null when the hero or the button is not among the seats.
+   */
+  function heroPositionIndex(seats, {width, height}) {
+    const n = seats.length;
+    const dealerSeat = seats.find((s) => s.dealer), hero = seats.find((s) => s.hero);
+    if (n < 2 || !dealerSeat || !hero) return null;
+    if (n === 2) return dealerSeat === hero ? 0 : 1;
+    const angle = (s) => Math.atan2((s.y - TABLE_CENTRE_Y) * height, (s.x - 0.5) * width); // screen y points down: increasing = clockwise
+    const ring = [...seats].sort((a, b) => angle(a) - angle(b));
+    const steps = (ring.indexOf(hero) - ring.indexOf(dealerSeat) + n) % n; // 0 = BTN, 1 = SB, 2 = BB, 3 = UTG ...
+    return (n - 3 + steps) % n;
+  }
+
   // --- Seats ---------------------------------------------------------------
 
   /** Share of near-grey pixels in a box: the grey card backs above an active player's plate. */
@@ -1886,13 +1949,14 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       }
       if (best && best.d <= BET_MAX_DISTANCE * img.width && best.seat.bet === null) { best.seat.bet = label.value; label.taken = true; }
     }
+    markDealer(img, seats);
     // Callers that follow a table over time (the action tracker) also need the labels and the image size.
     seats.labels = labels;
     seats.size = {width: img.width, height: img.height};
     return seats;
   }
 
-  return {readSeats, chipLabels, readChipLabel};
+  return {readSeats, chipLabels, readChipLabel, readDealerButton, heroPositionIndex};
 });
 
 /*
