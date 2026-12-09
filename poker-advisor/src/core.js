@@ -341,7 +341,8 @@
     const out = (action, amount, headline) => ({ street: 'preflop', action, amount, headline, why, handClass: cls.label, pct: cls.pct });
     const chipRound = (x) => (bb < 10 ? Math.round(x * 10) / 10 : Math.round(x)); // chips when the page counts chips, 0.1 BB when it counts BB
     const depth = depthOf(stackBB);
-    const raiseOrJam = (size) => (size >= stack * COMMIT_SHARE[depth] ? out('ALL-IN', stack, `All-in for ${Math.round(stack)}`) : out('RAISE', chipRound(size), `Raise to ${chipRound(size)}`));
+    const commitShare = (inp.callers ?? 0) > 0 || facing !== 'raise' ? COMMIT_SHARE.deep : COMMIT_SHARE[depth]; // callers already in make a 3-bet bigger without it being a commitment: jam only heads-up
+    const raiseOrJam = (size) => (size >= stack * commitShare ? out('ALL-IN', stack, `All-in for ${Math.round(stack)}`) : out('RAISE', chipRound(size), `Raise to ${chipRound(size)}`));
     const short = stackBB <= 15;
 
     if (facing === 'none' || facing === 'limp') {
@@ -355,8 +356,8 @@
         return cls.pct <= shoveRange(stackBB) ? out('ALL-IN', stack, `All-in for ${Math.round(stack)}`) : checkOr('FOLD', 'Fold');
       }
       if (cls.pct <= raisePct) {
-        const sizeBB = (depth === 'mid' ? (late || isSB ? 2 : 2.5) : late || isSB ? 2.5 : 3) + limpers;
-        why.push(`Open to ${sizeBB}bb${limpers ? ' (plus 1bb per limper)' : ''}${depth === 'mid' ? `: a smaller open at ${stackBB.toFixed(0)}bb keeps the stack-to-pot ratio playable` : ''}.`);
+        const sizeBB = (depth !== 'deep' ? (late || isSB ? 2 : 2.5) : late || isSB ? 2.5 : 3) + limpers;
+        why.push(`Open to ${sizeBB}bb${limpers ? ' (plus 1bb per limper)' : ''}${depth !== 'deep' ? `: a smaller open at ${stackBB.toFixed(0)}bb keeps the stack-to-pot ratio playable` : ''}.`);
         return raiseOrJam(sizeBB * bb);
       }
       const speculative = cls.pair || cls.suited;
@@ -394,7 +395,7 @@
       if (cls.pct <= threeBet) {
         const mult = depth === 'deep' ? (late ? 3 : 4) : depth === 'mid' ? (late ? 2.5 : 3) : 2.5; // shallower: a smaller re-raise already commits the stack
         const size = mult * raiseTo + raiseTo * callers;
-        why.push(size >= stack * COMMIT_SHARE[depth] ? `Re-raising to ${(size / bb).toFixed(0)}bb would commit about ${Math.round((100 * size) / stack)}% of your ${stackBB.toFixed(0)}bb: just jam.` : `Re-raise to about ${(size / bb).toFixed(0)}bb (${late ? 'in position' : 'out of position'} sizing, ${depth} stack).`);
+        why.push(size >= stack * commitShare ? `Re-raising to ${(size / bb).toFixed(0)}bb would commit about ${Math.round((100 * size) / stack)}% of your ${stackBB.toFixed(0)}bb: just jam.` : `Re-raise to about ${(size / bb).toFixed(0)}bb (${late ? 'in position' : 'out of position'} sizing, ${depth} stack).`);
         return raiseOrJam(size);
       }
       if (cls.pct <= callPctStack) return out('CALL', callCost, `Call ${Math.round(callCost)}`);
@@ -496,7 +497,7 @@
 
     const bet = (lo, hi) => `${Math.round(pot * lo)}–${Math.round(pot * hi)} (${Math.round(lo * 100)}–${Math.round(hi * 100)}% of pot)`;
     const sized = (frac, headline, text) => ({ ...out('BET', headline, text), betFrac: frac }); // betFrac: the bet's size as a share of the pot
-    if (sprTier === 'low' && edge >= 0.3) return out('ALL-IN', `All-in for ${Math.round(stack)}`, `Low stack-to-pot ratio (${spr.toFixed(1)}): with this much equity the stack is going in anyway, so jam now.`);
+    if (sprTier === 'low' && opponents <= 1 && edge >= 0.3) return out('ALL-IN', `All-in for ${Math.round(stack)}`, `Low stack-to-pot ratio (${spr.toFixed(1)}): with this much equity the stack is going in anyway, so jam now.`);
     if (edge >= 0.55) return sized(0.75, 'Bet for value', `Bet ${bet(0.66, 0.85)}. Charge draws and weaker pairs.`);
     if (edge >= 0.3) return sized(0.4, 'Bet for value, smaller', `Bet ${bet(0.33, 0.5)}. Ahead of most calling hands but not a monster.`);
     if (draw && opponents <= 2 && edge >= 0.05) return sized(0.4, 'Semi-bluff (or check)', `A ${bet(0.33, 0.5)} bet wins now and keeps outs when called; checking is fine too.`);
