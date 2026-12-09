@@ -23,18 +23,25 @@ function pickPosition(players, wanted) {
 }
 
 /** What the opponents' chips and card backs imply, exactly as the page derives it from a scan: `{opps, facing...}` or `{opps, toCall}`; null when nobody is left in. */
-function readTable(seats, postflop) {
+function readTable(seats, postflop, actions = Table.defaultActions(seats, {postflop})) {
   const hero = seats.find((s) => s.hero);
-  const actions = Table.defaultActions(seats, {postflop});
   return Table.deriveInputs(seats, actions, {postflop, heroBet: (hero && hero.bet) || 0});
+}
+
+/** One entry per opponent seat, left to right: `{n, action, amount, certainty}` for the overlay (n counts from 1). */
+function opponentList(seats, actions) {
+  const out = [];
+  seats.forEach((s, i) => { if (!s.hero && actions[i]) out.push({n: out.length + 1, action: actions[i].action, amount: actions[i].amount || 0, certainty: actions[i].certainty || 'read'}); });
+  return out;
 }
 
 /**
  * `{status, ...}`: 'waiting' (cards not readable yet), 'partial' (cards read but an amount is missing, no advice),
  * or 'ready' with `inp` and `kind` for core's advice functions. `seats` is `PokerSeats.readSeats` output: who still
- * holds cards and who has bet decide the pot's story, as on the page. `opts`: position, profile, players.
+ * holds cards and who has bet decide the pot's story, as on the page; `actions` (the tracker's, one per seat) replaces
+ * those defaults when given. `opts`: position, profile, players.
  */
-function buildSpot(scan, amounts, seats, opts = {}, size = null) {
+function buildSpot(scan, amounts, seats, opts = {}, actions, size = null) {
   const hole = scan.hole, board = scan.board.filter((c) => c.rank || c.suit);
   if (hole.length !== 2) return {status: 'waiting', reason: 'No hand found. Is the table on screen?'};
   if (!known(hole)) return {status: 'waiting', reason: `Reading your hand… (${label(hole)})`};
@@ -52,7 +59,10 @@ function buildSpot(scan, amounts, seats, opts = {}, size = null) {
   const toCall = BB_ONLY(amounts.toCall);
   const common = {hole: toInts(hole), profile: opts.profile || 'normal'};
   const shown = {hole: label(hole), board: label(board)};
-  const derived = seated ? readTable(seats, board.length > 0) : null;
+  const derived = seated ? readTable(seats, board.length > 0, actions) : null;
+  const oppList = seated && actions ? opponentList(seats, actions) : [];
+  const unsure = oppList.filter((o) => o.certainty === 'unknown');
+  if (unsure.length) assumptions.push(`${unsure.length === 1 ? 'one opponent' : `${unsure.length} opponents`} could not be read (counted as still in: set them below)`);
 
   if (!board.length) {
     const seen = seated && size ? Seats.heroPositionIndex(seats, size) : null; // from the dealer button, not assumed
@@ -61,7 +71,7 @@ function buildSpot(scan, amounts, seats, opts = {}, size = null) {
     if (!derived) assumptions.push(seated ? 'no opponent seen holding cards: treated as unopened' : 'no raise seen (seats not read)');
     else if (derived.facing === 'none') assumptions.push('limpers not detected (1BB chips read as blinds)');
     const {opps, ...facing} = derived || {facing: 'none'};
-    return {status: 'ready', kind: 'preflop', position: {name: pos.name, fromButton: seen !== null}, inp: {...common, players, posIndex: pos.index, bb: 1, stack, ...facing}, assumptions, shown};
+    return {status: 'ready', kind: 'preflop', position: {name: pos.name, fromButton: seen !== null}, inp: {...common, players, posIndex: pos.index, bb: 1, stack, ...facing}, assumptions, shown, opponents: oppList};
   }
 
   const pot = BB_ONLY(amounts.pot);
@@ -71,7 +81,7 @@ function buildSpot(scan, amounts, seats, opts = {}, size = null) {
   if (!derived) assumptions.push('1 opponent (no one seen holding cards)');
   const inp = {...common, board: toInts(board), opponents, pot: Math.max(pot, toCall), toCall, stack, preflopRaised: opts.preflopRaised ?? true};
   assumptions.push(`pre-flop was ${inp.preflopRaised ? 'raised' : 'limped'} (not tracked)`);
-  return {status: 'ready', kind: 'postflop', inp, assumptions, shown};
+  return {status: 'ready', kind: 'postflop', inp, assumptions, shown, opponents: oppList};
 }
 
 /** Runs the advisor's rules + Monte Carlo on a 'ready' spot. */
@@ -91,7 +101,7 @@ function summarize(spot, advice) {
   const {res, notes, evs} = advice;
   return {
     status: 'ready', street: spot.kind, shown: spot.shown, assumptions: spot.assumptions, position: spot.position || null,
-    action: res.action, headline: res.headline,
+    action: res.action, headline: res.headline, opponents: spot.opponents || [],
     why: Array.isArray(res.why) ? res.why : [res.why].filter(Boolean),
     notes, ev: evs ? evs.rows.map((r) => ({label: r.label, bb: +(r.ev).toFixed(2), best: r.key === evs.baseline})) : [],
   };

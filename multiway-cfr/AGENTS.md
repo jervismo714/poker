@@ -1,6 +1,6 @@
 # multiway-cfr
 
-3-6 player MCCFR: engine `game.py`, abstraction `abstraction.py`, trainer `train.py`, `merge.py`, `export.py`, `safe_pickle.py` (under `src/multiway_cfr/`).
+3-6 player MCCFR: engine `game.py`, abstraction `abstraction.py`, trainer `train.py`, `merge.py`, `export.py`, `safe_pickle.py`, plus `table.py` (flat-array infoset storage) and `checkpoint.py` (streaming reads and writes) (under `src/multiway_cfr/`).
 
 ## Commands
 - Install and test: `pip install -e ".[dev]"`, `python -m pytest`.
@@ -12,4 +12,5 @@
 - Live under `runs/` (gitignored with `*.pkl`, `*.ckpt`, `.cotrain/`). Never commit them without explicit opt-in; shared ones travel as GitHub release assets (see `cotrain/`).
 - Every checkpoint records `abstraction.signature()` and a base fingerprint (`merge.fingerprint`). Changing the game rules or abstraction invalidates saved checkpoints and blueprints; say so in the PR.
 - Load foreign files only through `safe_pickle.loads`.
+- Infosets live in `table.NodeTable` (flat arrays, see `docs/compact-storage.md`). Checkpoints are written in the classic layout by default so every machine can read them; `--packed-checkpoint` is the compact one.
 - Multi-machine workflow: `COLLABORATE.md`.

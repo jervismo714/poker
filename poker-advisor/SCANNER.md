@@ -63,3 +63,6 @@ Still wanted (send a screenshot whenever one of these scans wrong; it becomes a 
 
 Adding a real fixture: save it under `tests/fixtures/`, add its cards to `FIXTURES` in
 `tests/scanner.test.js`. It then runs the exact, two-colour and never-wrong variant checks.
+
+## Chip labels on mirror frames
+On a ~914px-wide mirror frame the "B" of a "2BB" chip label scores 0.70 (blurred), below the 0.75 bar, so no bets were read. `src/seats.js` now also accepts a glyph at >=0.65 with a >=0.08 lead when it is >=14px tall; the label must still spell digits + "BB". Fixture: `mirror-pokerstars-5c2s-Qc7c4sKd.png` (test in `tests/seats.test.js`).

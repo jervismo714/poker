@@ -39,8 +39,9 @@ the same four commands as macOS.
 
 ## Workers, memory, keeping the PC awake
 - `--workers` = physical cores minus 1 or 2.
-- Training: about 5-8 GB per 2 million infosets, plus a short peak when workers report back.
-  Keep 16 GB free at the current size. It stops itself at `--max-infosets` (default 3,000,000);
+- Training: about 1 GB per million infosets (see `docs/compact-storage.md`; older versions needed 3-4 GB),
+  with a short peak while a classic checkpoint is read.
+  Keep 6 GB free at the current size. It stops itself at `--max-infosets` (default 3,000,000);
   raise that only if you have the RAM.
 - **Merging** needs about 2.5 GB per million infosets. Do not merge on a small machine (such as the
   MacBook Air) while training is running on it; stop training first, or merge on the bigger PC.

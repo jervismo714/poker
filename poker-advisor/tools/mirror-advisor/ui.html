@@ -38,12 +38,15 @@
   #seat { color: var(--dim); font-size: 13px; font-weight: 600; } #seat b { color: var(--text); }
   label { color: var(--dim); font-size: 13px; font-weight: 600; }
   select { background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; font: inherit; }
+  .opp { display: inline-block; margin: 3px 6px 3px 0; padding: 3px 10px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); font-size: 13px; }
+  .opp.unknown { border-color: var(--warn); color: var(--warn); } .opp.guess { border-style: dashed; color: var(--dim); }
   #stale { color: var(--warn); display: none; margin-top: 10px; font-weight: 600; }
 </style></head><body>
 <div id="cards" class="muted">—</div>
 <div id="action"></div>
 <div id="msg" class="muted"></div>
 <ul id="why"></ul><div id="ev"></div>
+<div id="opps"></div>
 <small id="assume"></small>
 <div class="row">
   <span id="seat" hidden>You are <b></b> <span>(read from the dealer button)</span></span>
@@ -87,8 +90,17 @@ function render({state: s, settings}) {
   $('ev').innerHTML = ready ? s.ev.map((r) => `<button type="button" class="ev ${actOf(r.label)} ${r.best ? 'best' : ''}" data-label="${text(r.label)}" aria-expanded="${open.has(r.label)}">` +
     `<b>${text(r.label)}</b><span class="val">${r.bb > 0 ? '+' : ''}${r.bb} BB</span>` +
     `<span class="more">${r.best ? 'Best by expected value.' : `${+(best - r.bb).toFixed(2)} BB less than the best option.`}</span></button>`).join('') : '';
+  $('opps').innerHTML = ready ? oppsHtml(s.opponents || []) : '';
   $('assume').textContent = ready && s.assumptions.length ? 'Assumed: ' + s.assumptions.join('; ') + '.' : '';
 }
+const ACTION = {fold: 'folded', in: 'in, no bet', call: 'called', raise: 'bet', allin: 'all-in'};
+function oppsHtml(list) {
+  return list.map((o) => {
+    if (o.certainty === 'unknown') return `<span class="opp unknown">Player ${o.n}: not readable <select data-n="${o.n}"><option value="">set…</option><option value="in">in, no bet</option><option value="fold">folded</option><option value="allin">all-in</option></select></span>`;
+    return `<span class="opp ${o.certainty}">Player ${o.n}: ${ACTION[o.action]}${o.amount ? ' ' + o.amount : ''}${o.certainty === 'guess' ? '?' : ''}</span>`;
+  }).join('');
+}
+$('opps').onchange = (e) => { if (e.target.dataset.n && e.target.value) fetch('/seat', {method: 'POST', body: JSON.stringify({n: +e.target.dataset.n, action: e.target.value})}); };
 $('ev').onclick = (e) => { const b = e.target.closest('.ev'); if (b) b.setAttribute('aria-expanded', b.getAttribute('aria-expanded') !== 'true'); };
 const push = () => fetch('/config', {method: 'POST', body: JSON.stringify({position: $('position').value, profile: $('profile').value})});
 $('position').onchange = $('profile').onchange = push;
