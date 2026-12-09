@@ -1,0 +1,49 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Co-training dashboard</title><style>
+:root{color-scheme:light dark;--bg:#f9f9f7;--card:#fcfcfb;--ink:#0b0b0b;--muted:#52514e;--grid:#e1e0d9;--line:#2a78d6}
+@media (prefers-color-scheme:dark){:root{--bg:#0d0d0d;--card:#1a1a19;--ink:#fff;--muted:#c3c2b7;--grid:#2c2c2a;--line:#3987e5}}
+body{margin:0;padding:24px;background:var(--bg);color:var(--ink);font:14px system-ui,sans-serif}
+main{max-width:920px;margin:auto}h1{font-size:22px;margin:0 0 4px}h2{font-size:14px;margin:0 0 8px}
+p{color:var(--muted);margin:0 0 16px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:12px}
+.tile,section{background:var(--card);border:1px solid var(--grid);border-radius:10px;padding:14px 16px}
+.tile span,.tile small{display:block;color:var(--muted)}.tile strong{display:block;font-size:26px;margin:2px 0}
+section{margin-bottom:12px}.score{font-size:48px;font-weight:600}.score small{font-size:14px;font-weight:400;color:var(--muted)}svg{width:100%;height:auto}
+polyline{fill:none;stroke:var(--line);stroke-width:2;stroke-linejoin:round}
+.end{fill:var(--line);stroke:var(--card);stroke-width:2}.hit{fill:transparent;r:10px}.hit:hover{fill:var(--line)}.end{r:6px;cursor:pointer}.end:hover{r:9px}
+#tip{position:fixed;display:none;pointer-events:none;background:var(--ink);color:var(--bg);padding:6px 9px;border-radius:6px;font-size:13px;max-width:320px;z-index:9}
+.grid{stroke:var(--grid)}.zero{stroke:var(--muted);stroke-dasharray:4 3}.err{stroke:var(--line);stroke-width:1.5;fill:none}text{fill:var(--muted);font-size:11px}
+nav{display:flex;gap:8px;margin:0 0 12px}nav a{padding:6px 14px;border-radius:8px;border:1px solid var(--grid);color:var(--ink);text-decoration:none;background:var(--card)}
+nav a.on{background:var(--ink);color:var(--bg)}.tab{display:none}.tab.on{display:block}
+table{width:100%;border-collapse:collapse;margin-top:6px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--grid);vertical-align:top}
+th{color:var(--muted);font-weight:500}.n{text-align:right;font-variant-numeric:tabular-nums}small{color:var(--muted)}.empty{margin:0}
+.key{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}.legend{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:6px}
+:root{--c0:#2a78d6;--c1:#d9730d;--c2:#1a9a85;--c3:#9a5bd6}
+@media (prefers-color-scheme:dark){:root{--c0:#3987e5;--c1:#f0913a;--c2:#2ec4a9;--c3:#b583e8}}
+.c0{background:var(--c0);fill:var(--c0)}.c1{background:var(--c1);fill:var(--c1)}.c2{background:var(--c2);fill:var(--c2)}.c3{background:var(--c3);fill:var(--c3)}
+.cell:hover{opacity:.7}
+.bar{height:8px;border-radius:4px;background:var(--grid);margin-top:6px}.bar i{display:block;height:8px;border-radius:4px;background:var(--line)}
+</style><main><h1>3-player bot co-training</h1><p>Who is training the shared bot, read from GitHub · updated Dec 09 01:14 UTC · <a href="../poker-advisor/dist/">Poker advisor</a></p><div class="tab on" id="machines"><section><h2>Contributions by machine</h2><p class="empty">No contributions yet (from GitHub, checked 01:14). Each finished co-training round (<code>python cotrain.py</code>) appears here.</p></section></div></main><div id="tip"></div><noscript><style>.tab{display:block}</style></noscript><script>
+const showTab = () => {
+  const name = location.hash === '#machines' ? 'machines' : 'overview';
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.id === name));
+  document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on', a.hash === '#' + name));
+};
+addEventListener('hashchange', showTab); showTab();
+const tip = document.getElementById('tip');
+document.querySelectorAll('circle, rect.cell').forEach(c => {
+  const t = c.querySelector('title');
+  if (t) { c.dataset.tip = t.textContent; t.remove(); }  // the browser's own tooltip is slow
+});
+let moved = Date.now();
+document.addEventListener('mousemove', e => {
+  moved = Date.now();
+  const mark = e.target.closest && e.target.closest('circle, rect.cell');
+  const text = mark && mark.dataset.tip;
+  tip.style.display = text ? 'block' : 'none';
+  if (!text) return;
+  tip.textContent = text;
+  tip.style.left = Math.max(8, Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 8)) + 'px';
+  tip.style.top = (e.clientY + 16) + 'px';
+});
+  // not while you are reading a value
+</script>
