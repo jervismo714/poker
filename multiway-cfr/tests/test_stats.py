@@ -3,6 +3,7 @@
 import importlib.util
 import json
 import time
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -39,6 +40,13 @@ def test_overview_shows_strength_and_host(monitor):
     page = monitor.overview_tab(doc(), time.time())
     assert "Strength index" in page and "91 %" in page and "12.3 GB" in page and "v3" in page
     assert "out of date" not in page
+
+
+def test_shared_bot_tile_says_when_the_bot_last_changed(monitor):
+    d = doc()
+    d["pool"] = {**d.get("pool", {}), "version": 3, "iterations": 5_000_000, "created": "2026-12-09T13:00:00+00:00"}
+    now = datetime.fromisoformat("2026-12-09T13:30:00+00:00").timestamp()
+    assert "updated 14:00 Paris · 21:00 Singapore (30 min ago)" in monitor.overview_tab(d, now)
 
 
 def test_overview_warns_when_publisher_went_quiet(monitor):

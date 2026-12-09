@@ -407,6 +407,14 @@ setInterval(() => { if (Date.now() - moved > 15000) location.reload(); }, 15000)
 STALE_MINUTES = 45  # publisher ticks every 5 minutes; a long silence means it stopped
 
 
+def shared_bot_age(pool: dict, now: float) -> str:
+    """" · updated 14:00 Paris · 21:00 Singapore (31 min ago)": when the shared bot last changed (its version's creation time)."""
+    if not pool.get("created"):
+        return ""
+    created = datetime.fromisoformat(pool["created"])
+    return f" · updated {both(created)} ({ago((now - created.timestamp()) / 60)} ago)"
+
+
 def overview_tab(doc: dict | None, now: float) -> str:
     """Strength and host figures of the shared bot from stats.json (published by `cotrain.py stats`)."""
     if not doc:
@@ -437,7 +445,7 @@ def overview_tab(doc: dict | None, now: float) -> str:
              f"± {1.96 * tag['se']:.0f} bb/100" if tag else ""),
         tile("Against Slumbot (heads-up)", f"{slumbot['bb100']:+.0f}" if slumbot else "Not run yet",
              f"± {1.96 * slumbot['se']:.0f} bb/100 · {ago(slumbot_age)} ago" + (" · OLD" if slumbot_old else "") if slumbot else "needs the Mac benchmark"),
-        tile("Shared bot", f"v{int(pool['version'])}" if pool.get("version") is not None else "–", f"{pool.get('iterations', 0):,} iterations"),
+        tile("Shared bot", f"v{int(pool['version'])}" if pool.get("version") is not None else "–", f"{pool.get('iterations', 0):,} iterations" + shared_bot_age(pool, now)),
         tile("Situations learned", f"{pool.get('infosets', 0) / 1e6:.2f} M", f"cap {CAP / 1e6:.1f} M"),
         tile("CPU", f"{host['cpu_percent']:.0f} %" if host else "–", f"{host.get('cores', '?')} cores" if host else ""),
         tile("Memory", f"{host['memory_used_gb']:.1f} GB" if host else "–",
