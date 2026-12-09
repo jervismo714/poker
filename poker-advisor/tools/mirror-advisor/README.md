@@ -36,7 +36,8 @@ Needs Node 18+ (`node -v`; `brew install node` if missing). No packages to insta
 Your hand and board as read, then the advisor's action, why, rough EV per action, and the assumptions it had to make. A reading must repeat on two frames before it is advised on, so card flips and chip animations do not flicker the advice.
 
 It cannot read everything off the screen yet:
-- **Your seat** (dealer button) is not read: pick it in the overlay (default BTN). Preflop advice depends on it.
+- **Your seat** is read from the dealer button (the round "D" disc): the seat nearest it is the dealer and positions follow clockwise around the table. If the button is not on screen, the overlay falls back to the "You are" choice (default BTN) and says so.
+- **Chip tables:** amounts shown in chips instead of BB ("196" rather than "98 BB") are not converted; the overlay asks you to switch the table to BB.
 - **Who is still in, and who bet,** comes from the seat reader (card backs and chip labels), the same way the web page reads a screenshot. Players it cannot see cards for count as folded. Post-flop assumes the pot was raised.
 - **Postflop advice is withheld** unless the pot, the bet to call and your stack were all read; you see "could not read the pot" instead of a guess.
 - When the window disappears, capture fails, or the window is too small, the page says so and shows no advice rather than the last hand's.

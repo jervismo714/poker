@@ -71,6 +71,65 @@
     return out;
   }
 
+  // --- Dealer button -------------------------------------------------------
+
+  // The button is a tan disc with a dark "D", about 4% of the screen width, beside the dealer's seat.
+  const tan = (r, g, b) => r >= 170 && g >= 120 && b <= 150 && r - b >= 55 && r >= g;
+  const DEALER_SIZE = [0.025, 0.075]; // of the image width
+  const DEALER_MAX_DISTANCE = 0.3; // of the image width, from the dealer's plate centre
+  const TABLE_CENTRE_Y = 0.52;
+
+  /** Centre `{x, y}` (image pixels) of the dealer button, or null. Needs a round tan disc with a dark mark inside, which pot digits and chips lack. */
+  function readDealerButton(img) {
+    const {width: w, height: h, data} = img;
+    const box = Amounts.clampBox(img, 0, h * 0.25, w, h * 0.9);
+    const {comps, cw} = Amounts.colourComponents(img, box, tan);
+    const found = comps.filter((c) => {
+      const cwid = c.x1 - c.x0 + 1, chei = c.y1 - c.y0 + 1;
+      if (cwid < DEALER_SIZE[0] * w || cwid > DEALER_SIZE[1] * w || Math.abs(cwid / chei - 1) > 0.25) return false;
+      if (c.pixels.length < 0.35 * cwid * chei) return false;
+      let dark = 0;
+      for (let y = c.y0; y <= c.y1; y++) {
+        for (let x = c.x0; x <= c.x1; x++) {
+          const i = ((box.y0 + y) * w + box.x0 + x) * 4;
+          if (data[i] + data[i + 1] + data[i + 2] < 240) dark++;
+        }
+      }
+      return dark >= 0.08 * cwid * chei;
+    });
+    if (found.length !== 1) return null; // none, or ambiguous: never guess
+    const c = found[0];
+    return {x: box.x0 + (c.x0 + c.x1) / 2, y: box.y0 + (c.y0 + c.y1) / 2};
+  }
+
+  /** Marks the seat nearest the dealer button `dealer: true` (none when the button is far from every seat). */
+  function markDealer(img, seats) {
+    for (const seat of seats) seat.dealer = false;
+    const button = readDealerButton(img);
+    if (!button) return;
+    let best = null;
+    for (const seat of seats) {
+      const d = Math.hypot(button.x - (seat.plate.x0 + seat.plate.x1) / 2, button.y - (seat.plate.y0 + seat.plate.y1) / 2);
+      if (!best || d < best.d) best = {seat, d};
+    }
+    if (best && best.d <= DEALER_MAX_DISTANCE * img.width) best.seat.dealer = true;
+  }
+
+  /**
+   * The hero's position index in `C.positionNames(seats.length)` from the dealer button: seats are taken clockwise
+   * around the table centre. Null when the hero or the button is not among the seats.
+   */
+  function heroPositionIndex(seats, {width, height}) {
+    const n = seats.length;
+    const dealerSeat = seats.find((s) => s.dealer), hero = seats.find((s) => s.hero);
+    if (n < 2 || !dealerSeat || !hero) return null;
+    if (n === 2) return dealerSeat === hero ? 0 : 1;
+    const angle = (s) => Math.atan2((s.y - TABLE_CENTRE_Y) * height, (s.x - 0.5) * width); // screen y points down: increasing = clockwise
+    const ring = [...seats].sort((a, b) => angle(a) - angle(b));
+    const steps = (ring.indexOf(hero) - ring.indexOf(dealerSeat) + n) % n; // 0 = BTN, 1 = SB, 2 = BB, 3 = UTG ...
+    return (n - 3 + steps) % n;
+  }
+
   // --- Seats ---------------------------------------------------------------
 
   /** Share of near-grey pixels in a box: the grey card backs above an active player's plate. */
@@ -125,8 +184,9 @@
       }
       if (best && best.d <= BET_MAX_DISTANCE * img.width && best.seat.bet === null) best.seat.bet = label.value;
     }
+    markDealer(img, seats);
     return seats;
   }
 
-  return {readSeats, chipLabels, readChipLabel};
+  return {readSeats, chipLabels, readChipLabel, readDealerButton, heroPositionIndex};
 });

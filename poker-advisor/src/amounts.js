@@ -263,10 +263,10 @@
    * Every cyan "<digits> BB" figure on the table, left to right: `{amount, box}` with the figure's box in image
    * pixels. Groups that do not read as a stack (avatars, rings) are ignored.
    */
-  function stackLines(img, top = 0.25) {
+  function stackLines(img, top = 0.25, {chips = false} = {}) {
     const {lines, cw, box} = textLines(img, clampBox(img, 0, img.height * top, img.width, img.height), cyan);
     return lines.map((l) => ({amount: readNumber(l.parts, cw), box: {x0: box.x0 + l.x0, y0: box.y0 + l.y0, x1: box.x0 + l.x1, y1: box.y0 + l.y1}}))
-      .filter((s) => s.amount && s.amount.unit === 'BB' && s.amount.value > 0);
+      .filter((s) => s.amount && (s.amount.unit === 'BB' || chips) && s.amount.value > 0);
   }
 
   /**
@@ -288,7 +288,11 @@
     const pot = readPot(img, board && board[0] ? board[0].box : null);
     const call = readToCall(img);
     const stacks = readStacks(img, hole);
+    // Chip-denominated table ("196" instead of "98 BB"): nothing can be put in big blinds without the blinds.
+    const chips = [pot, call.read].some((a) => a && a.unit === 'chips') ||
+      (!stacks.hero && !stacks.others.length && stackLines(img, 0.25, {chips: true}).length > 0);
     return {
+      ...(chips ? {chips} : {}),
       pot,
       toCall: call.read || (call.isCheck ? {value: 0, unit: pot ? pot.unit : 'BB'} : null),
       hero: stacks.hero,

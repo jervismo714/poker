@@ -37,7 +37,7 @@ class Analyzer {
   analyze(img) {
     if (img.width < MIN_WIDTH) return this.pause(`Window too small (${img.width}px wide): enlarge the mirror window to at least ${MIN_WIDTH}px (about half the screen height on a Retina Mac).`);
     const cards = scan(img);
-    return this.advance({cards, amounts: amountsReader.read(img, cards), seats: seatsReader.readSeats(img, cards)});
+    return this.advance({cards, amounts: amountsReader.read(img, cards), seats: seatsReader.readSeats(img, cards), size: {width: img.width, height: img.height}});
   }
 
   /** Debounces one reading of the table (cards, amounts, seats): advises once it has been seen twice in a row. */
@@ -51,7 +51,7 @@ class Analyzer {
     return this.publish(spot);
   }
 
-  spotFor({cards, amounts, seats}) { return buildSpot(cards, amounts, seats, this.settings); }
+  spotFor({cards, amounts, seats, size}) { return buildSpot(cards, amounts, seats, this.settings, size); }
 
   /**
    * Nothing current can be read (no window, capture failed, window too small): drop the last advice and show

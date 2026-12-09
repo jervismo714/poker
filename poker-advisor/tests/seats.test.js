@@ -68,3 +68,35 @@ test('an opponent in the upper table is not mistaken for the hero when the hero\
   const seats = K.readSeats(fixture('table-board-only.png'), {hole: []});
   assert.ok(seats.length >= 1 && seats.every((s) => !s.hero), JSON.stringify(seats.map((s) => [s.hero, s.y])));
 });
+
+// --- Dealer button -----------------------------------------------------------
+
+const seat = (x, y, extra = {}) => ({x, y, hero: false, dealer: false, ...extra});
+
+test('dealer button: found beside the hero on every real table fixture', () => {
+  for (const name of ['table-qd6c-3c5sAs3s.png', 'table-5c2s-Qc7c4sKd.png', 'clubgg-QsTd-preflop.png', 'clubgg-Ah9h-preflop.png', 'mirror-pokerstars-5c2s-Qc7c4sKd.png']) {
+    const img = fixture(name);
+    const seats = K.readSeats(img, scan(img));
+    assert.deepStrictEqual(seats.filter((s) => s.dealer).map((s) => s.hero), [true], name);
+    assert.strictEqual(K.heroPositionIndex(seats, img), 0, name);
+  }
+});
+
+test('dealer button: none on a table without one, and pot digits are not mistaken for it', () => {
+  const img = fixture('table-board-only.png');
+  assert.strictEqual(K.readDealerButton(img), null);
+});
+
+test('hero position from the button: heads-up and clockwise rings', () => {
+  const size = {width: 1000, height: 2000};
+  const hero = seat(0.3, 0.85, {hero: true});
+  const opp = seat(0.2, 0.6);
+  assert.strictEqual(K.heroPositionIndex([hero, {...opp, dealer: true}], size), 1); // opponent has the button: hero is BB
+  assert.strictEqual(K.heroPositionIndex([{...hero, dealer: true}, opp], size), 0);
+  // 3-handed: hero bottom-left, opponents upper-left and right. Clockwise on screen: hero -> upper-left -> right -> hero.
+  const left = seat(0.15, 0.55), right = seat(0.85, 0.6);
+  assert.strictEqual(K.heroPositionIndex([hero, {...left, dealer: true}, right], size), 2); // button upper-left, then right (SB), then hero (BB)
+  assert.strictEqual(K.heroPositionIndex([hero, left, {...right, dealer: true}], size), 1); // button right, hero is next clockwise: SB
+  assert.strictEqual(K.heroPositionIndex([{...hero, dealer: true}, left, right], size), 0); // hero on the button
+  assert.strictEqual(K.heroPositionIndex([hero, left, right], size), null); // no button found
+});
