@@ -3,6 +3,7 @@
 const {scan} = require('../../../src/scanner.js');
 const amountsReader = require('../../../src/amounts.js');
 const seatsReader = require('../../../src/seats.js');
+const {ActionTracker} = require('../../../src/actions.js');
 const {buildSpot, advise, summarize, POSITIONS, PROFILES} = require('./advice.js');
 
 const WAITING = {status: 'waiting', message: 'Looking for the table…'};
@@ -16,6 +17,9 @@ function checkSetting(key, value) {
   return found;
 }
 
+/** The hero's two hole cards as a key, or null while they are not fully read (so a misread never looks like a new hand). */
+const handKey = (hole) => (hole.length === 2 && hole.every((c) => c.rank && c.suit) ? hole.map((c) => c.rank + c.suit).join('') : null);
+
 class Analyzer {
   /** `settings`: {position, profile, players, iterations}; position and profile can change live via `configure`. */
   constructor(settings = {}) {
@@ -25,27 +29,55 @@ class Analyzer {
     this.read = null;
     this.candidate = null;
     this.stableKey = null;
+    this.tracker = new ActionTracker();
+    this.overrides = []; // [{x, y, action, amount}]: seats the person set by hand, found again by place (this hand only)
   }
 
   /** Reads one frame; returns the new summary when the advice changed, else null. */
   analyze(img) {
     if (img.width < MIN_WIDTH) return this.pause(`Window too small (${img.width}px wide): enlarge the mirror window to at least ${MIN_WIDTH}px (about half the screen height on a Retina Mac).`);
     const cards = scan(img);
-    return this.advance({cards, amounts: amountsReader.read(img, cards), seats: seatsReader.readSeats(img, cards)});
+    const seen = seatsReader.readSeats(img, cards);
+    const before = this.tracker.hands;
+    const {seats, actions} = this.tracker.observe({seats: seen, boardCount: cards.board.filter((c) => c.rank || c.suit).length, handKey: handKey(cards.hole)});
+    if (this.tracker.hands !== before) this.overrides = []; // a new hand: hand-set seats no longer apply
+    return this.advance({cards, amounts: amountsReader.read(img, cards), seats, actions});
   }
 
   /** Debounces one reading of the table (cards, amounts, seats): advises once it has been seen twice in a row. */
   advance(read) {
     this.read = read;
     const spot = this.spotFor(read);
-    const key = JSON.stringify([spot.status, spot.shown, spot.reason, spot.inp, spot.assumptions]); // all of it: any change in the spot (a raise arriving) is re-advised
+    const key = JSON.stringify([spot.status, spot.shown, spot.reason, spot.inp, spot.assumptions, spot.opponents]); // all of it: any change in the spot (a raise arriving) is re-advised
     if (key !== this.candidate) { this.candidate = key; return null; } // wait for a second matching frame
     if (key === this.stableKey) return null;
     this.stableKey = key;
     return this.publish(spot);
   }
 
-  spotFor({cards, amounts, seats}) { return buildSpot(cards, amounts, seats, this.settings); }
+  spotFor({cards, amounts, seats, actions}) {
+    return buildSpot(cards, amounts, seats, this.settings, actions && this.applyOverrides(seats, actions));
+  }
+
+  /** The tracker's actions with the person's hand-set seats on top (opponent n = n-th non-hero seat). */
+  applyOverrides(seats, actions) {
+    return actions.map((a, i) => {
+      const s = seats[i];
+      const set = !s.hero && this.overrides.find((o) => Math.hypot(o.x - s.x, o.y - s.y) <= 0.06);
+      return set ? {action: set.action, amount: set.amount, certainty: 'read'} : a;
+    });
+  }
+
+  /** The person says what opponent `n` did (`in`, `fold` or `allin`); re-advises. Throws on anything else. */
+  setOpponent(n, action) {
+    if (!['in', 'fold', 'allin'].includes(action)) throw new Error(`action must be in, fold or allin (got "${action}")`);
+    if (!Number.isInteger(n) || n < 1) throw new Error('opponent must be a number from 1');
+    const last = this.read && this.read.seats.filter((s) => !s.hero)[n - 1];
+    if (!last) throw new Error(`no opponent ${n} on the table`);
+    const rest = this.overrides.filter((o) => Math.hypot(o.x - last.x, o.y - last.y) > 0.06);
+    this.overrides = [...rest, {x: last.x, y: last.y, action, amount: action === 'allin' ? last.stackBefore || last.stack + (last.bet || 0) || 0 : 0}];
+    return this.read ? this.publish(this.spotFor(this.read)) : this.state;
+  }
 
   /**
    * Nothing current can be read (no window, capture failed, window too small): drop the last advice and show
@@ -54,6 +86,7 @@ class Analyzer {
    */
   pause(message) {
     this.read = this.candidate = this.stableKey = null;
+    this.tracker.reset(); this.overrides = [];
     if (this.state.status === 'waiting' && this.state.message === message) return null;
     return (this.state = {status: 'waiting', message, shown: null, at: Date.now()});
   }

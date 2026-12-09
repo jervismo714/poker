@@ -54,3 +54,12 @@ It cannot read everything off the screen yet:
 `lib/windows.js` finds the window (CoreGraphics through `osascript`) and grabs it with `screencapture -l`; `lib/frame.js` cuts pure-black letterbox bars (and `--trim-top`) so the scanner's screen fractions line up; `lib/analyzer.js` scans and debounces; `lib/advice.js` maps the read to the advisor's inputs; `lib/server.js` serves the page and streams state over server-sent events (loopback only).
 
 Tests: `node --test tests/mirror.test.js` (part of the normal advisor suite). The macOS-only parts (window listing and `screencapture`) are not covered by CI.
+
+## Opponent actions (live)
+
+The helper follows the table over frames (`src/actions.js`): who folded (card backs gone; sticky for the hand),
+who bet or raised (chip labels, the first seat to reach the top bet), who called, and who is all-in (a seat whose
+stack figure vanished with a large chip label at its old place). "Check" is shown as "in, no bet". The overlay lists
+each opponent; a seat it cannot read is highlighted and has a dropdown (in / folded / all-in) that applies to the
+current hand only. Not read yet: limpers (1 BB chips look like blinds), the dealer button, and the app's own action
+text on the name plates (no real frame of it yet: send one from `--save-frames`).

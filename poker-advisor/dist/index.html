@@ -228,7 +228,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       <li>It ignores position postflop, stack-to-pot ratio beyond all-in cases, and player history. Treat it as a second opinion, not an oracle.</li>
     </ul>
   </details>
-<footer id="built" data-built="2026-12-09T15:21Z"></footer>
+<footer id="built" data-built="2026-12-09T15:37Z"></footer>
 <footer><a href="../../dashboard/">Training dashboard →</a></footer>
 </main>
 <div class="sheet hidden" id="cardSheet" role="dialog" aria-modal="true" aria-label="Pick a card"><div class="padCard cardCard">
@@ -1719,6 +1719,11 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
 
   const LABEL_MIN_SCORE = 0.75;
   const LABEL_MIN_MARGIN = 0.05;
+  // Mirror frames (about 900px wide) blur the glyphs: "B" scores 0.70 there. A soft read is accepted only on large
+  // glyphs with a clear lead, and the whole label must still spell digits + "BB".
+  const SOFT_MIN_SCORE = 0.65;
+  const SOFT_MIN_MARGIN = 0.08;
+  const SOFT_MIN_HEIGHT = 14;
   const CARD_BACK_MIN_SHARE = 0.25;
   const HERO_BAND_TOP = 0.75; // the hero's plate sits low on every phone layout seen (0.82); opponents at 0.64
   const BACKS_GONE_BELOW = 0.03;
@@ -1732,7 +1737,8 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   /** `{label, ok}` for one glyph of a chip label. */
   function readLabelGlyph(comp, cw) {
     const [[label, score], [, second] = [null, 0]] = Scanner.matchGlyph(Scanner.normalizeGlyph(comp, cw), 'label');
-    return score >= LABEL_MIN_SCORE && score - second >= LABEL_MIN_MARGIN ? label : null;
+    if (score >= LABEL_MIN_SCORE && score - second >= LABEL_MIN_MARGIN) return label;
+    return score >= SOFT_MIN_SCORE && score - second >= SOFT_MIN_MARGIN && height(comp) >= SOFT_MIN_HEIGHT ? label : null;
   }
 
   /**
@@ -1743,6 +1749,8 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     const tall = Math.max(...parts.map(height));
     const big = parts.filter((c) => height(c) >= 0.8 * tall).sort((a, b) => a.x0 - b.x0);
     const small = parts.filter((c) => !big.includes(c));
+    // A fragment outside the glyph run (a split digit) must not be dropped silently: "2.5BB" would read as "5".
+    if (small.some((c) => c.x1 < big[0].x0 || c.x0 > big[big.length - 1].x1)) return null;
     if (big.length < 3 || big.length > 9 || tall < 8) return null;
     const baseline = Math.max(...big.map((c) => c.y1));
     let text = '';
@@ -1824,8 +1832,11 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
         const d = Math.hypot(label.x - (seat.plate.x0 + seat.plate.x1) / 2, label.y - (seat.plate.y0 + seat.plate.y1) / 2);
         if (!best || d < best.d) best = {seat, d};
       }
-      if (best && best.d <= BET_MAX_DISTANCE * img.width && best.seat.bet === null) best.seat.bet = label.value;
+      if (best && best.d <= BET_MAX_DISTANCE * img.width && best.seat.bet === null) { best.seat.bet = label.value; label.taken = true; }
     }
+    // Callers that follow a table over time (the action tracker) also need the labels and the image size.
+    seats.labels = labels;
+    seats.size = {width: img.width, height: img.height};
     return seats;
   }
 
