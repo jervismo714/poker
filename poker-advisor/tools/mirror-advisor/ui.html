@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mirror advisor</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; padding: 14px; font: 15px/1.4 -apple-system, system-ui, sans-serif; background: #12161c; color: #e8ecf1; }
+  #action { font-size: 30px; font-weight: 700; margin: 4px 0; }
+  #action.FOLD { color: #ff7b72; } #action.CALL, #action.CHECK { color: #7ee787; }
+  #action.RAISE, #action.BET, #action.ALLIN { color: #ffa657; }
+  #cards { font-size: 18px; letter-spacing: .04em; color: #9fb0c3; }
+  ul { padding-left: 18px; margin: 8px 0; } li { margin: 2px 0; }
+  small, .muted { color: #8696a8; }
+  .ev { display: flex; justify-content: space-between; max-width: 260px; } .ev.best { font-weight: 600; }
+  .row { display: flex; gap: 8px; margin-top: 12px; align-items: center; }
+  select { background: #1c232d; color: inherit; border: 1px solid #344052; border-radius: 6px; padding: 4px 6px; }
+  #stale { color: #ffa657; display: none; }
+</style></head><body>
+<div id="cards" class="muted">—</div>
+<div id="action"></div>
+<div id="msg" class="muted"></div>
+<ul id="why"></ul><div id="ev"></div>
+<small id="assume"></small>
+<div class="row">
+  <label>You are <select id="position"></select></label>
+  <label>Opponents <select id="profile"><option>normal</option><option>tight</option><option>loose</option></select></label>
+</div>
+<div id="stale">Lost the helper connection. Is it still running?</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const POSITIONS = ['UTG', 'UTG+1', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB'];
+$('position').innerHTML = POSITIONS.map((p) => `<option>${p}</option>`).join('');
+const text = (s) => String(s).replace(/[&<>]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'}[c]));
+function render({state: s, settings}) {
+  $('position').value = settings.position || 'BTN'; $('profile').value = settings.profile || 'normal';
+  $('cards').textContent = s.shown ? `${s.shown.hole}${s.shown.board ? '  |  ' + s.shown.board : ''}` : '—';
+  const ready = s.status === 'ready';
+  $('action').textContent = ready ? s.headline : ''; $('action').className = ready ? s.action.replace('-', '') : '';
+  $('msg').textContent = ready ? '' : s.message || '';
+  $('why').innerHTML = ready ? [...s.why, ...s.notes].map((w) => `<li>${text(w)}</li>`).join('') : '';
+  $('ev').innerHTML = ready ? s.ev.map((r) => `<div class="ev ${r.best ? 'best' : ''}"><span>${text(r.label)}</span><span>${r.bb > 0 ? '+' : ''}${r.bb} BB</span></div>`).join('') : '';
+  $('assume').textContent = ready && s.assumptions.length ? 'Assumed: ' + s.assumptions.join('; ') + '.' : '';
+}
+const push = () => fetch('/config', {method: 'POST', body: JSON.stringify({position: $('position').value, profile: $('profile').value})});
+$('position').onchange = $('profile').onchange = push;
+const es = new EventSource('/events');
+es.onmessage = (e) => { $('stale').style.display = 'none'; render(JSON.parse(e.data)); };
+es.onerror = () => { $('stale').style.display = 'block'; };
+</script></body></html>

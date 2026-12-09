@@ -1,0 +1,76 @@
+// Scans frames and keeps the advice steady: a reading must repeat on two frames in a row before it is
+// advised on (cards flip and chips slide for a moment), and an unchanged reading is not advised twice.
+const {scan} = require('../../../src/scanner.js');
+const amountsReader = require('../../../src/amounts.js');
+const seatsReader = require('../../../src/seats.js');
+const {buildSpot, advise, summarize, POSITIONS, PROFILES} = require('./advice.js');
+
+const WAITING = {status: 'waiting', message: 'Looking for the table…'};
+const MIN_WIDTH = 850; // below this the scanner stops reading hole cards (SCANNER.md probes)
+const CHOICES = {position: POSITIONS, profile: PROFILES};
+
+/** Known setting values, normalised (`loose` / `Loose`, `btn`); throws on anything else so bad input never gets stored. */
+function checkSetting(key, value) {
+  const found = CHOICES[key].find((c) => c.toLowerCase() === String(value).toLowerCase());
+  if (!found) throw new Error(`${key} must be one of ${CHOICES[key].join(', ')} (got "${value}")`);
+  return found;
+}
+
+class Analyzer {
+  /** `settings`: {position, profile, players, iterations}; position and profile can change live via `configure`. */
+  constructor(settings = {}) {
+    this.settings = {iterations: 5000, position: 'BTN', profile: 'normal', ...settings};
+    for (const key of Object.keys(CHOICES)) this.settings[key] = checkSetting(key, this.settings[key]);
+    this.state = WAITING;
+    this.read = null;
+    this.candidate = null;
+    this.stableKey = null;
+  }
+
+  /** Reads one frame; returns the new summary when the advice changed, else null. */
+  analyze(img) {
+    if (img.width < MIN_WIDTH) return this.pause(`Window too small (${img.width}px wide): enlarge the mirror window to at least ${MIN_WIDTH}px (about half the screen height on a Retina Mac).`);
+    const cards = scan(img);
+    return this.advance({cards, amounts: amountsReader.read(img, cards), seats: seatsReader.readSeats(img, cards)});
+  }
+
+  /** Debounces one reading of the table (cards, amounts, seats): advises once it has been seen twice in a row. */
+  advance(read) {
+    this.read = read;
+    const spot = this.spotFor(read);
+    const key = JSON.stringify([spot.status, spot.shown, spot.reason, spot.inp, spot.assumptions]); // all of it: any change in the spot (a raise arriving) is re-advised
+    if (key !== this.candidate) { this.candidate = key; return null; } // wait for a second matching frame
+    if (key === this.stableKey) return null;
+    this.stableKey = key;
+    return this.publish(spot);
+  }
+
+  spotFor({cards, amounts, seats}) { return buildSpot(cards, amounts, seats, this.settings); }
+
+  /**
+   * Nothing current can be read (no window, capture failed, window too small): drop the last advice and show
+   * `message` instead, and forget the reading so the same hand is advised again once frames return.
+   * Returns the new state, or null when it is already showing that message.
+   */
+  pause(message) {
+    this.read = this.candidate = this.stableKey = null;
+    if (this.state.status === 'waiting' && this.state.message === message) return null;
+    return (this.state = {status: 'waiting', message, shown: null, at: Date.now()});
+  }
+
+  publish(spot) {
+    const advice = spot.status === 'ready' ? advise(spot, this.settings) : null;
+    this.state = {...summarize(spot, advice), at: Date.now()};
+    return this.state;
+  }
+
+  /** Applies new position/profile to the last reading and re-advises. Throws, changing nothing, on an unknown value. */
+  configure(patch) {
+    const next = {...this.settings};
+    for (const key of Object.keys(CHOICES)) if (key in patch) next[key] = checkSetting(key, patch[key]);
+    this.settings = next;
+    return this.read ? this.publish(this.spotFor(this.read)) : this.state;
+  }
+}
+
+module.exports = {Analyzer, checkSetting, MIN_WIDTH};
