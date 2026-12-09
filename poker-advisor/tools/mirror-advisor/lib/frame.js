@@ -38,16 +38,18 @@ function contentRange(img, horizontal) {
 }
 
 /**
- * Crops black bars off all four sides, then `trimTop` more pixels from the top (the title bar, which is
- * not black). Returns the original image when nothing sensible is left.
+ * Cuts `trimTop` pixels (the title bar, which is not black) off the top first, then the black letterbox bars
+ * on all four sides, so bars survive nowhere. Returns the image itself when nothing needs cutting and the
+ * original when nothing sensible would be left.
  */
 function prepareFrame(img, {trimTop = 0} = {}) {
-  const [y0, y1] = contentRange(img, true);
-  const [x0, x1] = contentRange(img, false);
-  const top = Math.min(y0 + trimTop, y1 - 1);
-  const box = {x: x0, y: top, w: x1 - x0, h: y1 - top};
-  if (box.w < img.width * 0.2 || box.h < img.height * 0.2) return img;
-  return box.x === 0 && box.y === 0 && box.w === img.width && box.h === img.height ? img : crop(img, box);
+  const cut = Math.min(Math.max(0, Math.round(trimTop)), Math.floor(img.height * 0.5));
+  const base = cut ? crop(img, {x: 0, y: cut, w: img.width, h: img.height - cut}) : img;
+  const [y0, y1] = contentRange(base, true);
+  const [x0, x1] = contentRange(base, false);
+  const box = {x: x0, y: y0, w: x1 - x0, h: y1 - y0};
+  if (box.w < base.width * 0.2 || box.h < base.height * 0.2) return base;
+  return box.x === 0 && box.y === 0 && box.w === base.width && box.h === base.height ? base : crop(base, box);
 }
 
 /** Cheap fingerprint of a frame (sampled pixels) so unchanged frames are not re-scanned. */

@@ -2,15 +2,25 @@
 // advised on (cards flip and chips slide for a moment), and an unchanged reading is not advised twice.
 const {scan} = require('../../../src/scanner.js');
 const amountsReader = require('../../../src/amounts.js');
-const {buildSpot, advise, summarize} = require('./advice.js');
+const seatsReader = require('../../../src/seats.js');
+const {buildSpot, advise, summarize, POSITIONS, PROFILES} = require('./advice.js');
 
 const WAITING = {status: 'waiting', message: 'Looking for the table…'};
-const SETTINGS = ['position', 'profile'];
+const MIN_WIDTH = 850; // below this the scanner stops reading hole cards (SCANNER.md probes)
+const CHOICES = {position: POSITIONS, profile: PROFILES};
+
+/** Known setting values, normalised (`loose` / `Loose`, `btn`); throws on anything else so bad input never gets stored. */
+function checkSetting(key, value) {
+  const found = CHOICES[key].find((c) => c.toLowerCase() === String(value).toLowerCase());
+  if (!found) throw new Error(`${key} must be one of ${CHOICES[key].join(', ')} (got "${value}")`);
+  return found;
+}
 
 class Analyzer {
   /** `settings`: {position, profile, players, iterations}; position and profile can change live via `configure`. */
   constructor(settings = {}) {
-    this.settings = {iterations: 5000, ...settings};
+    this.settings = {iterations: 5000, position: 'BTN', profile: 'normal', ...settings};
+    for (const key of Object.keys(CHOICES)) this.settings[key] = checkSetting(key, this.settings[key]);
     this.state = WAITING;
     this.read = null;
     this.candidate = null;
@@ -19,14 +29,28 @@ class Analyzer {
 
   /** Reads one frame; returns the new summary when the advice changed, else null. */
   analyze(img) {
+    if (img.width < MIN_WIDTH) return this.pause(`Window too small (${img.width}px wide): enlarge the mirror window to at least ${MIN_WIDTH}px (about half the screen height on a Retina Mac).`);
     const cards = scan(img);
-    this.read = {cards, amounts: amountsReader.read(img, cards)};
-    const spot = buildSpot(cards, this.read.amounts, this.settings);
+    this.read = {cards, amounts: amountsReader.read(img, cards), seats: seatsReader.readSeats(img, cards)};
+    const spot = this.spotFor(this.read);
     const key = JSON.stringify([spot.status, spot.shown, spot.reason, spot.inp && [spot.inp.pot, spot.inp.toCall, spot.inp.stack, spot.inp.players, spot.inp.opponents]]);
     if (key !== this.candidate) { this.candidate = key; return null; } // wait for a second matching frame
     if (key === this.stableKey) return null;
     this.stableKey = key;
     return this.publish(spot);
+  }
+
+  spotFor({cards, amounts, seats}) { return buildSpot(cards, amounts, seats, this.settings); }
+
+  /**
+   * Nothing current can be read (no window, capture failed, window too small): drop the last advice and show
+   * `message` instead, and forget the reading so the same hand is advised again once frames return.
+   * Returns the new state, or null when it is already showing that message.
+   */
+  pause(message) {
+    this.read = this.candidate = this.stableKey = null;
+    if (this.state.status === 'waiting' && this.state.message === message) return null;
+    return (this.state = {status: 'waiting', message, shown: null, at: Date.now()});
   }
 
   publish(spot) {
@@ -35,12 +59,13 @@ class Analyzer {
     return this.state;
   }
 
-  /** Applies new position/profile to the last reading and re-advises. */
+  /** Applies new position/profile to the last reading and re-advises. Throws, changing nothing, on an unknown value. */
   configure(patch) {
-    for (const k of SETTINGS) if (typeof patch[k] === 'string') this.settings[k] = patch[k];
-    if (!this.read) return this.state;
-    return this.publish(buildSpot(this.read.cards, this.read.amounts, this.settings));
+    const next = {...this.settings};
+    for (const key of Object.keys(CHOICES)) if (key in patch) next[key] = checkSetting(key, patch[key]);
+    this.settings = next;
+    return this.read ? this.publish(this.spotFor(this.read)) : this.state;
   }
 }
 
-module.exports = {Analyzer};
+module.exports = {Analyzer, checkSetting, MIN_WIDTH};

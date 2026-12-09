@@ -3,12 +3,12 @@ const assert = require('node:assert');
 const http = require('http');
 const path = require('path');
 const {decodePng} = require('./png.js');
-const {decodePngBuffer} = require('../tools/mirror-advisor/lib/png.js');
+const {decodePngBuffer} = require('../src/png.js');
 const {encodePng} = require('../tools/mirror-advisor/lib/pngenc.js');
 const {prepareFrame, fingerprint} = require('../tools/mirror-advisor/lib/frame.js');
 const {pickWindow} = require('../tools/mirror-advisor/lib/windows.js');
 const {buildSpot} = require('../tools/mirror-advisor/lib/advice.js');
-const {Analyzer} = require('../tools/mirror-advisor/lib/analyzer.js');
+const {Analyzer, MIN_WIDTH} = require('../tools/mirror-advisor/lib/analyzer.js');
 const {startServer} = require('../tools/mirror-advisor/lib/server.js');
 const {scan} = require('../src/scanner.js');
 
@@ -40,6 +40,11 @@ test('prepareFrame cuts letterbox bars and the title bar, so the scanner reads t
   assert.deepStrictEqual(names(board), ['3c', '5s', 'As', '3s']);
 });
 
+test('trimTop is applied before the bar crop, so side bars go even when the title bar is tall', () => {
+  const cropped = prepareFrame(inWindow(TABLE, {title: 300}), {trimTop: 300});
+  assert.strictEqual(`${cropped.width}x${cropped.height}`, `${TABLE.width}x${TABLE.height}`);
+});
+
 test('prepareFrame leaves a frame without bars alone and keeps the fingerprint stable', () => {
   assert.ok(prepareFrame(TABLE) === TABLE, 'the app\'s own dark header is not cut off');
   assert.strictEqual(fingerprint(TABLE), fingerprint(TABLE));
@@ -54,15 +59,33 @@ test('pickWindow prefers a portrait QuickTime window and honours --window', () =
   assert.strictEqual(pickWindow([list[0]]), null);
 });
 
+const card = (rank, suit) => ({rank, suit});
+const seat = (o) => ({hero: false, hasCards: true, backsUnclear: false, bet: null, stack: 100, ...o});
+const BB = (value) => ({value, unit: 'BB'});
+
 test('buildSpot waits for readable cards and withholds advice when postflop amounts are missing', () => {
-  const card = (rank, suit) => ({rank, suit});
   const none = {pot: null, toCall: null, hero: null, others: []};
-  assert.strictEqual(buildSpot({hole: [], board: []}, none).status, 'waiting');
-  assert.strictEqual(buildSpot({hole: [card('A', 'h'), card(null, null)], board: []}, none).status, 'waiting');
+  assert.strictEqual(buildSpot({hole: [], board: []}, none, []).status, 'waiting');
+  assert.strictEqual(buildSpot({hole: [card('A', 'h'), card(null, null)], board: []}, none, []).status, 'waiting');
   const flop = {hole: [card('A', 'h'), card('K', 'h')], board: [card('2', 'c'), card('7', 'd'), card('9', 's')]};
-  assert.match(buildSpot(flop, none).reason, /pot.*bet to call.*your stack/);
-  const spot = buildSpot(flop, {pot: {value: 6, unit: 'BB'}, toCall: {value: 2, unit: 'BB'}, hero: {value: 90, unit: 'BB'}, others: [{value: 80, unit: 'BB'}]});
-  assert.deepStrictEqual([spot.status, spot.kind, spot.inp.opponents, spot.inp.pot], ['ready', 'postflop', 1, 6]);
+  assert.match(buildSpot(flop, none, []).reason, /pot.*bet to call.*your stack/);
+});
+
+test('postflop opponents are the seats still holding cards, not every seat at the table', () => {
+  const flop = {hole: [card('A', 'h'), card('K', 'h')], board: [card('2', 'c'), card('7', 'd'), card('9', 's')]};
+  const amounts = {pot: BB(6), toCall: BB(2), hero: BB(90), others: [BB(1), BB(1), BB(1), BB(1), BB(1)]};
+  const seats = [seat({hero: true}), seat({bet: 2}), seat({hasCards: false}), seat({hasCards: false}), seat({hasCards: false}), seat({hasCards: false})];
+  const spot = buildSpot(flop, amounts, seats);
+  assert.deepStrictEqual([spot.status, spot.kind, spot.inp.opponents, spot.inp.pot, spot.inp.toCall], ['ready', 'postflop', 1, 6, 2]);
+});
+
+test('preflop: the small blind in an unopened pot is not facing a limp', () => {
+  const hole = [card('A', 'h'), card('9', 'h')];
+  const seats = [seat({hero: true}), seat({bet: 1})];
+  const spot = buildSpot({hole, board: []}, {pot: null, toCall: BB(0.5), hero: BB(100), others: [BB(100)]}, seats, {position: 'SB/BTN'});
+  assert.strictEqual(spot.inp.facing, 'none');
+  const limped = buildSpot({hole, board: []}, {pot: null, toCall: BB(0.5), hero: BB(100), others: [BB(100)]}, [seat({hero: true}), seat({bet: 3})]);
+  assert.strictEqual(limped.inp.facing, 'raise');
 });
 
 test('Analyzer advises only after a reading repeats, and re-advises when the position changes', () => {
@@ -74,8 +97,38 @@ test('Analyzer advises only after a reading repeats, and re-advises when the pos
   assert.strictEqual(first.shown.hole, 'Qs Td');
   assert.strictEqual(analyzer.analyze(preflop), null); // unchanged: not advised twice
   const moved = analyzer.configure({position: 'UTG'});
-  assert.match(moved.assumptions.join(' '), /UTG|BB|SB|BTN|HJ|CO|LJ/);
+  assert.match(moved.assumptions.join(' '), /you are SB\/BTN/); // heads-up: no UTG seat, falls back to the button
   assert.strictEqual(moved.street, 'preflop');
+});
+
+test('an unknown profile or position is rejected and changes nothing, so advice keeps working', () => {
+  assert.throws(() => new Analyzer({profile: 'bogus'}), /profile must be one of/);
+  const preflop = decodePng(path.join(__dirname, 'fixtures', 'clubgg-QsTd-preflop.png'));
+  const analyzer = new Analyzer({iterations: 300});
+  analyzer.analyze(preflop); analyzer.analyze(preflop);
+  assert.throws(() => analyzer.configure({profile: 'bogus'}), /profile must be one of/);
+  assert.throws(() => analyzer.configure({position: 'DEALER'}), /position must be one of/);
+  assert.deepStrictEqual([analyzer.settings.profile, analyzer.settings.position], ['normal', 'BTN']);
+  assert.strictEqual(analyzer.configure({profile: 'Loose'}).status, 'ready');
+  assert.strictEqual(analyzer.settings.profile, 'loose');
+});
+
+test('pause drops the old advice, and the same hand is advised again when frames return', () => {
+  const preflop = decodePng(path.join(__dirname, 'fixtures', 'clubgg-QsTd-preflop.png'));
+  const analyzer = new Analyzer({iterations: 300});
+  analyzer.analyze(preflop);
+  assert.strictEqual(analyzer.analyze(preflop).status, 'ready');
+  const paused = analyzer.pause('Window closed');
+  assert.deepStrictEqual([paused.status, paused.message, paused.shown], ['waiting', 'Window closed', null]);
+  assert.strictEqual(analyzer.pause('Window closed'), null);
+  assert.strictEqual(analyzer.configure({position: 'BB'}).status, 'waiting'); // nothing stale is re-advised
+  analyzer.analyze(preflop);
+  assert.strictEqual(analyzer.analyze(preflop).status, 'ready');
+});
+
+test('a window narrower than the scanner can read asks to be enlarged', () => {
+  const small = {width: MIN_WIDTH - 1, height: 1800, data: new Uint8ClampedArray((MIN_WIDTH - 1) * 1800 * 4)};
+  assert.match(new Analyzer().analyze(small).message, /Window too small/);
 });
 
 test('overlay server: serves the page, streams state, rejects settings from other origins', async () => {
@@ -94,7 +147,10 @@ test('overlay server: serves the page, streams state, rejects settings from othe
   try {
     assert.match((await request('GET', '/')).text, /Mirror advisor/);
     assert.match((await request('GET', '/events')).text, /"status":"waiting"/);
+    assert.strictEqual((await request('GET', '/', {host: 'evil.example'})).status, 403);
     assert.strictEqual((await request('POST', '/config', {origin: 'http://evil.example'}, '{}')).status, 403);
+    const bad = await request('POST', '/config', {origin: `http://127.0.0.1:${port}`}, '{"profile":"nope"}');
+    assert.deepStrictEqual([bad.status, analyzer.settings.profile], [400, 'normal']);
     assert.strictEqual((await request('POST', '/config', {origin: `http://127.0.0.1:${port}`}, '{"position":"CO"}')).status, 204);
     assert.strictEqual(analyzer.settings.position, 'CO');
   } finally {

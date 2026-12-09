@@ -1,6 +1,10 @@
 // Turns what the scanner read from a table (cards + amounts in big blinds) into the advisor's inputs and
 // advice. Everything the screen does not show (position, who raised) is an assumption, listed in the result.
 const C = require('../../../src/core.js');
+const Table = require('../../../src/table.js');
+
+const POSITIONS = ['UTG', 'UTG+1', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB'];
+const PROFILES = Object.keys(C.PROFILES);
 
 const BB_ONLY = (x) => (x && x.unit === 'BB' ? x.value : null);
 const known = (cards) => cards.length > 0 && cards.every((c) => c.rank && c.suit);
@@ -17,17 +21,19 @@ function pickPosition(players, wanted) {
   return {index: btn, name: names[btn]};
 }
 
-function preflopFacing(toCall, posted) {
-  if (!toCall) return {facing: 'none', limpers: 0};
-  if (toCall <= 1) return {facing: 'limp', limpers: 1};
-  return {facing: 'raise', callers: 0, raiseTo: toCall + posted};
+/** What the opponents' chips and card backs imply, exactly as the page derives it from a scan: `{opps, facing...}` or `{opps, toCall}`; null when nobody is left in. */
+function readTable(seats, postflop) {
+  const hero = seats.find((s) => s.hero);
+  const actions = Table.defaultActions(seats, {postflop});
+  return Table.deriveInputs(seats, actions, {postflop, heroBet: (hero && hero.bet) || 0});
 }
 
 /**
  * `{status, ...}`: 'waiting' (cards not readable yet), 'partial' (cards read but an amount is missing, no advice),
- * or 'ready' with `inp` and `kind` for core's advice functions. `opts`: position, profile, players, opponents.
+ * or 'ready' with `inp` and `kind` for core's advice functions. `seats` is `PokerSeats.readSeats` output: who still
+ * holds cards and who has bet decide the pot's story, as on the page. `opts`: position, profile, players.
  */
-function buildSpot(scan, amounts, opts = {}) {
+function buildSpot(scan, amounts, seats, opts = {}) {
   const hole = scan.hole, board = scan.board.filter((c) => c.rank || c.suit);
   if (hole.length !== 2) return {status: 'waiting', reason: 'No hand found. Is the table on screen?'};
   if (!known(hole)) return {status: 'waiting', reason: `Reading your hand… (${label(hole)})`};
@@ -36,31 +42,29 @@ function buildSpot(scan, amounts, opts = {}) {
   }
   const assumptions = [];
   const heroStack = BB_ONLY(amounts.hero);
-  const others = heroStack !== null ? amounts.others.length : null;
-  const players = clamp(others !== null ? others + 1 : opts.players ?? 6, 2, 10);
-  if (others === null) assumptions.push(`${players} players (stack row not read)`);
+  const seated = heroStack !== null && seats.some((s) => s.hero);
+  const players = clamp(seated ? seats.length : opts.players ?? 6, 2, 10);
+  if (!seated) assumptions.push(`${players} players (stack row not read)`);
   const stack = heroStack ?? 100;
   if (heroStack === null) assumptions.push('stack 100BB (not read)');
   const toCall = BB_ONLY(amounts.toCall);
   const common = {hole: toInts(hole), profile: opts.profile || 'normal'};
   const shown = {hole: label(hole), board: label(board)};
+  const derived = seated ? readTable(seats, board.length > 0) : null;
 
   if (!board.length) {
     const pos = pickPosition(players, opts.position);
     assumptions.push(`you are ${pos.name} (the table's dealer button is not read)`);
-    const posted = pos.name === 'BB' ? 1 : pos.name.startsWith('SB') ? 0.5 : 0;
-    if (toCall === null) assumptions.push('no bet to call (call button not read)');
-    const inp = {...common, players, posIndex: pos.index, bb: 1, stack, ...preflopFacing(toCall || 0, posted)};
-    return {status: 'ready', kind: 'preflop', inp, assumptions, shown};
+    const {opps, ...facing} = derived || {facing: 'none'};
+    return {status: 'ready', kind: 'preflop', inp: {...common, players, posIndex: pos.index, bb: 1, stack, ...facing}, assumptions, shown};
   }
 
   const pot = BB_ONLY(amounts.pot);
-  const missing = [pot === null && 'pot', toCall === null && 'bet to call', heroStack === null && 'your stack'].filter(Boolean);
+  const missing = [pot === null && 'pot', toCall === null && 'bet to call', !seated && 'your stack'].filter(Boolean);
   if (missing.length) return {status: 'partial', reason: `Cards read; could not read the ${missing.join(', ')}.`, shown};
-  const inp = {
-    ...common, board: toInts(board), opponents: clamp(others, 1, 9), pot: Math.max(pot, toCall), toCall, stack,
-    preflopRaised: opts.preflopRaised ?? true,
-  };
+  const opponents = clamp(derived ? derived.opps : 1, 1, 9);
+  if (!derived) assumptions.push('1 opponent (no one seen holding cards)');
+  const inp = {...common, board: toInts(board), opponents, pot: Math.max(pot, toCall), toCall, stack, preflopRaised: opts.preflopRaised ?? true};
   assumptions.push(`pre-flop was ${inp.preflopRaised ? 'raised' : 'limped'} (not tracked)`);
   return {status: 'ready', kind: 'postflop', inp, assumptions, shown};
 }
@@ -88,4 +92,4 @@ function summarize(spot, advice) {
   };
 }
 
-module.exports = {buildSpot, advise, summarize, pickPosition};
+module.exports = {buildSpot, advise, summarize, pickPosition, POSITIONS, PROFILES};

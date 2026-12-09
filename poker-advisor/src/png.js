@@ -1,4 +1,4 @@
-// Minimal PNG decoder: 8-bit RGB/RGBA, non-interlaced (what `screencapture` and the test fixtures produce).
+// Minimal PNG decoder (Node only, not inlined into the page): 8-bit RGB/RGBA, non-interlaced. Used by the mirror helper and the tests.
 const zlib = require('zlib');
 
 const paeth = (a, b, c) => {

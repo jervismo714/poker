@@ -5,12 +5,12 @@ const {execFile} = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const {decodePngBuffer} = require('./png.js');
+const {decodePngBuffer} = require('../../../src/png.js');
 
 const LIST_SCRIPT = `
 ObjC.import('CoreGraphics');
 const flags = $.kCGWindowListOptionOnScreenOnly | $.kCGWindowListExcludeDesktopElements;
-const raw = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(flags, $.kCGNullWindowID)));
+const raw = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(flags, 0)));
 JSON.stringify(raw.map((w) => ({
   id: w.kCGWindowNumber, owner: w.kCGWindowOwnerName || '', title: w.kCGWindowName || '',
   layer: w.kCGWindowLayer, w: w.kCGWindowBounds.Width, h: w.kCGWindowBounds.Height,

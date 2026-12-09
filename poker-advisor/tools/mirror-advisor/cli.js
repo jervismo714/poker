@@ -4,10 +4,10 @@
 const fs = require('fs');
 const path = require('path');
 const {execFile} = require('child_process');
-const {decodePngBuffer} = require('./lib/png.js');
+const {decodePngBuffer} = require('../../src/png.js');
 const {prepareFrame, fingerprint} = require('./lib/frame.js');
 const {encodePng} = require('./lib/pngenc.js');
-const {Analyzer} = require('./lib/analyzer.js');
+const {Analyzer, checkSetting} = require('./lib/analyzer.js');
 const {startServer} = require('./lib/server.js');
 const windows = require('./lib/windows.js');
 
@@ -15,7 +15,7 @@ const HELP = `Usage: node tools/mirror-advisor/cli.js [options]
   --window TEXT     mirrored window to read: part of the app or window name (default: auto-detect QuickTime / AirPlay)
   --list            list on-screen windows and exit
   --image FILE      advise on one PNG screenshot and exit (no Mac capture needed)
-  --interval MS     time between captures (default 500)
+  --interval MS     time between captures (default 500, at least 100)
   --trim-top PX     extra pixels to cut off the top of the window (title bar), default 0
   --position NAME   your seat: UTG, UTG+1, LJ, HJ, CO, BTN, SB or BB (default BTN; can be changed on the page)
   --profile NAME    opponents: tight, normal or loose (default normal)
@@ -37,6 +37,9 @@ function parseArgs(argv) {
     } else throw new Error(`unknown option ${argv[i]}`);
   }
   if (![opts.interval, opts.trimTop, opts.port].every(Number.isFinite)) throw new Error('numbers expected for --interval, --trim-top, --port');
+  opts.interval = Math.max(opts.interval, 100);
+  opts.position = checkSetting('position', opts.position);
+  opts.profile = checkSetting('profile', opts.profile);
   return opts;
 }
 
@@ -54,35 +57,47 @@ async function runOnce(file, opts) {
   console.log(JSON.stringify(state, null, 2));
 }
 
+const PICK_REFRESH_MS = 5000;
+
 async function runLive(opts) {
   const analyzer = new Analyzer({position: opts.position, profile: opts.profile});
-  const {broadcast, url} = await startServer(analyzer, opts.port);
+  const {broadcast, url} = await startServer(analyzer, opts.port).catch((err) => {
+    throw new Error(err.code === 'EADDRINUSE' ? `Port ${opts.port} is busy (is another mirror-advisor running?). Use --port.` : err.message);
+  });
   console.log(`Overlay: ${url}`);
   if (opts.open) execFile('open', ['-na', 'Google Chrome', '--args', `--app=${url}`, '--window-size=380,520'], () => execFile('open', [url], () => {}));
   if (opts.saveFrames) fs.mkdirSync(opts.saveFrames, {recursive: true});
 
-  let last = '', announced = '', saved = 0;
+  let last = '', announced = '', saved = 0, win = null, pickedAt = 0;
+  // Nothing current can be read: show why (and never the old advice) on the page and in the terminal once.
+  const stale = (message) => {
+    last = ''; win = null;
+    const state = analyzer.pause(message);
+    if (state) broadcast(state);
+    if (message !== announced) { announced = message; console.log(message); }
+  };
   for (;;) {
     try {
-      const win = windows.pickWindow(await windows.listWindows(), opts.window);
-      if (!win) {
-        const message = 'No mirrored iPhone window found. Start QuickTime (File > New Movie Recording, pick your iPhone) or AirPlay to this Mac.';
-        if (message !== announced) { announced = message; console.log(message); broadcast({...analyzer.state, status: 'waiting', message, shown: null}); }
-      } else {
-        const raw = await windows.captureWindow(win.id);
-        const img = prepareFrame(raw, {trimTop: opts.trimTop});
+      if (!win || Date.now() - pickedAt > PICK_REFRESH_MS) {
+        const found = windows.pickWindow(await windows.listWindows(), opts.window);
+        pickedAt = Date.now();
+        if (found && (!win || found.id !== win.id)) console.log(`Reading window ${found.id}: ${found.owner} "${found.title}" (${found.w}x${found.h}). Use --window to pick another.`);
+        win = found;
+      }
+      if (!win) stale('No mirrored iPhone window found. Start QuickTime (File > New Movie Recording, pick your iPhone) or AirPlay to this Mac.');
+      else {
+        const img = prepareFrame(await windows.captureWindow(win.id), {trimTop: opts.trimTop});
+        announced = '';
         const print = fingerprint(img);
         if (print !== last) {
           last = print;
           if (opts.saveFrames) savePng(opts.saveFrames, img, saved++);
           const state = analyzer.analyze(img);
           if (state) { broadcast(state); console.log(describe(state)); }
-          announced = '';
         }
       }
     } catch (err) {
-      const message = `${err.message}${/not authorized|could not create image/i.test(err.message) ? ' (grant Screen Recording to your terminal: System Settings > Privacy & Security)' : ''}`;
-      if (message !== announced) { announced = message; console.error(message); }
+      stale(`${err.message}${/not authorized|could not create image/i.test(err.message) ? ' (grant Screen Recording to the app running this: System Settings > Privacy & Security)' : ''}`);
     }
     await new Promise((resolve) => setTimeout(resolve, opts.interval));
   }
@@ -91,6 +106,7 @@ async function runLive(opts) {
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   if (opts.help) return console.log(HELP);
+  if (!opts.image && process.platform !== 'darwin') throw new Error('Live capture needs macOS. Elsewhere, use --image FILE.png to advise on a screenshot.');
   if (opts.list) return (await windows.listWindows()).filter((w) => w.layer === 0).forEach((w) => console.log(`${w.id}\t${w.owner}\t${w.title}\t${w.w}x${w.h}`));
   if (opts.image) return runOnce(opts.image, opts);
   return runLive(opts);

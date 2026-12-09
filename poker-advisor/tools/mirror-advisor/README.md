@@ -14,10 +14,10 @@ Needs Node 18+ (`node -v`; `brew install node` if missing). No packages to insta
 
 ## One-time Mac setup
 
-1. **Screen Recording permission** for the terminal you run it from: System Settings > Privacy & Security > Screen & System Audio Recording > turn on Terminal (or iTerm), then restart the terminal. Without it the helper cannot see window titles or pixels.
+1. **Screen Recording permission** for the app you run it from (Terminal, iTerm, or the terminal inside VS Code or Warp): System Settings > Privacy & Security > Screen & System Audio Recording > turn it on, then quit and reopen that app. Without it the helper cannot see window titles or pixels, and `--window` by title finds nothing. macOS 15 asks again every so often; allow it again.
 2. **Mirror the iPhone**, either way:
-   - **QuickTime over USB (most reliable, sharpest):** plug in the iPhone, tap Trust. In QuickTime Player choose File > New Movie Recording, click the arrow next to the red button and pick your iPhone as the camera (and microphone). Leave the window visible (it can be small, but the bigger the sharper the card corners).
-   - **AirPlay to the Mac (wireless):** Mac on macOS 12+, System Settings > General > AirDrop & Handoff > AirPlay Receiver on. On the iPhone: Control Center > Screen Mirroring > your Mac. If the window is not auto-detected, run `--list` and pass part of its name with `--window`.
+   - **QuickTime over USB (most reliable, sharpest):** plug in the iPhone, tap Trust. In QuickTime Player choose File > New Movie Recording, click the arrow next to the red button and pick your iPhone as the camera (and microphone). Keep the iPhone unlocked, and keep the window visible and **big enough**: the scanner cannot read your cards below about 850 px of capture width, which is roughly half the screen height on a Retina Mac (twice that on a non-Retina screen). The helper tells you "Window too small" instead of guessing. Move the mouse pointer off the window: QuickTime's title bar and record controls cover the picture while it is over it.
+   - **AirPlay to the Mac (wireless):** needs a Mac that supports AirPlay Receiver (2018 or newer MacBook Pro/Air, M-series) on macOS 12+, both devices on the same Wi-Fi. System Settings > General > AirDrop & Handoff > AirPlay Receiver on, and "Allow AirPlay for" must include your phone. On the iPhone: Control Center > Screen Mirroring > your Mac. If the window is not auto-detected, run `--list` and pass part of its name with `--window`.
 3. Keep the mirrored window **on screen and not covered or minimised** (macOS only captures windows that are visible). Hold the phone in portrait with the table showing.
 
 ## What it shows
@@ -26,13 +26,14 @@ Your hand and board as read, then the advisor's action, why, rough EV per action
 
 It cannot read everything off the screen yet:
 - **Your seat** (dealer button) is not read: pick it in the overlay (default BTN). Preflop advice depends on it.
-- **Pre-flop action** is guessed from the call amount (nothing = open, 1BB = limp, more = a raise). Post-flop assumes the pot was raised.
+- **Who is still in, and who bet,** comes from the seat reader (card backs and chip labels), the same way the web page reads a screenshot. Players it cannot see cards for count as folded. Post-flop assumes the pot was raised.
 - **Postflop advice is withheld** unless the pot, the bet to call and your stack were all read; you see "could not read the pot" instead of a guess.
+- When the window disappears, capture fails, or the window is too small, the page says so and shows no advice rather than the last hand's.
 - It only works for the portrait ClubGG-style layout the scanner was built on.
 
 ## Options
 
-`--window TEXT`, `--list`, `--interval MS` (500), `--trim-top PX` (cuts the window's title bar off the top; start with 0, try 56 on a Retina Mac if cards are missed), `--position`, `--profile`, `--port`, `--open`, `--help`.
+`--window TEXT`, `--list`, `--interval MS` (500, at least 100), `--trim-top PX` (cuts that many pixels off the top before the black bars are cropped; for a window title bar that is part of the capture, about 56 on a Retina Mac. Start with 0: if QuickTime draws its title bar over the picture, cutting would remove real table), `--position` (UTG, UTG+1, LJ, HJ, CO, BTN, SB, BB), `--profile` (tight, normal, loose), `--port`, `--open`, `--help`.
 
 - `--image FILE.png` advises on one screenshot and exits. It runs anywhere, with no mirroring.
 - `--save-frames DIR` keeps every changed frame as a PNG. If the helper misreads a hand, send that frame: every misread becomes a scanner test fixture (see `SCANNER.md`).
