@@ -103,6 +103,13 @@ details{font-size:16px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
 .seat.fold img{opacity:.45}.seat.hero{border-color:var(--accent);min-height:0;pointer-events:none;z-index:0}
 button.seat{z-index:1}
 .seat .act.act-fold{color:var(--bad)}.seat .act.act-in{color:var(--dim)}.seat .act.act-call{color:var(--warn)}.seat .act.act-raise,.seat .act.act-allin{color:var(--good)}
+.ev{margin-top:14px}
+.ev h3{margin:0 0 4px;font-size:16px;color:var(--dim);font-weight:600}
+.evRow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;margin-top:6px;border-radius:10px;border:2px solid transparent;background:var(--field);font-size:18px}
+.evRow span small{display:block;font-size:13px;color:var(--dim)}
+.evRow b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.evRow.best{border-color:var(--good)}.evRow.best b{color:var(--good)}
+.evRow.down b{color:var(--bad)}.evRow.up b{color:var(--warn)}.evRow.flat b{color:var(--dim)}
 .seatActs{display:grid;gap:10px;margin-top:10px}
 #seatSizes{margin-top:12px}
 .seatActs button{min-height:60px;border-radius:12px;border:2px solid var(--line);background:var(--field);font-size:19px;font-weight:600}
@@ -127,6 +134,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     <div id="headline"></div><div id="sub"></div>
     <div id="stats" class="stats"></div>
     <div id="bar"></div>
+    <div id="ev" class="ev"></div>
     <ul id="why"></ul>
   </section>
   <div id="hint">Scan a screenshot to enter your cards.</div>
@@ -214,6 +222,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       <li>"Tight / Normal / Loose" sets how wide I assume opponents' ranges are; the exact percentages are in <code>PROFILES</code> in the source.</li>
       <li>Postflop equity is Monte Carlo against those ranges. An opponent who bet is narrowed to hands that would plausibly bet that size; callers are not narrowed.</li>
       <li>"Scan screenshot" finds your hand and the board on a portrait table screenshot, reads each rank from the card corner and each suit from its colour (four-colour decks) or corner pip shape (two-colour decks), and fills them in. You are asked only for cards it could not read. You can also paste a screenshot (Ctrl+V).</li>
+      <li>Expected values are a rough model in big blinds, measured against folding now (chips already in the pot are sunk): call = equity × pot after the call − price; a bet or raise adds the chance everyone still in the hand folds (at most half of each player, less for big bets), a chance of being re-raised, and the equity against the stronger hands that call. Rake is ignored. They ignore later streets, position and how well each hand realises its equity, and the suggestion comes from the rules above, so the model can rate another action higher; it says so when it does. The trained-bot panel's own numbers are not included.</li>
       <li>It ignores position postflop, stack-to-pot ratio beyond all-in cases, and player history. Treat it as a second opinion, not an oracle.</li>
     </ul>
   </details>
@@ -516,19 +525,38 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     timer = setTimeout(() => {
       const players = clampInt(state.players, 2, 10);
       const common = { hole: state.hole, profile: state.profile };
-      let res, notes = [];
+      let res, evs, notes = [];
       if (n === 0) {
         const inp = { ...common, players, posIndex: state.posIndex, bb: Math.max(state.bb, 1), stack: Math.max(state.stack, 1), facing: state.facing, limpers: state.limpers, callers: state.callers, raiseTo: state.raiseTo };
         res = C.preflopAdvice(inp);
         notes = C.preflopEquityNotes(inp);
+        evs = C.preflopEVs(inp, res);
       } else {
-        res = C.postflopAdvice({ ...common, board, opponents: clampInt(state.opps, 1, 9), pot: state.potIncl ? Math.max(state.pot, state.toCall, 0) : Math.max(state.pot, 0) + Math.max(state.toCall, 0), toCall: Math.max(state.toCall, 0), stack: Math.max(state.stack, 1), preflopRaised: state.raised });
+        const inp = { ...common, board, opponents: clampInt(state.opps, 1, 9), pot: state.potIncl ? Math.max(state.pot, state.toCall, 0) : Math.max(state.pot, 0) + Math.max(state.toCall, 0), toCall: Math.max(state.toCall, 0), stack: Math.max(state.stack, 1), preflopRaised: state.raised };
+        res = C.postflopAdvice(inp);
+        evs = C.postflopEVs(inp, res);
       }
-      if (mine === token) show(res, notes);
+      if (mine === token) show(res, notes, evs);
     }, 30);
   }
 
-  function show(res, notes) {
+  /** Expected value of each action in big blinds: the suggested one in absolute terms, the rest as the difference to it. */
+  function renderEV(evs) {
+    const box = $('ev');
+    if (!evs || evs.rows.length < 2) { box.innerHTML = ''; return; }
+    const bb = Math.max(state.bb, 1), sign = (x) => (x < 0 ? '−' : '+') + Math.abs(x).toFixed(1);
+    const base = evs.baseline ? evs.rows.find((r) => r.key === evs.baseline).ev : null;
+    box.innerHTML = '<h3>Expected value (rough estimate, BB)</h3>' + evs.rows.map((r) => {
+      const isBase = r.key === evs.baseline, d = base === null ? null : (r.ev - base) / bb;
+      const cls = isBase ? 'best' : d === null ? 'flat' : d < -0.05 ? 'down' : d > 0.05 ? 'up' : 'flat';
+      const note = isBase ? 'suggested' : cls === 'up' ? 'model rates this higher' : '';
+      const value = isBase || d === null ? sign(r.ev / bb) : `${sign(d)} <small>(${sign(r.ev / bb)})</small>`;
+      return `<div class="evRow ${cls}"><span>${r.label}${note ? `<small>${note}</small>` : ''}</span><b>${value}</b></div>`;
+    }).join('');
+  }
+
+  function show(res, notes, evs) {
+    renderEV(evs);
     $('headline').textContent = res.headline; $('headline').className = 'act-' + res.action;
     $('sub').textContent = res.sizing || '';
     const stats = res.street === 'postflop'

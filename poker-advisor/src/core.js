@@ -476,10 +476,151 @@
     }
 
     const bet = (lo, hi) => `${Math.round(pot * lo)}–${Math.round(pot * hi)} (${Math.round(lo * 100)}–${Math.round(hi * 100)}% of pot)`;
-    if (edge >= 0.55) return out('BET', 'Bet for value', `Bet ${bet(0.66, 0.85)}. Charge draws and weaker pairs.`);
-    if (edge >= 0.3) return out('BET', 'Bet for value, smaller', `Bet ${bet(0.33, 0.5)}. Ahead of most calling hands but not a monster.`);
-    if (draw && opponents <= 2 && edge >= 0.05) return out('BET', 'Semi-bluff (or check)', `A ${bet(0.33, 0.5)} bet wins now and keeps outs when called; checking is fine too.`);
+    const sized = (frac, headline, text) => ({ ...out('BET', headline, text), betFrac: frac }); // betFrac: the bet's size as a share of the pot
+    if (edge >= 0.55) return sized(0.75, 'Bet for value', `Bet ${bet(0.66, 0.85)}. Charge draws and weaker pairs.`);
+    if (edge >= 0.3) return sized(0.4, 'Bet for value, smaller', `Bet ${bet(0.33, 0.5)}. Ahead of most calling hands but not a monster.`);
+    if (draw && opponents <= 2 && edge >= 0.05) return sized(0.4, 'Semi-bluff (or check)', `A ${bet(0.33, 0.5)} bet wins now and keeps outs when called; checking is fine too.`);
     return out('CHECK', 'Check', edge < 0.1 ? 'Not enough equity to bet; take a free card or showdown.' : 'Medium strength: check and call a small bet.');
+  }
+
+  // ------------------------------------------------------- expected value per action
+  //
+  // A rough model, in chips, relative to folding right now (chips already in the pot are sunk, so Fold = 0):
+  //   Call  = equity * (pot after calling) - price;   Check = equity * pot
+  //   Bet / raise to R = P(everyone folds) * pot
+  //                    + P(someone continues) * ( P(re-raised) * (-what we put in)
+  //                                             + P(called) * (equity vs the callers * final pot - R) )
+  // It is deliberately cautious about aggression, because fold equity is the part a rules-of-thumb model gets
+  // most wrong: each opponent folds at most half the time, and less for bets above the pot (a jam is not
+  // folded to like a pot-sized bet); every player still in the hand (limpers, callers, players behind) has to
+  // fold; opponents sometimes re-raise; and the equity when called is measured against a stronger range.
+  // Ignored: later streets, position, how well each hand realises its equity, rake. The final pot counts one
+  // caller, while equity is measured against everyone who calls.
+
+  const MAX_FOLD = 0.5; // postflop: the most that folds to one bet, however big (a jam is not folded to like a pot-sized bet)
+  const JAM_ROW_SPR = 2; // facing a bet, an all-in row is shown only below this stack-to-pot ratio (or when it is the suggestion)
+  const FACING_FOLD = 0.8; // a player who already bet folds less to a raise
+  const REALIZE = 0.9; // preflop: a hand realises about this share of its raw equity when it is not the aggressor in position
+  const foldShare = (add, pot, overbet = 1) => Math.min(MAX_FOLD, add / (pot + add)) * Math.min(1, (overbet * pot) / Math.max(add, 1e-9));
+  const aggressiveEV = ({ pAll, pot, reRaise = 0, eqCalled, finalPot, put, lostIfReraised = 0, reRaiseEV = -lostIfReraised }) =>
+    pAll * pot + (1 - pAll) * (reRaise * reRaiseEV + (1 - reRaise) * (eqCalled * finalPot - put));
+
+  /** `{rows: [{key, label, ev}], baseline}` for a postflop spot; `res` is postflopAdvice's answer for the same input. */
+  function postflopEVs(inp, res) {
+    const { hole, board, opponents, pot, toCall, stack, profile = 'normal', preflopRaised = true } = inp;
+    const rangePct = PROFILES[profile][preflopRaised ? 'postflopRaised' : 'postflopLimped'];
+    const dead = deadMask([...hole, ...board]);
+    const facing = toCall > 0;
+    const prior = pot - toCall;
+    const betToPot = facing && prior > 0 ? toCall / prior : 1;
+    const eq = res.equity;
+    const iterations = Math.min(inp.iterations ?? 10000, 2500);
+    // How often everyone folds is capped (opponents do not fold to big bets as often as minimum defence says), but
+    // the range that does call shrinks with the size of the bet: `defend` = pot / (pot + what they must call), so a
+    // jam of ten pots is called by about the top tenth of their range. That mix is deliberately pessimistic about
+    // aggression: it stops a huge jam from looking like a free win with strong hands.
+    const calledEq = (defend) => equity({
+      hole, board, iterations, rng: inp.rng,
+      ranges: Array.from({ length: opponents }, (_, i) => buildRange(Math.max(1, rangePct * defend), dead, i === 0 && facing ? bettorWeight(board, betToPot) : null)),
+    }).equity;
+    const aggressive = (R) => {
+      R = Math.min(R, stack);
+      const add = Math.max(R - toCall, 0);
+      const fold = clamp(foldShare(add, pot, Infinity) * (facing ? FACING_FOLD : 1), 0, MAX_FOLD);
+      const allIn = R >= stack; // nobody can re-raise a jam: it is called or folded to
+      return aggressiveEV({ pAll: Math.pow(fold, opponents), pot, reRaise: allIn ? 0 : facing ? 0.2 : 0.1, lostIfReraised: R, eqCalled: calledEq(pot / (pot + add)), finalPot: pot + 2 * R - toCall, put: R });
+    };
+    const rows = [];
+    let baseline;
+    if (facing) {
+      const cost = Math.min(toCall, stack);
+      rows.push({ key: 'fold', label: 'Fold', ev: 0 });
+      rows.push({ key: 'call', label: `Call ${Math.round(cost)}`, ev: eq * (pot + cost) - cost });
+      const raiseTo = Math.round(toCall * 3);
+      if (raiseTo < stack) rows.push({ key: 'raise', label: `Raise to ${raiseTo}`, ev: aggressive(raiseTo) });
+      // Facing a bet, a jam is only valued when the rules suggest it or the stack is shallow (SPR < 2): the model's
+      // calling range is built from starting hands, not made hands, so it overrates jamming deep with top pair.
+      if (stack > toCall && (res.action === 'ALL-IN' || stack / pot < JAM_ROW_SPR)) rows.push({ key: 'allin', label: `All-in ${Math.round(stack)}`, ev: aggressive(stack) });
+      baseline = { FOLD: 'fold', CALL: 'call', RAISE: 'raise', 'ALL-IN': 'allin' }[res.action];
+    } else {
+      rows.push({ key: 'check', label: 'Check', ev: eq * pot });
+      const jam = res.action === 'BET' && res.betFrac * pot >= stack; // the suggested bet is the whole stack
+      const fracs = [...new Set([1 / 3, 0.5, 0.75, res.betFrac].filter((f) => f && f * pot < stack).map((f) => Math.round(f * 100) / 100))].sort((a, b) => a - b);
+      const seen = new Set();
+      for (const f of fracs) {
+        const R = Math.max(1, Math.round(f * pot));
+        if (seen.has(R) && f !== res.betFrac) continue; // two fractions that round to the same chip amount are one row
+        seen.add(R);
+        rows.push({ key: `bet${f}`, label: `Bet ${R} (${Math.round(f * 100)}% pot)`, ev: aggressive(R) });
+      }
+      if (res.action === 'ALL-IN' || jam) rows.push({ key: 'allin', label: `All-in ${Math.round(stack)}`, ev: aggressive(stack) });
+      baseline = res.action === 'CHECK' ? 'check' : res.action === 'ALL-IN' || jam ? 'allin' : `bet${Math.round((res.betFrac || 0) * 100) / 100}`;
+    }
+    return { rows, baseline: rows.some((r) => r.key === baseline) ? baseline : null };
+  }
+
+  /** The same for a preflop spot, with equities against the profile's assumed ranges (Chen-ordered). */
+  function preflopEVs(inp, res) {
+    const { hole, players, posIndex, bb, stack, facing, profile = 'normal' } = inp;
+    const P = PROFILES[profile];
+    const limpers = facing === 'limp' ? inp.limpers ?? 0 : 0;
+    const callers = facing === 'raise' ? inp.callers ?? 0 : 0;
+    const raiseTo = inp.raiseTo ?? 0;
+    const pos = positionNames(players)[posIndex];
+    const isBB = pos === 'BB', isSB = pos === 'SB' || pos === 'SB/BTN';
+    const behind = Math.max(players - 1 - posIndex, 0); // players who have not acted yet
+    const posted = inp.posted ?? (isBB ? bb : isSB ? bb / 2 : 0);
+    const dead = deadMask(hole);
+    const iterations = Math.min(inp.iterations ?? 6000, 3000);
+    const eqVs = (pcts) => REALIZE * equity({ hole, board: [], ranges: pcts.map((pct) => buildRange(pct, dead)), iterations, rng: inp.rng }).equity;
+    const bbLabel = (x) => `${+(x / bb).toFixed(1)}bb`;
+    const rows = [];
+    let baseline;
+
+    // Raise to R: `fold` is the chance everyone who must act folds, `reRaise` the share of continuing hands that re-raise.
+    // When re-raised (to `reRaiseMult` times R, by `reRaiseRange`), we fold or call, whichever is better.
+    const raiseRow = (R, pot, theirBet, fold, reRaise, calledRanges, reRaiseRange, reRaiseMult) => {
+      R = Math.min(R, stack);
+      const add = R - posted;
+      const R2 = Math.min(stack, reRaiseMult * R);
+      const callRaise = eqVs([reRaiseRange]) * (pot + (R2 - posted) + (R2 - theirBet)) - (R2 - posted);
+      return { key: R >= stack ? 'allin' : 'raise', label: R >= stack ? `All-in ${bbLabel(stack)}` : `Raise to ${bbLabel(R)}`,
+        ev: aggressiveEV({ pAll: fold, pot, reRaise, eqCalled: eqVs(calledRanges), finalPot: pot + add + (R - theirBet), put: add, reRaiseEV: Math.max(-add, callRaise) }) };
+    };
+
+    if (facing === 'none' || facing === 'limp') {
+      const pot = 1.5 * bb + limpers * bb;
+      const inPot = Math.max(1, limpers + Math.min(3, Math.ceil(behind * 0.4))); // opponents we expect to play against if we just limp / check
+      const eqLimp = eqVs(Array(inPot).fill(55)); // eqVs already applies REALIZE
+      const cost = Math.max(0, bb - posted);
+      if (isBB) rows.push({ key: 'check', label: 'Check', ev: eqLimp * pot });
+      else {
+        rows.push({ key: 'fold', label: 'Fold', ev: 0 });
+        rows.push({ key: 'call', label: isSB ? 'Complete' : 'Limp', ev: eqLimp * (pot + cost) - cost });
+      }
+      const size = res.action === 'RAISE' || res.action === 'ALL-IN' ? res.amount : (posIndex >= players - 3 ? 2.5 : 3) * bb + limpers * bb;
+      const add = Math.min(size, stack) - posted;
+      const scale = Math.min(1, (1.5 * pot) / Math.max(add, 1e-9)); // a bigger raise is folded to less often
+      const fold = Math.pow(1 - P.call / 100, behind) * Math.pow(0.5 * scale, limpers);
+      rows.push(raiseRow(size, pot, limpers ? bb : 0.5 * bb, fold, P.threeBet / (P.threeBet + P.call), [limpers ? 25 : P.call], P.threeBet, 3));
+      baseline = { FOLD: 'fold', CHECK: isBB ? 'check' : 'fold', CALL: 'call', RAISE: 'raise', 'ALL-IN': 'allin' }[res.action];
+    } else {
+      const pot = inp.pot ?? 1.5 * bb + raiseTo * (1 + callers) + limpers * bb;
+      const cost = Math.min(stack, raiseTo - posted);
+      const vs = facing === 'raise' ? P.raiser : P.continue;
+      const cont = facing === 'raise' ? P.continue : P.fourBet;
+      rows.push({ key: 'fold', label: 'Fold', ev: 0 });
+      rows.push({ key: 'call', label: `Call ${bbLabel(cost)}`, ev: eqVs([vs, ...Array(callers).fill(30)]) * (pot + cost) - cost });
+      if (raiseTo < stack) {
+        const size = res.action === 'RAISE' || res.action === 'ALL-IN' ? res.amount : (posIndex >= players - 3 ? 3 : 4) * raiseTo;
+        const add = Math.min(size, stack) - posted;
+        const scale = Math.min(1, (1.5 * pot) / Math.max(add, 1e-9)); // a bigger re-raise is folded to less often
+        const fold = Math.min(0.6, (1 - cont / vs) * scale) * Math.pow(0.7 * scale, callers) * Math.pow(1 - P.continue / 100, behind);
+        rows.push(raiseRow(size, pot, raiseTo, fold, facing === 'raise' ? P.fourBet / P.continue : 0.5, [cont], facing === 'raise' ? P.fourBet : P.fourBet / 2, 2.3));
+      }
+      baseline = { FOLD: 'fold', CALL: 'call', RAISE: 'raise', 'ALL-IN': 'allin' }[res.action];
+    }
+    return { rows, baseline: rows.some((r) => r.key === baseline) ? baseline : null };
   }
 
   // ------------------------------------------------------------- hand history
@@ -649,7 +790,7 @@
   return {
     parseCard, parseCards, cardName, evaluate, categoryOf, CATEGORY_NAMES,
     CLASSES, classOf, buildRange, equity, deadMask, mulberry32, describeHand, hasDraw,
-    PROFILES, OPEN_PCT, positionNames, preflopAdvice, preflopEquityNotes, postflopAdvice, RANKS, SUITS,
+    PROFILES, OPEN_PCT, positionNames, preflopAdvice, preflopEquityNotes, postflopAdvice, preflopEVs, postflopEVs, RANKS, SUITS,
     STREETS, BOARD_SIZE, newHand, act, replayHand, nextToAct, legalActions, spotFor, potOf,
   };
 });

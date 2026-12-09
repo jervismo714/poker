@@ -188,3 +188,69 @@ test('hand descriptions', () => {
   assert.equal(d('7h Kd', 'As 7c 2d'), 'Middle pair');
   assert.match(d('Ah 5h', 'Kh 7h 2d'), /flush draw/);
 });
+
+test('postflop action EVs: fold is 0, call and check follow the pot odds formula, the suggestion is a row', () => {
+  const inp = { hole: C.parseCards('Qd 6c'), board: C.parseCards('3c 5s As 3s'), opponents: 1, pot: 4, toCall: 2, stack: 99, rng: C.mulberry32(2) };
+  const res = C.postflopAdvice(inp);
+  const ev = C.postflopEVs(inp, res);
+  const by = Object.fromEntries(ev.rows.map((r) => [r.key, r.ev]));
+  assert.strictEqual(by.fold, 0);
+  assert.ok(Math.abs(by.call - (res.equity * 6 - 2)) < 1e-9, 'call = equity * (pot + price) - price');
+  assert.strictEqual(ev.baseline, 'fold');
+  const nuts = { ...inp, hole: C.parseCards('Ad Ac'), toCall: 0, pot: 2, rng: C.mulberry32(3) };
+  const r2 = C.postflopAdvice(nuts);
+  const e2 = C.postflopEVs(nuts, r2);
+  const check = e2.rows.find((r) => r.key === 'check').ev;
+  assert.ok(Math.abs(check - r2.equity * 2) < 1e-9, 'check = equity * pot');
+  assert.ok(e2.rows.some((r) => r.key === e2.baseline), 'the suggested bet size is one of the rows');
+  assert.ok(e2.rows.find((r) => r.key === e2.baseline).ev > check, 'betting the nuts beats checking in the model');
+});
+
+test('preflop action EVs: aces facing a raise rate raise > call > fold; the baseline is the suggestion', () => {
+  const inp = { hole: C.parseCards('Ah As'), players: 9, posIndex: 5, bb: 1, stack: 100, facing: 'raise', raiseTo: 3, callers: 0, rng: C.mulberry32(5) };
+  const res = C.preflopAdvice(inp);
+  const ev = C.preflopEVs(inp, res);
+  const by = Object.fromEntries(ev.rows.map((r) => [r.key, r.ev]));
+  assert.ok(by.raise > by.call && by.call > by.fold, JSON.stringify(by));
+  assert.strictEqual(ev.baseline, 'raise');
+  const trash = C.preflopEVs({ ...inp, hole: C.parseCards('7d 2c'), rng: C.mulberry32(5) }, C.preflopAdvice({ ...inp, hole: C.parseCards('7d 2c') }));
+  assert.ok(trash.rows.find((r) => r.key === 'call').ev < 0, '72o calling a raise loses');
+});
+
+const evOf = (inp, pre) => { const res = pre ? C.preflopAdvice(inp) : C.postflopAdvice(inp); const ev = pre ? C.preflopEVs(inp, res) : C.postflopEVs(inp, res); return { res, ev, by: Object.fromEntries(ev.rows.map((r) => [r.key, r.ev])) }; };
+const pf = (o) => ({ players: 9, bb: 1, stack: 100, iterations: 1500, rng: C.mulberry32(9), ...o });
+
+test('EV model is not biased towards aggression: trash never rates a raise above its own suggestion', () => {
+  for (const [name, extra] of [['BB vs 2 limpers', { posIndex: 8, facing: 'limp', limpers: 2 }], ['CO vs 3bb raise', { posIndex: 5, facing: 'raise', raiseTo: 3 }], ['CO vs raise + 2 callers', { posIndex: 5, facing: 'raise', raiseTo: 3, callers: 2 }], ['UTG unopened', { posIndex: 0, facing: 'none' }]]) {
+    const { ev, by } = evOf(pf({ hole: C.parseCards('7d 2c'), ...extra }), true);
+    const base = by[ev.baseline];
+    for (const k of ['raise', 'allin']) if (k in by) assert.ok(by[k] <= base + 0.05, `${name}: 72o ${k} ${by[k].toFixed(2)} vs suggested ${base.toFixed(2)}`);
+  }
+});
+
+test('EV model: the BB check is worth equity x pot, and limp / complete spots have a baseline row', () => {
+  const bb = evOf(pf({ hole: C.parseCards('9h 8h'), posIndex: 8, facing: 'limp', limpers: 2 }), true);
+  assert.ok(bb.by.check > 0, 'checking the BB with a decent hand is worth something');
+  assert.ok(!('fold' in bb.by), 'no fold row when checking is free');
+  assert.ok(bb.ev.baseline, 'baseline present');
+  const sb = evOf(pf({ hole: C.parseCards('Jh 8c'), players: 9, posIndex: 7, facing: 'none' }), true);
+  if (sb.res.action === 'CALL') assert.strictEqual(sb.ev.baseline, 'call', 'completing the small blind is a row');
+});
+
+test('EV model: a flush draw facing half pot has no jam row; a short stack still gets a baseline', () => {
+  const draw = evOf({ hole: C.parseCards('Ah 5h'), board: C.parseCards('Kh 9h 2c'), opponents: 1, pot: 9, toCall: 3, stack: 97, iterations: 3000, rng: C.mulberry32(4) }, false);
+  assert.ok(!('allin' in draw.by), 'no jam row facing a bet when deep');
+  const short = evOf({ hole: C.parseCards('Kh Kd'), board: C.parseCards('Ks 7c 2d'), opponents: 2, pot: 20, toCall: 0, stack: 8, iterations: 3000, rng: C.mulberry32(4) }, false);
+  assert.strictEqual(short.ev.baseline, 'allin', 'a bet bigger than the stack becomes the all-in row');
+});
+
+test('EV model: facing a bet the jam row is hidden when deep, shown when shallow or suggested, and never absurd', () => {
+  const board = C.parseCards('8h 4s 3d');
+  for (const [name, hole] of [['top pair', 'Ah 9d'], ['overpair', 'Qh Qd'], ['set', '8c 8d'], ['air', 'Tc 9c']]) {
+    const deep = evOf({ hole: C.parseCards(hole), board, opponents: 1, pot: 9, toCall: 3, stack: 97, iterations: 2000, rng: C.mulberry32(6) }, false);
+    assert.ok(!('allin' in deep.by) || deep.res.action === 'ALL-IN', `${name}: no jam row at SPR 10 unless suggested`);
+    const shallow = evOf({ hole: C.parseCards(hole), board, opponents: 1, pot: 9, toCall: 3, stack: 12, iterations: 2000, rng: C.mulberry32(6) }, false);
+    assert.ok('allin' in shallow.by, `${name}: jam row at SPR 1.3`);
+    assert.ok(shallow.by.allin > -12, `${name}: a shallow jam cannot lose more than the stack`);
+  }
+});

@@ -284,3 +284,16 @@ test('the raise sheet offers one-tap bet sizes that fill the amount', {skip}, as
     assert.strictEqual(await page.inputValue('#seatAmt'), '99', 'all-in is the cap: hero 99, opponent 97 + 2 in front');
   });
 });
+
+test('the advice shows an expected-value row per action, the suggested one marked', {skip}, async () => {
+  await withPage({width: 390, height: 844}, async (page) => {
+    await page.setInputFiles('#scanFile', SCREENSHOT);
+    await page.waitForSelector('#scanFix');
+    await page.waitForSelector('#ev .evRow');
+    const rows = await page.$$eval('#ev .evRow', (rs) => rs.map((r) => [r.className, r.textContent.replace(/\s+/g, ' ').trim()]));
+    assert.ok(rows.length >= 3, JSON.stringify(rows));
+    assert.strictEqual(rows.filter(([c]) => c.includes('best')).length, 1, 'exactly one suggested row');
+    assert.match(rows.find(([c]) => c.includes('best'))[1], /Fold.*suggested.*\+0\.0/);
+    assert.ok(rows.some(([c, t]) => c.includes('down') && /Call 2.*−\d/.test(t)), 'calling is shown as a loss against folding');
+  });
+});
