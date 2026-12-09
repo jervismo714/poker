@@ -12,6 +12,7 @@ different card.** Unknown cards go to the picker; a wrong card silently gives wr
 | Q♦6♣ / 3♣5♠A♠3♠ | everything went to the picker | rank reader was a stub; suit counted felt pixels | template ranks, pip-shape suits |
 | 5♣2♠ / Q♣7♣4♠K♦ | "5 board cards", K♦ suit blank | the big ♦ grazed the scan row and split the K in two | join white runs cut by a hairline of ink |
 | Q♠T♦ preflop | "10" rank blank | ClubGG's slanted "10" is unlike every template: best score 0.63 (needed 0.75) although it led the next rank by 0.35 | accept a weaker match that leads by ≥ 0.2, **only on large solid glyphs** (≥ 20 px tall, width ≥ 0.3 × height, ink fill ≥ 25%) |
+| K♠T♣ / 2♦5♥5♣ flop (mirror) | board read as 5 runs, 4 cards unread | rows through the big centre pips split each card in two and the row with the most runs won | pick the run count most rows agree on |
 | (synthetic) clubs | ♣ suit blank | thin club stem came apart from the pip | re-attach small pieces under the pip |
 
 The pattern: every miss was a **typeface or layout the tests had never seen**, and every threshold was
@@ -62,3 +63,6 @@ Still wanted (send a screenshot whenever one of these scans wrong; it becomes a 
 
 Adding a real fixture: save it under `tests/fixtures/`, add its cards to `FIXTURES` in
 `tests/scanner.test.js`. It then runs the exact, two-colour and never-wrong variant checks.
+
+## Chip labels on mirror frames
+On a ~914px-wide mirror frame the "B" of a "2BB" chip label scores 0.70 (blurred), below the 0.75 bar, so no bets were read. `src/seats.js` now also accepts a glyph at >=0.65 with a >=0.08 lead when it is >=14px tall; the label must still spell digits + "BB". Fixture: `mirror-pokerstars-5c2s-Qc7c4sKd.png` (test in `tests/seats.test.js`).

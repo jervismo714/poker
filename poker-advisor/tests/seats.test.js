@@ -68,3 +68,10 @@ test('an opponent in the upper table is not mistaken for the hero when the hero\
   const seats = K.readSeats(fixture('table-board-only.png'), {hole: []});
   assert.ok(seats.length >= 1 && seats.every((s) => !s.hero), JSON.stringify(seats.map((s) => [s.hero, s.y])));
 });
+
+test('mirror frame (914px, blurrier glyphs): both "2BB" chip labels are read', () => {
+  const labels = K.chipLabels(fixture('mirror-pokerstars-5c2s-Qc7c4sKd.png'));
+  assert.deepStrictEqual(labels.map((l) => l.value), [2, 2]);
+  const seats = seatsOf(fixture('mirror-pokerstars-5c2s-Qc7c4sKd.png'));
+  assert.deepStrictEqual(seats.map((s) => [s.hero, s.bet]), [[true, null], [false, 2]]);
+});

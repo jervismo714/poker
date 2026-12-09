@@ -9,7 +9,7 @@ import platform
 import subprocess
 import sys
 
-GB_PER_MILLION_INFOSETS = 3.5  # CPython tables, one training process (see COLLABORATE.md)
+GB_PER_MILLION_INFOSETS = 1.0  # flat-array tables (docs/compact-storage.md): ~0.4 steady, ~0.8 while reading a classic checkpoint
 MERGE_GB_PER_MILLION = 2.5
 
 

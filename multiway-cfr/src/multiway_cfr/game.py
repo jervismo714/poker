@@ -220,6 +220,10 @@ class State:
     def infoset(self, player: int) -> str:
         return f"{player}:{self.deal.bucket(player, self.street)}:{self.history}"
 
+    def infoset_parts(self, player: int) -> tuple[str, int]:
+        """``infoset`` split into ``("<seat>:<history>", bucket)`` for the compact table."""
+        return f"{player}:{self.history}", self.deal.bucket(player, self.street)
+
 
 def initial_state(rng: random.Random, cfg: Config = DEFAULT_CONFIG) -> State:
     return State(Deal.random(rng, cfg.players), cfg)

@@ -26,12 +26,13 @@ function startServer(analyzer, port) {
       req.on('close', () => clients.delete(res));
       return send(res, analyzer.state);
     }
-    if (req.method === 'POST' && req.url === '/config') {
+    if (req.method === 'POST' && (req.url === '/config' || req.url === '/seat')) {
       if (!origins.has(req.headers.origin)) { res.writeHead(403); return res.end(); }
+      const apply = req.url === '/seat' ? (b) => analyzer.setOpponent(b.n, b.action) : (b) => analyzer.configure(b);
       let body = '';
       req.on('data', (chunk) => { body += chunk; if (body.length > 4096) req.destroy(); });
       req.on('end', () => {
-        try { broadcast(analyzer.configure(JSON.parse(body))); res.writeHead(204); } catch (err) { res.writeHead(400, {'content-type': 'text/plain'}); res.write(err.message); }
+        try { broadcast(apply(JSON.parse(body))); res.writeHead(204); } catch (err) { res.writeHead(400, {'content-type': 'text/plain'}); res.write(err.message); }
         res.end();
       });
       return undefined;

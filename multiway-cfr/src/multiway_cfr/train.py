@@ -20,10 +20,11 @@ import time
 from dataclasses import asdict
 from pathlib import Path
 
-from . import abstraction, safe_pickle
+from . import abstraction, checkpoint, safe_pickle
 from .game import Config, initial_state
-from .mccfr import MCCFR, Node
-from .merge import fingerprint
+from .mccfr import MCCFR
+from .merge import table_fingerprint
+from .table import Changes
 
 _SOLVER: MCCFR | None = None
 _CFG: Config | None = None
@@ -35,17 +36,12 @@ def _work(args: tuple[int, float]):
     rng = random.Random(seed)
     solver.rng = random.Random(seed ^ 0x9E3779B9)
     solver.root = lambda: initial_state(rng, _CFG)
-    solver.touched = {}
+    solver.changes = Changes(solver.nodes)
     start, done = time.time(), 0
     while time.time() - start < seconds:
         solver.train(50)
         done += 50
-    delta = {}
-    for key, (r0, s0) in solver.touched.items():
-        node = solver.nodes[key]
-        delta[key] = ([a - b for a, b in zip(node.regret_sum, r0)],
-                      [a - b for a, b in zip(node.strategy_sum, s0)])
-    return done, delta
+    return done, solver.changes.export(solver.nodes)
 
 
 def _train_here(seed: int, seconds: float) -> int:
@@ -62,36 +58,31 @@ def _train_here(seed: int, seconds: float) -> int:
 
 
 def _merge(solver: MCCFR, results) -> None:
+    table = solver.nodes
+    touched: list[int] = []
     for _, delta in results:
-        for key, (dr, ds) in delta.items():
-            node = solver.nodes.get(key)
-            if node is None:
-                node = solver.nodes[key] = Node(len(dr))
-            node.regret_sum = [a + b for a, b in zip(node.regret_sum, dr)]
-            node.strategy_sum = [a + b for a, b in zip(node.strategy_sum, ds)]
-    for node in solver.nodes.values():
-        node.regret_sum = [r if r > 0.0 else 0.0 for r in node.regret_sum]
+        touched += table.apply_delta(delta)
+    table.floor_regrets(touched)  # only touched infosets can have gone negative
 
 
-def save_checkpoint(solver: MCCFR, cfg: Config, path: Path, base_fp: str | None = None) -> None:
+def save_checkpoint(solver: MCCFR, cfg: Config, path: Path, base_fp: str | None = None,
+                    packed: bool = False) -> None:
     """Full training state (regrets + strategy sums) so training can resume.
 
     ``base_fp`` is the fingerprint of the shared checkpoint this run started from; the
     merge tool uses it to catch work that descends from a stale base. The extra keys
-    are ignored by older readers.
+    are ignored by older readers. The default file layout is the one every earlier version reads;
+    ``packed=True`` writes the smaller, faster layout that only this version and later can read.
     """
-    state = {"cfg": asdict(cfg), "iteration": solver.iteration,
-             "abstraction": abstraction.signature(),
-             "nodes": {k: (n.regret_sum, n.strategy_sum) for k, n in solver.nodes.items()}}
+    head = {"cfg": asdict(cfg), "iteration": solver.iteration, "abstraction": abstraction.signature()}
     if base_fp is not None:
-        state["base_fp"] = base_fp
-    tmp = path.with_suffix(".tmp")
-    tmp.write_bytes(pickle.dumps(state, protocol=pickle.HIGHEST_PROTOCOL))
-    tmp.replace(path)
+        head["base_fp"] = base_fp
+    (checkpoint.write_packed if packed else checkpoint.write_legacy)(head, solver.nodes, path)
 
 
 def read_checkpoint(path: Path) -> dict:
-    return safe_pickle.loads(path.read_bytes())
+    """The checkpoint as a plain dict with legacy ``nodes`` (either file layout)."""
+    return checkpoint.expand(checkpoint.read_state(path))
 
 
 def _config(raw: dict) -> Config:
@@ -106,10 +97,10 @@ def load_checkpoint(path: Path) -> tuple[dict, int, Config]:
 
 def save_strategy(solver: MCCFR, cfg: Config, path: Path) -> None:
     """Average strategy only (what agents need); much smaller than a checkpoint."""
-    probs = {k: [round(p, 4) for p in n.average_strategy()] for k, n in solver.nodes.items()}
-    path.write_bytes(pickle.dumps({"cfg": asdict(cfg), "strategy": probs,
-                                   "abstraction": abstraction.signature()},
-                                  protocol=pickle.HIGHEST_PROTOCOL))
+    table = solver.nodes
+    probs = ((key, [round(p, 4) for p in avg]) for key, avg in table.iter_average_strategies())
+    head = {"cfg": asdict(cfg), "abstraction": abstraction.signature()}
+    checkpoint.write_dict_stream(head, "strategy", probs, path)
 
 
 def load_strategy(path: Path) -> tuple[dict[str, list[float]], Config]:
@@ -130,6 +121,9 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=None,
                         help="sampling seed; random by default so two machines resuming from the "
                              "same checkpoint never replay identical hands")
+    parser.add_argument("--packed-checkpoint", action="store_true",
+                        help="write the compact checkpoint layout (about 10x smaller and faster to load, "
+                             "but only this version of the code can read it); shared cotrain runs need the default")
     parser.add_argument("--max-infosets", type=int, default=3_000_000)
     args = parser.parse_args()
 
@@ -146,14 +140,10 @@ def main() -> None:
     solver = _SOLVER = MCCFR(lambda: None, cfg.players, seed=args.seed)
     base_fp = None
     if ckpt.exists():
-        state = read_checkpoint(ckpt)  # unpickled once; its tables become the solver's
-        nodes, solver.iteration = state["nodes"], state["iteration"]
+        head, solver.nodes = checkpoint.load_table(ckpt)
+        solver.iteration = head["iteration"]
         # Keep the original root when resuming our own checkpoint after an interruption.
-        base_fp = state.get("base_fp") or fingerprint(state["iteration"], nodes)
-        del state  # the parent keeps only the live tables
-        for key, (reg, strat) in nodes.items():
-            node = solver.nodes[key] = Node(len(reg))
-            node.regret_sum, node.strategy_sum = reg, strat
+        base_fp = head.get("base_fp") or table_fingerprint(solver.iteration, solver.nodes)
         print(f"resumed from {ckpt}: {solver.iteration:,} iterations, {len(solver.nodes):,} infosets")
 
     ctx = mp.get_context("fork") if forking else None
@@ -177,9 +167,9 @@ def main() -> None:
             print("infoset limit reached; stopping to stay within memory")
             break
         if rnd % 5 == 0:
-            save_checkpoint(solver, cfg, ckpt, base_fp)
+            save_checkpoint(solver, cfg, ckpt, base_fp, args.packed_checkpoint)
             save_strategy(solver, cfg, args.out)
-    save_checkpoint(solver, cfg, ckpt, base_fp)
+    save_checkpoint(solver, cfg, ckpt, base_fp, args.packed_checkpoint)
     save_strategy(solver, cfg, args.out)
     print(f"saved {len(solver.nodes):,} infosets to {args.out}")
 
