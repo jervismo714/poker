@@ -2,18 +2,24 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Mirror advisor</title>
 <style>
-  :root { color-scheme: dark; }
-  body { margin: 0; padding: 14px; font: 15px/1.4 -apple-system, system-ui, sans-serif; background: #12161c; color: #e8ecf1; }
-  #action { font-size: 30px; font-weight: 700; margin: 4px 0; }
-  #action.FOLD { color: #ff7b72; } #action.CALL, #action.CHECK { color: #7ee787; }
-  #action.RAISE, #action.BET, #action.ALLIN { color: #ffa657; }
-  #cards { font-size: 18px; letter-spacing: .04em; color: #9fb0c3; }
-  ul { padding-left: 18px; margin: 8px 0; } li { margin: 2px 0; }
-  small, .muted { color: #8696a8; }
-  .ev { display: flex; justify-content: space-between; max-width: 260px; } .ev.best { font-weight: 600; }
-  .row { display: flex; gap: 8px; margin-top: 12px; align-items: center; }
-  select { background: #1c232d; color: inherit; border: 1px solid #344052; border-radius: 6px; padding: 4px 6px; }
-  #stale { color: #ffa657; display: none; }
+  :root { color-scheme: dark; --bg:#0c1511; --card:#131f1a; --line:#2b4237; --text:#f0f6f2; --dim:#aec3b8; --accent:#5eead4; --good:#4ade80; --warn:#fbbf24; --bad:#f87171; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 14px; font: 15px/1.4 Inter, ui-sans-serif, -apple-system, system-ui, sans-serif; -webkit-font-smoothing: antialiased; background: var(--bg) radial-gradient(ellipse 120% 50% at 50% -10%, #1b6b4344, transparent 70%) no-repeat; color: var(--text); min-height: 100vh; }
+  #cards { display: inline-block; font-size: 18px; font-weight: 600; letter-spacing: .04em; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 4px 14px; }
+  #cards.muted { color: var(--dim); }
+  #action { --act: var(--dim); font-size: 34px; font-weight: 800; letter-spacing: -.02em; line-height: 1.1; margin: 12px 0 4px; padding: 12px 16px; border-radius: 16px; color: var(--act); border: 1px solid color-mix(in srgb, var(--act) 50%, var(--line)); background: linear-gradient(160deg, color-mix(in srgb, var(--act) 18%, var(--card)), var(--card) 70%); }
+  #action:empty { display: none; }
+  #action.FOLD { --act: var(--bad); } #action.CALL, #action.CHECK { --act: var(--warn); }
+  #action.RAISE, #action.BET, #action.ALLIN { --act: var(--good); }
+  ul { padding-left: 18px; margin: 10px 0; } li { margin: 3px 0; }
+  small, .muted { color: var(--dim); }
+  #ev { display: grid; gap: 4px; max-width: 320px; margin: 8px 0; }
+  .ev { display: flex; justify-content: space-between; padding: 7px 12px; border-radius: 10px; background: #0e1a15; border: 1px solid transparent; font-variant-numeric: tabular-nums; }
+  .ev.best { font-weight: 700; border-color: var(--good); color: var(--good); }
+  .row { display: flex; gap: 10px; margin-top: 14px; align-items: center; flex-wrap: wrap; }
+  label { color: var(--dim); font-size: 13px; font-weight: 600; }
+  select { background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; font: inherit; }
+  #stale { color: var(--warn); display: none; margin-top: 10px; font-weight: 600; }
 </style></head><body>
 <div id="cards" class="muted">—</div>
 <div id="action"></div>
