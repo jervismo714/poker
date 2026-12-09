@@ -16,6 +16,7 @@ import sys
 import threading
 import time
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -82,6 +83,19 @@ def duration(minutes: float) -> str:
 
 SLUMBOT_STALE_DAYS = 7
 
+PARIS, SINGAPORE = ZoneInfo("Europe/Paris"), ZoneInfo("Asia/Singapore")
+
+
+def both(t: datetime | float, date: bool = False) -> str:
+    """One instant as Paris and Singapore wall-clock time; data stays in UTC, only the display is converted."""
+    if not isinstance(t, datetime):
+        t = datetime.fromtimestamp(t, timezone.utc)
+    paris, sg = t.astimezone(PARIS), t.astimezone(SINGAPORE)
+    if not date:
+        return f"{paris:%H:%M} Paris · {sg:%H:%M} Singapore"
+    sg_date = f"{sg:%b %d} " if sg.date() != paris.date() else ""
+    return f"{paris:%b %d %H:%M} Paris · {sg_date}{sg:%H:%M} Singapore"
+
 
 def ago(minutes: float) -> str:
     minutes = max(minutes, 0.0)  # a computer whose clock runs ahead must not print a negative age
@@ -142,7 +156,7 @@ def strength(table: str, rows: list[dict], unit: str = "iterations this run") ->
     for r, low, high in zip(rows, lows, highs):
         cx = x(r["iterations"])
         tip = (f"{r['iterations']:,} iterations: {r['mean']:+.0f} (95% range {low:+.0f} to {high:+.0f}), "
-               f"{time.strftime('%H:%M', time.localtime(r['at']))}")
+               f"{both(r['at'])}")
         marks += (f'<path class="err" d="M{cx:.1f} {y(high):.1f}V{y(low):.1f}M{cx - 4:.1f} {y(high):.1f}h8'
                   f'M{cx - 4:.1f} {y(low):.1f}h8"/><circle class="end" cx="{cx:.1f}" cy="{y(r["mean"]):.1f}" r="5">'
                   f"<title>{tip}</title></circle>")
@@ -190,7 +204,7 @@ def score_card(rows: list[dict], unit: str = "iterations this run", anchor_versi
         marks += (f'<path class="err" d="M{cx:.1f} {y(hi):.1f}V{y(lo):.1f}M{cx - 4:.1f} {y(hi):.1f}h8'
                   f'M{cx - 4:.1f} {y(lo):.1f}h8"/><circle class="end" cx="{cx:.1f}" cy="{y(s):.1f}" r="5">'
                   f"<title>Index {s:.0f} (range {lo:.0f} to {hi:.0f}) at "
-                  f"{time.strftime('%H:%M', time.localtime(r['at']))}, {r['iterations']:,} iterations</title></circle>")
+                  f"{both(r['at'])}, {r['iterations']:,} iterations</title></circle>")
     return (f'<section><h2>Strength index (0 to 100)</h2><div class="score">{score:.0f}'
             f"<small> range {low:.0f} to {high:.0f}</small></div><p>{explain}</p>"
             f'<svg viewBox="0 0 {w} {h}" role="img" aria-label="Strength score over iterations">{grid}'
@@ -251,9 +265,8 @@ def live_run(data: list[tuple[float, int, int]], started: float, label: str) -> 
 def local(t: datetime | None) -> str:
     if t is None:
         return "–"
-    t = t.astimezone()
     ago = (datetime.now(timezone.utc) - t).total_seconds()
-    when = t.strftime("%H:%M") if ago < 86400 else t.strftime("%b %d %H:%M")
+    when = both(t, date=ago >= 86400)
     return f"{when} ({duration(ago / 60)} ago)" if ago >= 0 else when
 
 
@@ -273,7 +286,7 @@ def machines_tab(entries: list[dict], live: list[dict], fetched: float, error: s
     shown = [{**e, "who": names.get(e["who"], e["who"])} for e in entries + live]
     live_name = live[0]["who"] if live else None
     rows = ledger.by_machine(shown)
-    status = (f"from GitHub, checked {time.strftime('%H:%M', time.localtime(fetched))}" if fetched
+    status = (f"from GitHub, checked {both(fetched)}" if fetched
               else "not fetched yet")
     note = f'<p class="empty">Could not reach GitHub just now ({html.escape(error)}); showing the last answer.</p>' if error else ""
     if not rows:
@@ -322,13 +335,13 @@ def hourly_chart(entries: list[dict], colour: dict[str, int], hours: int = 24) -
         for i, v in enumerate(series[who]):
             if v <= 0:
                 continue
-            tip = f"{html.escape(who)}, {starts[i].astimezone().strftime('%b %d %H:00')}: {v:,.0f} iterations"
+            tip = f"{html.escape(who)}, {both(starts[i], date=True)}: {v:,.0f} iterations"
             bars += (f'<rect class="cell c{colour[who]}" x="{left + i * slot + 1:.1f}" y="{y(floor[i] + v):.1f}" '
                      f'width="{slot - 2:.1f}" height="{y(floor[i]) - y(floor[i] + v):.1f}"><title>{tip}</title></rect>')
             floor[i] += v
     legend = "".join(f'<span><i class="key c{colour[w_]}"></i>{html.escape(w_)}</span>' for w_ in sorted(series, key=lambda n: colour[n]))
     return (f'<div class="legend">{legend}</div><svg viewBox="0 0 {w} {h}" role="img" aria-label="Iterations per hour by machine">'
-            f'{grid}{bars}<text x="{left}" y="{h - 4}">{starts[0].astimezone().strftime("%b %d %H:00")}</text>'
+            f'{grid}{bars}<text x="{left}" y="{h - 4}">{both(starts[0], date=True)}</text>'
             f'<text x="{w - 10}" y="{h - 4}" text-anchor="end">now</text></svg>'
             "<p>A batch is spread over the hours it trained.</p>")
 
@@ -503,7 +516,7 @@ def render() -> None:
     swap = m[1] if (m := re.search(r"used = ([\d.]+)M", sh("sysctl", "-n", "vm.swapusage"))) else None
     ckpt = RUNS / "blueprint3.ckpt"
     saved = ckpt.stat().st_mtime if ckpt.exists() else 0
-    saved_note = time.strftime("%H:%M", time.localtime(saved)) if started and saved > started else "not yet this run"
+    saved_note = both(saved) if started and saved > started else "not yet this run"
 
     evals = [json.loads(x) for x in read("evals.jsonl").splitlines()]
     tag = [r for r in evals if r["table"] == "2 TAG"]
@@ -532,7 +545,7 @@ def render() -> None:
         '<!doctype html><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
         f"<title>3-player training</title><style>{STYLE}</style><main>"
-        f"<h1>3-player bot training</h1><p>{html.escape(status)} · updated {time.strftime('%H:%M:%S')}"
+        f"<h1>3-player bot training</h1><p>{html.escape(status)} · updated {both(time.time())}"
         " · if this time stops changing, the viewer has stopped</p>"
         + '<nav><a href="#overview">Overview</a><a href="#machines">Machines</a></nav><div class="tab on" id="overview">'
         + score_card(tag)
@@ -549,7 +562,7 @@ def render() -> None:
 
 
 def render_static(out: Path, entries_out: Path | None = None, stats_out: Path | None = None) -> None:
-    """A self-contained page of the shared co-training ledger, with no local run needed (times in UTC).
+    """A self-contained page of the shared co-training ledger, with no local run needed (times in Paris and Singapore).
 
     Reads the contributions straight from the GitHub release; raises if it cannot, so a hosted copy is never
     replaced by an empty page. `entries_out` also gets the raw ledger as JSON, to tell whether anything changed."""
@@ -557,8 +570,6 @@ def render_static(out: Path, entries_out: Path | None = None, stats_out: Path | 
     from multiway_cfr.cotrain import workflow
     from multiway_cfr.cotrain.__main__ import DEFAULT_REPO, TAG
     from multiway_cfr.cotrain.github import GitHubError, Release, find_token
-    os.environ["TZ"] = "UTC"
-    time.tzset()
     with tempfile.TemporaryDirectory() as work:
         release = Release(os.environ.get("COTRAIN_REPO", DEFAULT_REPO), TAG, find_token())
         try:
@@ -579,7 +590,7 @@ def render_static(out: Path, entries_out: Path | None = None, stats_out: Path | 
     except Exception as exc:  # partly filled stats.json: the ledger page must still publish
         print(f"stats not shown: {exc!r}", file=sys.stderr)
         doc, overview = None, overview_tab(None, now)
-    stamp = datetime.fromtimestamp(now, timezone.utc).strftime("%b %d %H:%M UTC")
+    stamp = both(now, date=True)
     script = SCRIPT.replace("setInterval(() => { if (Date.now() - moved > 15000) location.reload(); }, 15000);", "")
     page = ('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             f"<title>Co-training dashboard</title><style>{STYLE}</style><main><h1>3-player bot co-training</h1>"
