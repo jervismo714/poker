@@ -232,7 +232,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       <li>It ignores position postflop, stack-to-pot ratio beyond all-in cases, and player history. Treat it as a second opinion, not an oracle.</li>
     </ul>
   </details>
-<footer id="built" data-built="2026-12-09T19:51Z"></footer>
+<footer id="built" data-built="2026-12-09T19:55Z"></footer>
 <footer><a href="../../dashboard/">Training dashboard →</a></footer>
 </main>
 <div class="sheet hidden" id="cardSheet" role="dialog" aria-modal="true" aria-label="Pick a card"><div class="padCard cardCard">
@@ -785,6 +785,8 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   const CONTINUE_EXP = 0.35, RANGE_EXP = 0.6;
   const sizeShift = (add, addRef) => { const k = addRef / Math.max(add, 1e-9); return { cont: Math.pow(k, CONTINUE_EXP), range: Math.pow(k, RANGE_EXP) }; };
   const LADDER_SEED = 7919;
+  const LADDER_ITERATIONS = 1000; // shared draws keep the curve smooth, so the ladder needs far fewer than the headline rows
+  const LADDER_JAM_BB = 25; // preflop: the ladder offers the jam only at or below this stack, like the chart's jam zone
   const sameSize = (a, b) => Math.abs(a - b) < 0.005;
   /**
    * Prices every ladder size with the same random draws (so the curve across sizes is smooth, not Monte-Carlo noise),
@@ -795,6 +797,8 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     const shift = ref && advisedEV != null ? advisedEV - ref.ev : 0;
     return entries.map((e) => ({ ...e, ev: e.ev + shift }));
   }
+  /** A size that is also a main row shows that row's EV, so one bet never has two numbers on screen. */
+  const withRowEVs = (entries, rows) => entries.map((e) => { const row = rows.find((r) => r.amount != null && sameSize(r.amount, e.amount)); return row ? { ...e, ev: row.ev } : e; });
   /** Sorts ladder rows best first (ties keep the smaller size first), dropping repeats of one chip amount. */
   function finishLadder(rows, advisedAmount) {
     const seen = new Set();
@@ -812,7 +816,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     const prior = pot - toCall;
     const betToPot = facing && prior > 0 ? toCall / prior : 1;
     const eq = res.equity;
-    const iterations = Math.min(inp.iterations ?? 10000, 2500);
+    let iterations = Math.min(inp.iterations ?? 10000, 2500);
     // How often everyone folds is capped (opponents do not fold to big bets as often as minimum defence says), but
     // the range that does call shrinks with the size of the bet: `defend` = pot / (pot + what they must call), so a
     // jam of ten pots is called by about the top tenth of their range. That mix is deliberately pessimistic about
@@ -856,7 +860,9 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       baseline = res.action === 'CHECK' ? 'check' : res.action === 'ALL-IN' || jam ? 'allin' : `bet${Math.round((res.betFrac || 0) * 100) / 100}`;
     }
     const pct = (f) => `${Math.round(f * 100)}% pot`;
-    const ladder = stack > toCall ? [{ tag: 'all-in', R: Math.round(stack) }] : []; // first, so a size equal to the stack is shown as the jam
+    // The jam follows the same rule as the rows (shallow, or advised): the model's called range overrates deep jams.
+    const jamShown = stack > toCall && (rows.some((r) => r.key === 'allin') || stack / pot < JAM_ROW_SPR);
+    const ladder = jamShown ? [{ tag: 'all-in', R: Math.round(stack) }] : []; // first, so a size equal to the stack is shown as the jam
     if (facing) {
       const potRaise = toCall + pot + toCall;
       for (const [tag, R] of [['2.5x', 2.5 * toCall], ['3x', 3 * toCall], ['4x', 4 * toCall], ['pot', potRaise]]) ladder.push({ tag, R: Math.round(R) });
@@ -865,14 +871,14 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     }
     const advisedRow = rows.find((r) => r.key === baseline);
     if (advisedRow?.amount) ladder.push({ tag: 'advised', R: Math.round(advisedRow.amount) });
-    const minTo = facing ? 2 * toCall : 1;
+    const minTo = Math.min(facing ? 2 * toCall : 1, stack); // a short all-in is still a legal raise
     const priced = ladder.filter((l) => l.R >= minTo && l.R <= stack).map((l) => {
       const jam = l.R >= stack;
-      rng = mulberry32(LADDER_SEED);
+      rng = mulberry32(LADDER_SEED); iterations = LADDER_ITERATIONS;
       return { key: jam ? 'allin' : 'raise', amount: l.R, tag: l.tag, label: `${facing ? 'Raise' : 'Bet'} ${jam ? 'all-in ' : ''}${Math.round(l.R)}`, ev: aggressive(l.R) };
     });
     const adv = rows.find((r) => r.key === baseline);
-    const sizes = finishLadder(anchorLadder(priced, adv?.amount, adv?.ev), adv?.amount);
+    const sizes = finishLadder(withRowEVs(anchorLadder(priced, adv?.amount, adv?.ev), rows), adv?.amount);
     return { rows, baseline: rows.some((r) => r.key === baseline) ? baseline : null, sizes };
   }
 
@@ -888,7 +894,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     const behind = Math.max(players - 1 - posIndex, 0); // players who have not acted yet
     const posted = inp.posted ?? (isBB ? bb : isSB ? bb / 2 : 0);
     const dead = deadMask(hole);
-    const iterations = Math.min(inp.iterations ?? 6000, 3000);
+    let iterations = Math.min(inp.iterations ?? 6000, 3000);
     let rng = inp.rng;
     const eqVs = (pcts, realize = REALIZE) => realize * equity({ hole, board: [], ranges: pcts.map((pct) => buildRange(pct, dead)), iterations, rng }).equity;
     const bbLabel = (x) => `${+(x / bb).toFixed(1)}bb`;
@@ -935,7 +941,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
         return raiseRow(R, pot, limpers ? bb : 0.5 * bb, 1 - Math.min(1, (1 - fold) * sh.cont), reRaiseShare, [Math.max(2, callPct * sh.range)], P.threeBet, 3);
       };
       const unit = limpers * bb;
-      ladderTags = [['all-in', stack], ...OPEN_MULTS.map((m) => [`${m}bb`, m * bb + unit]), ['pot', pot + 2 * bb]];
+      ladderTags = [...OPEN_MULTS.map((m) => [bbLabel(m * bb + unit), m * bb + unit]), ['pot', pot + 2 * bb]];
       baseline = { FOLD: 'fold', CHECK: isBB ? 'check' : 'fold', CALL: 'call', RAISE: 'raise', 'ALL-IN': 'allin' }[res.action];
     } else {
       const pot = inp.pot ?? 1.5 * bb + raiseTo * (1 + callers) + limpers * bb;
@@ -955,7 +961,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
           const sh = sizeShift(Math.min(R, stack) - posted, add);
           return raiseRow(R, pot, raiseTo, 1 - Math.min(1, (1 - fold) * sh.cont), reRaiseShare, [Math.max(2, cont * sh.range)], reRaiseRange, 2.3);
         };
-        ladderTags = [['all-in', stack], ...REPEAT_MULTS.map((m) => [`${m}x`, m * raiseTo]), ['pot', raiseTo + pot + cost]];
+        ladderTags = [...REPEAT_MULTS.map((m) => [`${m}x`, m * raiseTo]), ['pot', raiseTo + pot + cost]];
       }
       baseline = { FOLD: 'fold', CALL: 'call', RAISE: 'raise', 'ALL-IN': 'allin' }[res.action];
     }
@@ -963,12 +969,14 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     let sizes = [];
     if (ladderAt) {
       const minTo = facing === 'none' || facing === 'limp' ? 2 * bb : 2 * raiseTo; // the smallest legal raise
+      const jamShown = stack <= LADDER_JAM_BB * bb || res.action === 'ALL-IN' || rows.some((r) => r.key === 'allin');
+      if (jamShown) ladderTags.unshift(['all-in', stack]); // first, so a size equal to the stack is shown as the jam
       const tried = ladderTags.map(([tag, R]) => [tag, Math.min(stack, Math.round(R / (0.1 * bb)) * 0.1 * bb)]).filter(([, R]) => R >= Math.min(minTo, stack) && R > posted);
       const advised = rows.find((r) => r.key === 'raise' || r.key === 'allin')?.amount;
       if (advised) tried.push(['advised', advised]);
       const adv = rows.find((r) => r.key === baseline && r.amount);
-      const priced = tried.map(([tag, R]) => { rng = mulberry32(LADDER_SEED); return { ...ladderAt(R), tag }; });
-      sizes = finishLadder(anchorLadder(priced, adv?.amount, adv?.ev), adv?.amount);
+      const priced = tried.map(([tag, R]) => { rng = mulberry32(LADDER_SEED); iterations = LADDER_ITERATIONS; return { ...ladderAt(R), tag }; });
+      sizes = finishLadder(withRowEVs(anchorLadder(priced, adv?.amount, adv?.ev), rows), adv?.amount);
     }
     return { rows, baseline: rows.some((r) => r.key === baseline) ? baseline : null, sizes };
   }
@@ -2761,7 +2769,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     if (sizes.length < 2) return '';
     const open = $('ev').querySelector('.evMore')?.open ? ' open' : '';
     const rows = sizes.map((r, i) => {
-      const tag = r.advised ? 'suggested' : i === 0 ? 'highest EV' : '';
+      const tag = r.advised ? 'suggested' : i === 0 ? 'highest in this model' : '';
       return `<div class="evRow${i === 0 ? ' top' : ''}"><span>${r.label}<small>${[r.tag, tag].filter(Boolean).join(' · ')}</small></span><b>${sign2(r.ev / bb)}</b></div>`;
     }).join('');
     return `<details class="evMore"${open}><summary>See more sizes (${sizes.length})</summary>${rows}<div class="evNote">Same rough model at each size, best first. Small gaps are within its noise.</div></details>`;

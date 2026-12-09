@@ -578,7 +578,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     if (sizes.length < 2) return '';
     const open = $('ev').querySelector('.evMore')?.open ? ' open' : '';
     const rows = sizes.map((r, i) => {
-      const tag = r.advised ? 'suggested' : i === 0 ? 'highest EV' : '';
+      const tag = r.advised ? 'suggested' : i === 0 ? 'highest in this model' : '';
       return `<div class="evRow${i === 0 ? ' top' : ''}"><span>${r.label}<small>${[r.tag, tag].filter(Boolean).join(' · ')}</small></span><b>${sign2(r.ev / bb)}</b></div>`;
     }).join('');
     return `<details class="evMore"${open}><summary>See more sizes (${sizes.length})</summary>${rows}<div class="evNote">Same rough model at each size, best first. Small gaps are within its noise.</div></details>`;

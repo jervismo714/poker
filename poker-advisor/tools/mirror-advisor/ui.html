@@ -104,7 +104,7 @@ function render({state: s, settings, frameAt: f, now}) {
   const sizes = ready && s.sizes && s.sizes.length > 1 ? s.sizes : [];
   const wasOpen = $('sizes').querySelector('details')?.open ? ' open' : '';
   $('sizes').innerHTML = sizes.length ? `<details${wasOpen}><summary>See more sizes (${sizes.length})</summary>` + sizes.map((r, i) =>
-    `<div class="size ${i === 0 ? 'top' : ''}"><span>${text(r.label)}<small>${text([r.tag, r.advised ? 'recommended' : i === 0 ? 'highest EV' : ''].filter(Boolean).join(' \u00b7 '))}</small></span><b>${r.bb > 0 ? '+' : ''}${r.bb} BB</b></div>`).join('') + '</details>' : '';
+    `<div class="size ${i === 0 ? 'top' : ''}"><span>${text(r.label)}<small>${text([r.tag, r.advised ? 'recommended' : i === 0 ? 'highest in this model' : ''].filter(Boolean).join(' \u00b7 '))}</small></span><b>${r.bb > 0 ? '+' : ''}${r.bb} BB</b></div>`).join('') + '</details>' : '';
   $('opps').innerHTML = ready ? oppsHtml(s.opponents || []) : '';
   $('assume').textContent = ready && s.assumptions.length ? 'Assumed: ' + s.assumptions.join('; ') + '.' : '';
 }
