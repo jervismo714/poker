@@ -27,3 +27,15 @@ below 0. The prior's strength was tuned on 1.5-minute runs (cold -560, warm -75 
     python -m multiway_cfr.train --players 3 --minutes 60 --workers 4 --warm-start ev-prior.json.gz --out runs/warm.pkl
     python scripts/warm_curve.py --prior ev-prior.json.gz --steps 6 --minutes 4 --out runs/warm-curve
 Rebuild the prior whenever the abstraction signature, the game config or the EV model changes.
+
+## Experiment results (2026-12-10, sandbox, same seeds, same deals for every stream, 1,200 deals per point)
+Bot minus rules + EV model, bb/100, 95% range about ±65. The prior is 30k hands (28.5k infosets).
+
+| run | ~40k iters | ~90-105k | ~160-183k |
+|---|---|---|---|
+| cold start | -299 | n/a | -172 |
+| prior, regret 10k, strategy 30 (default) | n/a | n/a | -107 |
+| prior, regret 30k, strategy 150 | n/a | -68 | -40 |
+| same, no equity fallback (`--prior-fallback 0`) | -99 (67k) | -86 | -80 |
+
+A stronger, longer-lived seed helps (-40 vs -172 cold) but no stream is above the EV model yet. The equity fallback helps rather than hurts (-40 vs -80). Blueprint misses (spots with no trained move, played as check/call) stay under 90 per point.
