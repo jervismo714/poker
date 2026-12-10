@@ -38,7 +38,7 @@ def doc(age_minutes: float = 1.0) -> dict:
 
 def test_overview_shows_strength_and_host(monitor):
     page = monitor.overview_tab(doc(), time.time())
-    assert "Strength index" in page and "91 %" in page and "12.3 GB" in page and "v3" in page
+    assert "Older composite index" in page and "91 %" in page and "12.3 GB" in page and "v3" in page
     assert "out of date" not in page
 
 
@@ -100,7 +100,7 @@ def test_static_page_includes_stats(monitor, monkeypatch, tmp_path):
     monkeypatch.setattr(stats, "fetch", lambda release, workdir: doc())
     out = tmp_path / "index.html"
     monitor.render_static(out, None, tmp_path / "stats.json")
-    assert "Strength index" in out.read_text()
+    assert "Older composite index" in out.read_text()
     assert json.loads((tmp_path / "stats.json").read_text())["pool"]["version"] == 3
 
 

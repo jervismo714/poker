@@ -280,3 +280,21 @@ def test_saved_rows_are_read_back_whether_list_or_object(tmp_path):
     (tmp_path / "b.json").write_text(json.dumps({"x": 1}))
     assert rulesets._load(tmp_path / "a.json") == [{"x": 1}] and rulesets._load(tmp_path / "b.json") == {"x": 1}
     assert rulesets._load(tmp_path / "none.json") is None
+
+
+def test_edge_history_keeps_one_entry_per_version(tmp_path):
+    path = tmp_path / rulesets.HISTORY
+    head = lambda m: {"edge": {"mean": m, "se": 5.0}, "hands": 100}
+    rulesets.update_history(path, {"version": 7, "iterations": 7}, head(-30.0))
+    rulesets.update_history(path, {"version": 8, "iterations": 8}, head(-10.0))
+    out = rulesets.update_history(path, {"version": 8, "iterations": 8}, head(-12.0))
+    assert [(h["version"], h["mean"]) for h in out] == [(7, -30.0), (8, -12.0)]
+    assert rulesets.update_history(path, {"version": 9, "iterations": 9}, None) == out
+
+
+def test_overview_headline_is_edge_over_rules_and_older_rows_stay(monitor):
+    d = doc() | {"edge_history": [{"version": v, "iterations": v * 10, "at": 1.8e9, "mean": -30.0 + v, "se": 8.0, "hands": 100} for v in (6, 7)]}
+    page = monitor.headline_card(d, 2)
+    assert "vs rules + EV bot (bb/100)" in page and "bb/100 (95%)" in page and "2 workers" in page and "same number of workers" in page
+    assert "<svg" in page
+    assert "No comparison yet" in monitor.headline_card(None)

@@ -1,12 +1,12 @@
 {
  "host": {
-  "at": 1796892818.674836,
+  "at": 1796895052.7468505,
   "cores": 2,
   "cpu_percent": 100.0,
   "memory_total_gb": 11.65,
-  "memory_used_gb": 1.43,
+  "memory_used_gb": 1.39,
   "swap_used_gb": 0.0,
-  "uptime_seconds": 115025
+  "uptime_seconds": 117259
  },
  "host_history": [
   {
@@ -1340,9 +1340,75 @@
    "cpu_percent": 100.0,
    "memory_used_gb": 1.43,
    "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796893127.7588482,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 1.42,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796893438.3608437,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 1.46,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796893500.263895,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 1.17,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796893809.6078534,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 1.36,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796894119.5308976,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 1.42,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796894432.2838838,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 0.98,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796894742.1688495,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 1.33,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796895052.7468505,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 1.39,
+   "swap_used_gb": 0.0
   }
  ],
  "now_running": [
+  {
+   "detail": {
+    "checked": 23
+   },
+   "phase": "waiting for a new shared version",
+   "service": "champion",
+   "started_at": 1796894429.1130183,
+   "updated_at": 1796895030.173595
+  },
+  {
+   "detail": {
+    "bot": 13
+   },
+   "phase": "rules bot: quick table scores (TAG / station / maniac)",
+   "service": "rulesets",
+   "started_at": 1796894428.3446255,
+   "updated_at": 1796895029.4286015
+  },
   {
    "detail": {
     "base_iterations": 10829500,
@@ -1353,8 +1419,8 @@
    },
    "phase": "training on shared v23",
    "service": "trainer",
-   "started_at": 1796890117.3697193,
-   "updated_at": 1796892760.117599
+   "started_at": 1796894429.195997,
+   "updated_at": 1796895029.810599
   }
  ],
  "pool": {
@@ -1682,5 +1748,5 @@
   ],
   "version": 23
  },
- "updated": "2026-12-10T08:53:38+00:00"
+ "updated": "2026-12-10T09:30:52+00:00"
 }

@@ -34,11 +34,14 @@ Bot minus rules + EV model, bb/100, 95% range about ±65. The prior is 30k hands
 | run | ~40k iters | ~90-105k | ~160-183k |
 |---|---|---|---|
 | cold start | -299 | n/a | -172 |
-| prior, regret 10k, strategy 30 (default) | n/a | n/a | -107 |
-| prior, regret 30k, strategy 150 | n/a | -68 | -40 |
+| prior, regret 10k, strategy 30 | n/a | n/a | -107 |
+| prior, regret 30k, strategy 150 (default) | n/a | -68 | -40 |
 | same, no equity fallback (`--prior-fallback 0`) | -99 (67k) | -86 | -80 |
 
 A stronger, longer-lived seed helps (-40 vs -172 cold) but no stream is above the EV model yet. The equity fallback helps rather than hurts (-40 vs -80). Blueprint misses (spots with no trained move, played as check/call) stay under 90 per point.
 
 ## Defaults and worker count
 The defaults are the strongest setting tried (regret 30,000, strategy 150). A node that several parallel workers create in the same round is seeded by each and the merge adds the seeds, so the effective prior on such nodes grows with `--workers` and runs are not comparable across worker counts. Compare runs only at the same `--workers` (the experiments above used 4).
+
+## Scoring noise
+`bot-vs-rules.js` (used by `warm_curve.py`) cuts the spread of a score three ways, all unbiased: all-in-before-the-river hands are paid by equity; at every street the hero's equity after the cards dealt is compared with its average over the cards that could have come, and the difference (times 2.4 x the pot) is taken off the result; and the rules agent's answer for a spot is cached (`--cache-dir`), so it is identical whichever bot plays and repeat scores cost little. Together these cut the standard error about 20% at equal deals (49.5 to 39.7 at 300 deals, 23.2 to 18.2 at 1,500). The rest comes from deals: `warm_curve.py` now scores 8,000 per point, which gives about ±15 bb/100 at 95%. Compare treatments only on the same `--seed`.

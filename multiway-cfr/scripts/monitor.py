@@ -128,9 +128,9 @@ def chart(title: str, points: list[tuple[float, float]], fmt, end: str = "into t
             f'<text x="{w - 10}" y="{h - 4}" text-anchor="end">{duration(x1)} {end}</text></svg></section>')
 
 
-def strength(table: str, rows: list[dict], unit: str = "iterations this run") -> str:
+def strength(table: str, rows: list[dict], unit: str = "iterations this run", title: str | None = None) -> str:
     """Score against one table (bb/100 with 95% error bars) over this run's iterations."""
-    title = f"Strength against {table}: big blinds won per 100 hands"
+    title = title or f"Strength against {table}: big blinds won per 100 hands"
     rows = [r for r in rows if r["table"] == table]
     if not rows:
         return f'<section><h2>{title}</h2><p class="empty">No score yet.</p></section>'
@@ -180,7 +180,7 @@ def score_range(row: dict, anchor_version: int | None = None) -> tuple[float, fl
 def score_card(rows: list[dict], unit: str = "iterations this run", anchor_version: int | None = None) -> str:
     explain = strength_index.explain()
     if not rows:
-        return f'<section><h2>Strength index (0 to 100)</h2><p>{explain}</p><p>No score yet.</p></section>'
+        return f'<section><h2>Older composite index (0 to 100)</h2><p>{explain}</p><p>No score yet.</p></section>'
     score, low, high = score_range(rows[-1], anchor_version)
     w, h, left, bottom = 640, 220, 58, 22
     x1 = max(r["iterations"] for r in rows) or 1
@@ -205,7 +205,7 @@ def score_card(rows: list[dict], unit: str = "iterations this run", anchor_versi
                   f'M{cx - 4:.1f} {y(lo):.1f}h8"/><circle class="end" cx="{cx:.1f}" cy="{y(s):.1f}" r="5">'
                   f"<title>Index {s:.0f} (range {lo:.0f} to {hi:.0f}) at "
                   f"{both(r['at'])}, {r['iterations']:,} iterations</title></circle>")
-    return (f'<section><h2>Strength index (0 to 100)</h2><div class="score">{score:.0f}'
+    return (f'<section><h2>Older composite index (0 to 100)</h2><div class="score">{score:.0f}'
             f"<small> range {low:.0f} to {high:.0f}</small></div><p>{explain}</p>"
             f'<svg viewBox="0 0 {w} {h}" role="img" aria-label="Strength score over iterations">{grid}'
             f'<polyline points="{" ".join(line)}"/>{marks}<text x="{left}" y="{h - 4}">start of run</text>'
@@ -481,6 +481,8 @@ def _detail(d: dict) -> str:
     parts = []
     if d.get("version") is not None:
         parts.append(f"shared v{d['version']}")
+    if "warm_start" in d:
+        parts.append("warm-started from the rules + EV model" if d["warm_start"] else "self-play only, not warm-started from the rules + EV model")
     if d.get("base_iterations") is not None:
         parts.append(f"{d['base_iterations']:,} iterations")
     if d.get("situations"):
@@ -496,6 +498,16 @@ def _detail(d: dict) -> str:
     return " · ".join(parts)
 
 
+def _cpu(s: dict) -> str:
+    """Rough share of the machine: ``cpu_percent`` counts 100 per busy core."""
+    pct, cores = s.get("cpu_percent"), s.get("cores")
+    if s.get("cpu_unavailable"):
+        return "not measured on this computer"
+    if pct is None or not cores:
+        return "measuring…"
+    return f"~{min(pct / cores, 100):.0f}% of the machine<br><small>{pct / 100:.1f} of {cores} cores</small>"
+
+
 def now_running(doc: dict, now: float) -> str:
     """What each service on the training computer is doing, from the status files it writes (stats.json `now_running`)."""
     rows = ""
@@ -508,14 +520,32 @@ def now_running(doc: dict, now: float) -> str:
         state = (f'<span class="empty">⚠ no sign of life for {ago(seen)}, it may have stopped</span>' if dead
                  else f"in this phase {duration((now - s.get('started_at', s['updated_at'])) / 60)}")
         name = html.escape(SERVICE_NAMES.get(s["service"], str(s["service"])))
+        cpu = _cpu(s) if not dead else "–"
         rows += (f"<tr><td>{name}</td><td>{html.escape(str(s['phase']))}<br><small>{html.escape(_detail(s.get('detail') or {}))}</small></td>"
-                 f"<td>{state}</td></tr>")
+                 f"<td>{state}</td><td>{cpu}</td></tr>")
     if not rows:
         return ""
-    return f"<section><h2>Now running</h2><table><tr><th>Service</th><th>Doing</th><th>Since</th></tr>{rows}</table></section>"
+    return f"<section><h2>Now running</h2><table><tr><th>Service</th><th>Doing</th><th>Since</th><th>CPU</th></tr>{rows}</table></section>"
 
 
-def overview_tab(doc: dict | None, now: float) -> str:
+def headline_card(compare_doc: dict | None, workers: int | None = None) -> str:
+    """The headline strength figure: the bot's edge over the rules + EV bot in bb/100 (rulesets.json)."""
+    title = f"Strength: {strength_index.HEADLINE} (bb/100)"
+    head = (compare_doc or {}).get("head_to_head")
+    if not head:
+        return (f'<section><h2>{title}</h2><p>{strength_index.explain_headline()}</p><p class="empty">No comparison yet. It appears once '
+                "<code>python cotrain.py rulesets --every 60</code> is running on a training computer.</p></section>")
+    edge = head["edge"]
+    history = [{**h, "table": "vs rules + EV"} for h in compare_doc.get("edge_history") or []]
+    chart = strength("vs rules + EV", history, "iterations in the shared bot",
+                     "Edge over rules + EV by shared version: big blinds won per 100 hands") if len(history) > 1 else ""
+    note = f" · trained with {workers} workers" if workers else ""
+    return (f'<section><h2>{title}</h2><div class="score">{edge["mean"]:+.0f}<small> ± {1.96 * edge["se"]:.0f} bb/100 (95%) · '
+            f'v{compare_doc["version"]}, {head["hands"]:,} deals each way{note}</small></div>'
+            f"<p>{strength_index.explain_headline()}</p></section>{chart}")
+
+
+def overview_tab(doc: dict | None, now: float, compare_doc: dict | None = None) -> str:
     """Strength and host figures of the shared bot from stats.json (published by `cotrain.py stats`)."""
     if not doc:
         return ('<section><h2>Strength and host</h2><p class="empty">No stats published yet. They appear once '
@@ -541,7 +571,7 @@ def overview_tab(doc: dict | None, now: float) -> str:
     slumbot_old = slumbot_age is not None and slumbot_age > SLUMBOT_STALE_DAYS * 1440
     hard = {r["role"]: r for r in (strength_doc.get("tables") or []) if r.get("role") in ("attacker", "offtree") and "mean" in r}
     tiles = "".join([
-        tile("Strength index", f"{shown:.0f}" if tag else "–", f"range {low:.0f} to {high:.0f}" if tag else "not scored yet"),
+        tile("Older index (0 to 100)", f"{shown:.0f}" if tag else "–", f"range {low:.0f} to {high:.0f}" if tag else "not scored yet"),
         tile("Against 2 tight players", f"{tag['mean']:+.0f}" if tag else "Not run yet",
              f"± {1.96 * tag['se']:.0f} bb/100" if tag else ""),
         tile("Against Slumbot (heads-up)", f"{slumbot['bb100']:+.0f}" if slumbot else "Not run yet",
@@ -585,7 +615,11 @@ def overview_tab(doc: dict | None, now: float) -> str:
                 f"{breakdown}<p>{heads_up}</p></section>" if rows else "")
     unit = "iterations in the shared bot"
     window = "of readings (last 24 h at most)"
-    return (stale + now_running(doc, now) + score_card(history, unit, anchor_version) + f'<div class="tiles">{tiles}</div>' + strength("2 TAG", history, unit) + by_table
+    trainer = next((x for x in doc.get("now_running") or [] if x.get("service") == "trainer"), {})
+    workers = (trainer.get("detail") or {}).get("workers")
+    return (stale + now_running(doc, now) + headline_card(compare_doc, workers if isinstance(workers, int) else None)
+            + f'<div class="tiles">{tiles}</div>'
+            + "<h2>Older measures</h2>" + score_card(history, unit, anchor_version) + strength("2 TAG", history, unit) + by_table
             + warm_start_section(load_warm_curve())
             + chart("CPU used on the training computer (%)", series("cpu_percent"), lambda v: f"{v:.0f}%", window, 100)
             + chart("Memory used (GB)", series("memory_used_gb"), lambda v: f"{v:.1f} GB", window)
@@ -845,10 +879,10 @@ def render_static(out: Path, entries_out: Path | None = None, stats_out: Path | 
     now = time.time()
     body = machines_tab(entries, [], now, "")
     try:
-        overview = overview_tab(doc, now)
+        overview = overview_tab(doc, now, compare_doc)
     except Exception as exc:  # partly filled stats.json: the ledger page must still publish
         print(f"stats not shown: {exc!r}", file=sys.stderr)
-        doc, overview = None, overview_tab(None, now)
+        doc, overview = None, overview_tab(None, now, compare_doc)
     try:
         rulesets = rulesets_tab(compare_doc, now)
     except Exception as exc:  # a half-written comparison must not stop the rest of the page
