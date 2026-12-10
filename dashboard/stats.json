@@ -1,56 +1,14 @@
 {
  "host": {
-  "at": 1796939306.0338836,
+  "at": 1796943202.1378477,
   "cores": 2,
-  "cpu_percent": 51.5,
+  "cpu_percent": 100.0,
   "memory_total_gb": 11.65,
-  "memory_used_gb": 1.14,
+  "memory_used_gb": 1.69,
   "swap_used_gb": 0.0,
-  "uptime_seconds": 161512
+  "uptime_seconds": 165408
  },
  "host_history": [
-  {
-   "at": 1796821327.549204,
-   "cpu_percent": 50.25,
-   "memory_used_gb": 3.48,
-   "swap_used_gb": 0.0
-  },
-  {
-   "at": 1796821664.8018754,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 4.11,
-   "swap_used_gb": 0.0
-  },
-  {
-   "at": 1796821975.7018538,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 6.57,
-   "swap_used_gb": 0.0
-  },
-  {
-   "at": 1796822285.1898582,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 4.78,
-   "swap_used_gb": 0.0
-  },
-  {
-   "at": 1796822594.1492229,
-   "cpu_percent": 50.0,
-   "memory_used_gb": 7.29,
-   "swap_used_gb": 0.0
-  },
-  {
-   "at": 1796822902.6199741,
-   "cpu_percent": 50.0,
-   "memory_used_gb": 4.09,
-   "swap_used_gb": 0.0
-  },
-  {
-   "at": 1796823211.578865,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 6.64,
-   "swap_used_gb": 0.0
-  },
   {
    "at": 1796823520.232856,
    "cpu_percent": 100.0,
@@ -1736,6 +1694,48 @@
    "cpu_percent": 51.5,
    "memory_used_gb": 1.14,
    "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796941297.9108667,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 2.68,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796941608.077859,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 2.73,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796941919.1678705,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 2.64,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796942229.6438587,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 3.6,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796942563.7558682,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 1.68,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796942891.4388573,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 1.75,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796943202.1378477,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 1.69,
+   "swap_used_gb": 0.0
   }
  ],
  "now_running": [
@@ -1743,44 +1743,49 @@
    "cores": 2,
    "cpu_percent": 0,
    "detail": {
-    "challenger": 31,
-    "champion": 13,
+    "challenger": 32,
+    "champion": 31,
     "hands": 2000
    },
-   "phase": "Testing new shared bot v31 against the standard opponents and the current champion, to decide if it becomes champion",
+   "phase": "Testing new shared bot v32 against the standard opponents and the current champion, to decide if it becomes champion",
    "service": "champion",
-   "started_at": 1796937134.4094946,
-   "updated_at": 1796939294.5190372
+   "started_at": 1796940562.6930363,
+   "updated_at": 1796943148.0665998
   },
   {
    "cores": 2,
-   "cpu_percent": 99,
+   "cpu_percent": 8,
    "detail": {
     "bot": 13
    },
    "phase": "Training an attacker to exploit the rules + EV bot: the slow part, can take hours",
    "service": "rulesets",
    "started_at": 1796918315.8423982,
-   "updated_at": 1796939252.3746102
+   "updated_at": 1796943167.6466053
   },
   {
    "cores": 2,
-   "cpu_percent": 52,
+   "cpu_percent": 191,
    "detail": {
-    "version": 31
+    "base_iterations": 15309400,
+    "minutes": 60.0,
+    "situations": 2828901,
+    "version": 32,
+    "warm_start": false,
+    "workers": 2
    },
-   "phase": "Merging everyone's contributions into the next shared bot",
+   "phase": "Training the 3-player bot: it plays practice hands against itself and improves (building on shared v32)",
    "service": "trainer",
-   "started_at": 1796939299.9607582,
-   "updated_at": 1796939300.3893573
+   "started_at": 1796939580.9800768,
+   "updated_at": 1796943185.4315937
   }
  ],
  "pool": {
   "contributors": 2,
-  "created": "2026-12-10T20:42:05+00:00",
-  "infosets": 2810237,
-  "iterations": 14741900,
-  "version": 31
+  "created": "2026-12-10T21:50:55+00:00",
+  "infosets": 2828901,
+  "iterations": 15309400,
+  "version": 32
  },
  "slumbot": null,
  "strength": {
@@ -1789,7 +1794,7 @@
    "source": "first version scored",
    "version": 5
   },
-  "at": 1796937128.5561905,
+  "at": 1796941295.7537196,
   "history": [
    {
     "at": 1796813259.0341277,
@@ -2156,69 +2161,84 @@
     "offtree_se": 27.98,
     "se": 22.65,
     "version": 31
+   },
+   {
+    "anchor_mean": 31.17,
+    "anchor_se": 19.1,
+    "anchor_version": 5,
+    "at": 1796941295.753668,
+    "attack_mean": 60.71,
+    "attack_se": 13.82,
+    "hands": 1000,
+    "iterations": 15309400,
+    "mean": 42.36,
+    "offtree_mean": -5.49,
+    "offtree_se": 30.59,
+    "se": 22.37,
+    "version": 32
    }
   ],
   "tables": [
    {
     "fallback": 0.0,
     "hands": 1000,
-    "mean": 1.23,
+    "mean": 42.36,
     "role": "rule",
-    "se": 22.65,
+    "se": 22.37,
     "table": "2 TAG"
    },
    {
-    "fallback": 0.001,
+    "fallback": 0.0,
     "hands": 1000,
-    "mean": 431.35,
+    "mean": 398.15,
     "role": "rule",
-    "se": 47.46,
+    "se": 47.79,
     "table": "2 stations"
    },
    {
     "fallback": 0.0,
     "hands": 1000,
-    "mean": 242.72,
+    "mean": 292.14,
     "role": "rule",
-    "se": 38.7,
+    "se": 39.22,
     "table": "2 random"
    },
    {
     "fallback": 0.0,
     "hands": 1000,
-    "mean": 23.9,
+    "mean": 31.17,
     "role": "anchor",
-    "se": 19.97,
+    "se": 19.1,
     "table": "vs anchor (v5)"
    },
    {
     "fallback": 0.0,
     "hands": 1000,
-    "mean": 14.22,
+    "mean": 5.04,
     "role": "previous",
-    "se": 18.56,
-    "table": "vs previous (v30)"
+    "se": 19.26,
+    "table": "vs previous (v31)"
    },
    {
     "attack_iterations": 30000,
-    "attacker_fallback": 0.063,
-    "attacker_gain": -105.66,
+    "attacker_fallback": 0.057,
+    "attacker_gain": -121.41,
     "hands": 1000,
-    "mean": 52.83,
+    "mean": 60.71,
     "role": "attacker",
-    "se": 13.43,
+    "se": 13.82,
     "table": "vs best attacker"
    },
    {
     "fallback": 0.0,
     "hands": 1000,
-    "mean": 36.37,
+    "mean": -5.49,
     "role": "offtree",
-    "se": 27.98,
+    "se": 30.59,
     "table": "2 off-tree sizers"
    }
   ],
-  "version": 31
+  "version": 32
  },
- "updated": "2026-12-10T21:48:26+00:00"
+ "updated": "2026-12-10T22:53:22+00:00"
 }
