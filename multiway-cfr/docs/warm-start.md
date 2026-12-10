@@ -69,10 +69,11 @@ six-handed spots: 60k preflop, 500k postflop heads-up) into a prior in the same 
 
 Each row's betting line is replayed through our tree (seats the line skips fold; real sizes become tree sizes as a share of the real pot,
 a shove the tree lacks reads as its largest raise); the label is one vote for that action, split between the two bracketing sizes
-for a bet. Rows are dropped, with counts printed, when the line leaves the tree (5-bets, shoves as the label), the translated pot
-is more than `--max-pot-drift` (50%) off the real one, or the hero would have had to act earlier.
-Full train set: 431,819 of 563,200 rows kept, 70,703 infosets in 6,187 histories. Held out (PokerBench test sets): the prior has a
-row for 81% of mapped preflop spots and 96% of postflop ones; its top action equals the solver's in 94% and 76%.
+for a bet. A solver raise at a node where the tree has no raise left counts as a call. Rows are dropped, with counts printed, when
+the history leaves the tree (5-bets), the translated pot is more than `--max-pot-drift` (2x, either way) from the real one, or the hero would
+have had to act earlier. Both drop rules are decided without looking at the label, so they do not tilt the action mix.
+Full train set: 507,044 of 563,200 rows kept, 78,331 infosets in 6,809 histories. Held out (PokerBench test sets): the prior has a
+row for 81% of mapped preflop spots and 96% of postflop ones; its top action equals the solver's in 94% and 77%.
 Limits: 6 players only; postflop is heads-up, so multiway postflop spots keep the equity fallback; labels are the solver's single
 best action, so mixed spots show as the majority action; stacks are 100 bb. The effect on strength is not measured (the rules + EV
 scorer is 3-handed); the number above is label agreement, not win rate.
