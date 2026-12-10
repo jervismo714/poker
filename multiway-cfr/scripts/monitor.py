@@ -359,7 +359,7 @@ p{color:var(--muted);margin:0 0 16px}
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:12px}
 .tile,section{background:var(--card);border:1px solid var(--grid);border-radius:10px;padding:14px 16px}
 .tile span,.tile small{display:block;color:var(--muted)}.tile strong{display:block;font-size:26px;margin:2px 0}
-section{margin-bottom:12px}.score{font-size:48px;font-weight:600}.score small{font-size:14px;font-weight:400;color:var(--muted)}svg{width:100%;height:auto}
+section{margin-bottom:16px}.score{font-size:48px;font-weight:600}.score small{font-size:14px;font-weight:400;color:var(--muted)}svg{width:100%;height:auto}
 polyline{fill:none;stroke:var(--line);stroke-width:2;stroke-linejoin:round}
 .end{fill:var(--line);stroke:var(--card);stroke-width:2}.hit{fill:transparent;r:10px}.hit:hover{fill:var(--line)}.end{r:6px;cursor:pointer}.end:hover{r:9px}
 #tip{position:fixed;display:none;pointer-events:none;background:var(--ink);color:var(--bg);padding:6px 9px;border-radius:6px;font-size:13px;max-width:320px;z-index:9}
@@ -373,6 +373,14 @@ th{color:var(--muted);font-weight:500}.n{text-align:right;font-variant-numeric:t
 @media (prefers-color-scheme:dark){:root{--c0:#3987e5;--c1:#f0913a;--c2:#2ec4a9;--c3:#b583e8}}
 .c0{background:var(--c0);fill:var(--c0)}.c1{background:var(--c1);fill:var(--c1)}.c2{background:var(--c2);fill:var(--c2)}.c3{background:var(--c3);fill:var(--c3)}
 .cell:hover{opacity:.7}
+.group{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:28px 0 10px}
+.verdict{font-size:30px;font-weight:600;line-height:1.2;margin:2px 0 8px;color:var(--ink)}
+.verdict.good{color:var(--c2)}.verdict.bad{color:var(--c1)}
+.plain{color:var(--ink);margin:0 0 6px}.caption{margin:8px 0 0;font-size:13px}
+details.more{border:1px solid var(--grid);border-radius:10px;background:var(--card);padding:4px 16px;margin-bottom:12px}
+details.more>summary{cursor:pointer;padding:10px 0;font-weight:600}details.more[open]>summary{border-bottom:1px solid var(--grid);margin-bottom:12px}
+details.how{margin-top:6px}details.how summary{cursor:pointer;color:var(--muted);font-size:13px}
+details.more section{border:0;padding:0 0 4px;background:none}
 .bar{height:8px;border-radius:4px;background:var(--grid);margin-top:6px}.bar i{display:block;height:8px;border-radius:4px;background:var(--line)}
 """
 
@@ -525,24 +533,44 @@ def now_running(doc: dict, now: float) -> str:
                  f"<td>{state}</td><td>{cpu}</td></tr>")
     if not rows:
         return ""
-    return f"<section><h2>Now running</h2><table><tr><th>Service</th><th>Doing</th><th>Since</th><th>CPU</th></tr>{rows}</table></section>"
+    return f"<section><h2>Services on the training computer</h2><table><tr><th>Service</th><th>Doing</th><th>Since</th><th>CPU</th></tr>{rows}</table></section>"
+
+
+def captioned(section: str, text: str) -> str:
+    """``section`` with a plain-language line under its heading saying what the chart means."""
+    return section.replace("</h2>", f'</h2><p class="caption">{text}</p>', 1)
+
+
+def verdict(edge: dict) -> tuple[str, str]:
+    """The headline in words, and a style class: losing, winning or about even against the rules + EV bot."""
+    mean, margin = edge["mean"], 1.96 * edge["se"]
+    if mean + margin < 0:
+        return f"Losing {abs(mean):.0f} big blinds per 100 hands to the rules + EV bot", "bad"
+    if mean - margin > 0:
+        return f"Winning {mean:.0f} big blinds per 100 hands against the rules + EV bot", "good"
+    return "Roughly level with the rules + EV bot (the gap is within the margin of error)", ""
 
 
 def headline_card(compare_doc: dict | None, workers: int | None = None) -> str:
     """The headline strength figure: the bot's edge over the rules + EV bot in bb/100 (rulesets.json)."""
-    title = f"Strength: {strength_index.HEADLINE} (bb/100)"
+    title = "Versus the rules + EV bot"
     head = (compare_doc or {}).get("head_to_head")
+    how = f'<details class="how"><summary>How this is measured</summary><p>{strength_index.explain_headline()}</p></details>'
     if not head:
-        return (f'<section><h2>{title}</h2><p>{strength_index.explain_headline()}</p><p class="empty">No comparison yet. It appears once '
+        return (f'<section><h2>{title}</h2><p class="empty">No comparison yet. It appears once '
                 "<code>python cotrain.py rulesets --every 60</code> is running on a training computer.</p></section>")
     edge = head["edge"]
+    words, kind = verdict(edge)
     history = [{**h, "table": "vs rules + EV"} for h in compare_doc.get("edge_history") or []]
-    chart = strength("vs rules + EV", history, "iterations in the shared bot",
-                     "Edge over rules + EV by shared version: big blinds won per 100 hands") if len(history) > 1 else ""
+    chart = captioned(strength("vs rules + EV", history, "iterations in the shared bot",
+                               "Gap to the rules + EV bot over time"),
+                      "Each dot is one version of the shared bot. Higher is better: the line climbs as the bot closes the gap, "
+                      "and 0 means it ties.") if len(history) > 1 else ""
     note = f" · trained with {workers} workers" if workers else ""
-    return (f'<section><h2>{title}</h2><div class="score">{edge["mean"]:+.0f}<small> ± {1.96 * edge["se"]:.0f} bb/100 (95%) · '
-            f'v{compare_doc["version"]}, {head["hands"]:,} deals each way{note}</small></div>'
-            f"<p>{strength_index.explain_headline()}</p></section>{chart}")
+    return (f'<section><h2>{title}</h2><div class="verdict {kind}">{words}</div>'
+            f'<p class="plain">Smaller losses are better. 0 means a tie; above 0 means the bot is winning.</p>'
+            f'<p class="empty"><small>{edge["mean"]:+.0f} ± {1.96 * edge["se"]:.0f} bb/100 (95% range) · shared bot v{compare_doc["version"]} · '
+            f'{head["hands"]:,} deals each way{note}</small></p>{how}</section>{chart}')
 
 
 def overview_tab(doc: dict | None, now: float, compare_doc: dict | None = None) -> str:
@@ -570,6 +598,13 @@ def overview_tab(doc: dict | None, now: float, compare_doc: dict | None = None) 
     shown, low, high = score_range(tag, anchor_version) if tag else (None, None, None)
     slumbot_old = slumbot_age is not None and slumbot_age > SLUMBOT_STALE_DAYS * 1440
     hard = {r["role"]: r for r in (strength_doc.get("tables") or []) if r.get("role") in ("attacker", "offtree") and "mean" in r}
+    status_tiles = "".join([
+        tile("Shared bot", f"v{int(pool['version'])}" if pool.get("version") is not None else "–", f"{pool.get('iterations', 0):,} iterations" + shared_bot_age(pool, now)),
+        tile("Situations learned", f"{pool.get('infosets', 0) / 1e6:.2f} M", f"cap {CAP / 1e6:.1f} M"),
+        tile("Computer busy", f"{host['cpu_percent']:.0f} %" if host else "–", f"{host.get('cores', '?')} cores" if host else ""),
+        tile("Memory used", f"{host['memory_used_gb']:.1f} GB" if host else "–",
+             f"of {host['memory_total_gb']:.0f} GB" if host else ""),
+    ])
     tiles = "".join([
         tile("Older index (0 to 100)", f"{shown:.0f}" if tag else "–", f"range {low:.0f} to {high:.0f}" if tag else "not scored yet"),
         tile("Against 2 tight players", f"{tag['mean']:+.0f}" if tag else "Not run yet",
@@ -580,11 +615,6 @@ def overview_tab(doc: dict | None, now: float, compare_doc: dict | None = None) 
              f"± {1.96 * hard['attacker']['se']:.0f} bb/100 · a trained exploiter" if "attacker" in hard else ""),
         tile("Against odd bet sizes", f"{hard['offtree']['mean']:+.0f}" if "offtree" in hard else "Not run yet",
              f"± {1.96 * hard['offtree']['se']:.0f} bb/100 · 1/3 pot to 2x pot" if "offtree" in hard else ""),
-        tile("Shared bot", f"v{int(pool['version'])}" if pool.get("version") is not None else "–", f"{pool.get('iterations', 0):,} iterations" + shared_bot_age(pool, now)),
-        tile("Situations learned", f"{pool.get('infosets', 0) / 1e6:.2f} M", f"cap {CAP / 1e6:.1f} M"),
-        tile("CPU", f"{host['cpu_percent']:.0f} %" if host else "–", f"{host.get('cores', '?')} cores" if host else ""),
-        tile("Memory", f"{host['memory_used_gb']:.1f} GB" if host else "–",
-             f"of {host['memory_total_gb']:.0f} GB" if host else ""),
         tile("Swap", f"{host['swap_used_gb']:.1f} GB" if host else "–", "in use"),
         tile("Uptime", duration(host["uptime_seconds"] / 60) if host else "–", "training computer"),
     ])
@@ -617,13 +647,24 @@ def overview_tab(doc: dict | None, now: float, compare_doc: dict | None = None) 
     window = "of readings (last 24 h at most)"
     trainer = next((x for x in doc.get("now_running") or [] if x.get("service") == "trainer"), {})
     workers = (trainer.get("detail") or {}).get("workers")
-    return (stale + now_running(doc, now) + headline_card(compare_doc, workers if isinstance(workers, int) else None)
+    return (stale
+            + '<h2 class="group">How strong is the bot</h2>'
+            + headline_card(compare_doc, workers if isinstance(workers, int) else None)
+            + '<h2 class="group">What is running now</h2>'
+            + now_running(doc, now) + f'<div class="tiles">{status_tiles}</div>'
+            + '<details class="more"><summary>Behind the scenes: older measures and computer load</summary>'
             + f'<div class="tiles">{tiles}</div>'
-            + "<h2>Older measures</h2>" + score_card(history, unit, anchor_version) + strength("2 TAG", history, unit) + by_table
+            + score_card(history, unit, anchor_version)
+            + captioned(strength("2 TAG", history, unit), "Winning rate against two tight, steady opponents. Higher is better; the vertical lines show the uncertainty.")
+            + by_table
             + warm_start_section(load_warm_curve())
-            + chart("CPU used on the training computer (%)", series("cpu_percent"), lambda v: f"{v:.0f}%", window, 100)
-            + chart("Memory used (GB)", series("memory_used_gb"), lambda v: f"{v:.1f} GB", window)
-            + chart("Swap used (GB)", series("swap_used_gb"), lambda v: f"{v:.1f} GB", window))
+            + captioned(chart("How busy the training computer was (%)", series("cpu_percent"), lambda v: f"{v:.0f}%", window, 100),
+                        "Near the top means the computer is using everything it has, which is what we want while training.")
+            + captioned(chart("Memory in use (GB)", series("memory_used_gb"), lambda v: f"{v:.1f} GB", window),
+                        "If this reaches the computer's limit, training slows down or stops.")
+            + captioned(chart("Swap in use (GB)", series("swap_used_gb"), lambda v: f"{v:.1f} GB", window),
+                        "Memory spilling onto the disk. Anything above 0 makes training slower.")
+            + "</details>")
 
 
 CATEGORY_ORDER = ("fold", "call", "raise", "all-in")
