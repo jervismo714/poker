@@ -6,7 +6,7 @@ Run ``python cotrain.py rulesets --every 60`` beside the champion runner (it sta
 1. the trained bot's rows on the champion's own tests (field, off-tree sizers, best attacker), reused from the
    champion runner's history when it scored this version with the same settings;
 2. the rules bot's rows on the same tests (cached until the advisor code or a setting changes);
-3. head-to-head chunks (one subject, two fillers, both ways round), repeated until the edge is known to +-``target_se``
+3. head-to-head chunks (one subject, two fillers, both ways round), repeated until the edge has standard error <= ``target_se`` (the dashboard shows 95%, twice that)
    bb/100 or ``max_hands`` deals are played; every chunk also counts the spots where the two disagree.
 
 Each phase runs in a short-lived niced process (the strategy is millions of Python objects). Results go to
@@ -19,6 +19,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -31,11 +32,11 @@ from .github import GitHubError, Release
 from .workflow import CoTrainError
 
 ASSET = "rulesets.json"
-STATE, CHUNKS, RULES_ROWS = "state.json", "chunks.jsonl", "rules-rows.json"
+STATE, CHUNKS, RULES_ROWS, SUBJECT = "state.json", "chunks.jsonl", "rules-rows.json", "subject.pkl"
 HANDS = 2000  # deals per table, as the champion runner
 RULES_ITERATIONS = 1500  # Monte Carlo draws per equity estimate in the benchmark (the web page uses 6,000 to 10,000)
-CHUNK_HANDS = 1500  # deals per direction per head-to-head chunk
-TARGET_SE = 10.0  # bb/100 of the head-to-head edge
+CHUNK_HANDS = 2500  # deals per direction per head-to-head chunk
+TARGET_SE = 5.0  # standard error of the head-to-head edge, bb/100; the dashboard shows 95% (about 2x this)
 MAX_H2H_HANDS = 30_000
 PHASE_TIMEOUT = 6 * 3600
 REPO_ROOT = Path(__file__).resolve().parents[4]
@@ -160,11 +161,34 @@ def _champion_rows(workdir: Path, version: int, hands: int, attack: int) -> list
     return None
 
 
+def _snapshot_champion(workdir: Path, out: Path) -> tuple[Path, dict]:
+    """A private copy of the champion's file and its version.
+
+    The champion runner replaces ``champion.pkl`` in place when it promotes a new version, so every phase of this
+    run must read the copy; the version is read again after copying and the copy repeated if it moved."""
+    source, info_path = workdir / "champion" / champion.CHAMPION_FILE, workdir / "champion" / champion.CHAMPION_INFO
+    for _ in range(5):
+        before = stats._read_json(info_path)
+        if not before or not source.exists():
+            raise CoTrainError("no champion yet")
+        tmp = out / "subject.tmp"
+        shutil.copyfile(source, tmp)
+        if (stats._read_json(info_path) or {}).get("version") == before["version"]:
+            tmp.replace(out / SUBJECT)
+            return out / SUBJECT, {"version": before["version"], "iterations": before["iterations"]}
+    raise CoTrainError("the champion kept changing while it was copied")
+
+
 def _subject(release: Release, workdir: Path, out: Path) -> tuple[Path, dict, bool]:
-    """The strategy to compare: the runner's champion when it has one, else the newest shared version."""
-    held = stats._read_json(workdir / "champion" / champion.CHAMPION_INFO)
-    if held and (workdir / "champion" / champion.CHAMPION_FILE).exists():
-        return workdir / "champion" / champion.CHAMPION_FILE, {"version": held["version"], "iterations": held["iterations"]}, False
+    """The strategy to compare, as a private file: a snapshot of the runner's champion, else the newest shared version.
+
+    The last element says whether the file is temporary (to be deleted after the step)."""
+    try:
+        path, info = _snapshot_champion(workdir, out)
+        return path, info, True
+    except CoTrainError:
+        if (workdir / "champion" / champion.CHAMPION_FILE).exists():
+            raise
     pool = stats._pool(release, workdir)
     path = stats._download_strategy(release, out)
     if path is None:

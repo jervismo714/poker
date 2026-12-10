@@ -56,6 +56,8 @@ class RulesWorker:
 def advisor_spot(state: State, player: int) -> tuple[str, dict]:
     """``("pre" | "post", input)`` describing what ``player`` faces, in chips (the advisor reads ``bb`` as the blind)."""
     cfg = state.cfg
+    if cfg.players != 3:
+        raise ValueError("the advisor mapping (seat = position) is only defined for 3 players")
     hole = list(state.deal.hole[player])
     stack = cfg.stack - state.invested[player] + state.bets[player]  # at the start of this street
     opponents = len(state.active()) - 1

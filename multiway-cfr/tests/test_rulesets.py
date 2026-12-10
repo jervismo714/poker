@@ -200,3 +200,46 @@ def test_champion_rows_are_reused_only_for_the_same_settings(tmp_path):
     assert rulesets._champion_rows(tmp_path, 7, 1000, 30000) is None
     assert rulesets._champion_rows(tmp_path, 7, 2000, 5000) is None
     assert rulesets._champion_rows(tmp_path, 8, 2000, 30000) is None
+
+
+def test_snapshot_is_a_private_copy_that_survives_a_promotion(tmp_path):
+    held = tmp_path / "champion"
+    held.mkdir()
+    (held / "champion.pkl").write_bytes(b"v3")
+    (held / "champion.json").write_text(json.dumps({"version": 3, "iterations": 10}))
+    out = tmp_path / "rulesets"
+    out.mkdir()
+    path, info = rulesets._snapshot_champion(tmp_path, out)
+    assert info == {"version": 3, "iterations": 10} and path.read_bytes() == b"v3"
+    (held / "champion.pkl").write_bytes(b"v4")  # the champion runner promotes in place
+    (held / "champion.json").write_text(json.dumps({"version": 4, "iterations": 20}))
+    assert path.read_bytes() == b"v3"
+
+
+def test_snapshot_retries_when_the_version_moves_during_the_copy(tmp_path, monkeypatch):
+    held = tmp_path / "champion"
+    held.mkdir()
+    (held / "champion.pkl").write_bytes(b"v3")
+    info = held / "champion.json"
+    info.write_text(json.dumps({"version": 3, "iterations": 10}))
+    out = tmp_path / "rulesets"
+    out.mkdir()
+    real, calls = rulesets.shutil.copyfile, []
+
+    def promoting_copy(src, dst):
+        real(src, dst)
+        if not calls:  # the promotion lands right after the first copy
+            (held / "champion.pkl").write_bytes(b"v4")
+            info.write_text(json.dumps({"version": 4, "iterations": 20}))
+        calls.append(1)
+
+    monkeypatch.setattr(rulesets.shutil, "copyfile", promoting_copy)
+    path, found = rulesets._snapshot_champion(tmp_path, out)
+    assert found["version"] == 4 and path.read_bytes() == b"v4" and len(calls) == 2
+
+
+def test_rules_bot_refuses_more_than_three_players():
+    from dataclasses import replace
+    state = State(Deal.random(random.Random(1), 4), replace(DEFAULT_CONFIG, players=4))
+    with pytest.raises(ValueError):
+        advisor_spot(state, state.to_move)
