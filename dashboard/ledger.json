@@ -405,5 +405,16 @@
   "platform": "Linux aarch64, 2 cores",
   "train_seconds": 3750,
   "who": "oracle"
+ },
+ {
+  "base_version": 32,
+  "cpu_seconds": 7506,
+  "finished": "2026-12-10T22:56:39+00:00",
+  "iterations": 352500,
+  "merged": 33,
+  "name": "contrib-v0032-oracle-20261210T225544Z-1ec31e.ckpt.xz",
+  "platform": "Linux aarch64, 2 cores",
+  "train_seconds": 3753,
+  "who": "oracle"
  }
 ]
