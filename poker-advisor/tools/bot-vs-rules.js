@@ -13,7 +13,7 @@
 // hero's pot equity after the cards actually dealt is compared with its average over the cards that could have come,
 // and the difference (times the pot) is taken off the hero's result. Each term has mean zero whatever the players do, so the
 // estimate stays unbiased (`--no-luck-correction` turns it off); (3) the rules agent's answer is cached per spot, so it is the same whichever
-// bot it plays and costs nothing the second time; with `--cache-dir` the cache is kept in DIR/rules-<seed>.json, so scoring
+// bot it plays and costs nothing the second time; with `--cache-dir` the cache is kept in DIR/rules-<seed>-<iterations>-<hash>.json (the hash covers the game config and the advisor and harness code), so scoring
 // another bot on the same seed reuses it. Deals come from their own RNG: the same seed gives the same deals for every bot.
 //
 // The rules agent maps the advisor's answer onto the nearest legal bot raise size, so both sides use the same tree.
@@ -53,14 +53,19 @@ function botAction(game, seat, hole, board, rand, stats) {
 }
 
 const rulesCache = new Map();
-const cacheFile = () => path.join(CACHE_DIR, `rules-${SEED}-${ITER}.json`);
+// The answers are only valid for this exact rules code and game, so both are part of the file name.
+const CODE_HASH = require('crypto').createHash('sha256').update(JSON.stringify(cfg))
+  .update(fs.readFileSync(require.resolve('../src/core.js'))).update(fs.readFileSync(__filename)).digest('hex').slice(0, 10);
+const cacheFile = () => path.join(CACHE_DIR, `rules-${SEED}-${ITER}-${CODE_HASH}.json`);
 function loadCache() {
   if (CACHE_DIR && fs.existsSync(cacheFile())) for (const [k, v] of Object.entries(JSON.parse(fs.readFileSync(cacheFile(), 'utf8')))) rulesCache.set(k, v);
 }
 function saveCache() {
   if (!CACHE_DIR) return;
   fs.mkdirSync(CACHE_DIR, {recursive: true});
-  fs.writeFileSync(cacheFile(), JSON.stringify(Object.fromEntries(rulesCache)));
+  const tmp = `${cacheFile()}.${process.pid}.tmp`; // write then rename, so a reader never sees half a file
+  fs.writeFileSync(tmp, JSON.stringify(Object.fromEntries(rulesCache)));
+  fs.renameSync(tmp, cacheFile());
 }
 
 /** The rules agent's answer for a spot, computed once (the advisor's Monte Carlo makes repeat calls differ). */
@@ -105,7 +110,6 @@ function fromAdvice(res, game, toCall, size) {
   return game.legalActions().includes(label) ? label : 'c';
 }
 
-/** One hand: `agents[seat]` is 'bot' or 'rules'; returns chips won per seat in bb. */
 /** Each live seat's expected share of the pot over the cards still to come (all-in before the river). */
 function equityShares(live, holes, board, deck, eqRand) {
   const used = new Set([...board, ...holes.flat()]);
@@ -173,6 +177,7 @@ function luckTerm(hero, live, holes, board, next, deck, eqRand) {
   return actual - sum / n;
 }
 
+/** One hand: `agents[seat]` is 'bot' or 'rules'; `hero` is the seat whose result gets the luck correction; returns chips won per seat in bb. */
 function play(agents, deck, rand, stats, eqRand, hero) {
   const holes = [0, 1, 2].map((p) => [deck[2 * p], deck[2 * p + 1]]);
   const full = deck.slice(6, 11);
@@ -217,9 +222,9 @@ function main() {
     let sumBot = 0, sumRules = 0;
     for (let s = 0; s < 3; s++) {
       const a = ['rules', 'rules', 'rules']; a[s] = 'bot';
-      sumBot += play(a, deck, rand, stats, rng(SEED * 31 + h), s)[s]; // bot in seat s against two rules agents
+      sumBot += play(a, deck, rand, stats, rng(SEED * 1e6 + h), s)[s]; // bot in seat s against two rules agents
       const b = ['bot', 'bot', 'bot']; b[s] = 'rules';
-      sumRules += play(b, deck, rand, stats, rng(SEED * 31 + h), s)[s]; // rules agent in seat s against two bots
+      sumRules += play(b, deck, rand, stats, rng(SEED * 1e6 + h), s)[s]; // rules agent in seat s against two bots
     }
     botResults.push(sumBot / 3); rulesResults.push(sumRules / 3);
     if (!JSON_OUT && (h + 1) % 250 === 0) report(h + 1, botResults, rulesResults, stats, t0);
