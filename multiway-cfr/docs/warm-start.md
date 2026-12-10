@@ -45,3 +45,9 @@ The defaults are the strongest setting tried (regret 30,000, strategy 150). A no
 
 ## Scoring noise
 `bot-vs-rules.js` (used by `warm_curve.py`) cuts the spread of a score three ways, all unbiased: all-in-before-the-river hands are paid by equity; at every street the hero's equity after the cards dealt is compared with its average over the cards that could have come, and the difference (times 2.4 x the pot) is taken off the result; and the rules agent's answer for a spot is cached (`--cache-dir`), so it is identical whichever bot plays and repeat scores cost little. Together these cut the standard error about 20% at equal deals (49.5 to 39.7 at 300 deals, 23.2 to 18.2 at 1,500). The rest comes from deals: `warm_curve.py` now scores 8,000 per point, which gives about ±15 bb/100 at 95%. Compare treatments only on the same `--seed`.
+
+## Off-tree bet sizes
+A bet the tree does not contain is read as one of the two bracketing tree sizes, picked at random with pseudo-harmonic weights
+(`multiway_cfr/translation.py`; JS port `trained.translateRaise`), instead of snapping to the nearest. `adversaries.match_offtree(..., translation="nearest")`
+gives the old reading. Against the scripted sizers (not adaptive) the two score alike: 144k-iteration blueprint, 16,000 hands each,
+nearest +13.1 ± 8.8, harmonic +15.1 ± 8.9 bb/100. The gain is protection against an opponent who tunes sizes to the snap points.
