@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// Head-to-head in the bot's own 3-handed game (100bb, abstract bet sizes): the trained blueprint against the
+// Head-to-head in the bot's own game (3-handed or 6-max) (100bb, abstract bet sizes): the trained blueprint against the
 // advisor's rules + EV model (what the page recommends without the bot). Duplicate deals: every deal is played with
 // the bot in each seat, the other two seats being the rules agent, then the reverse (rules agent in each seat
 // against two bots), so card luck cancels. Prints bb/100 for the bot with its standard error.
 //
-//   node tools/bot-vs-rules.js [--hands 2000] [--seed 1] [--bot dist/blueprint.mwb.gz] [--iterations 1200] [--purify [0.2]] [--json]
+//   node tools/bot-vs-rules.js [STRATEGY] [--players N] [--hands 2000] [--seed 1] [--bot dist/blueprint.mwb.gz] [--iterations 1200] [--purify [0.2]] [--json]
 //                              [--cache-dir DIR] [--no-equity] [--no-luck-correction]
 //                              [--hybrid-conf 0.5] [--hybrid-value]
 //
@@ -24,6 +24,11 @@
 // bot it plays and costs nothing the second time; with `--cache-dir` the cache is kept in DIR/rules-<seed>-<iterations>-<hash>.json (the hash covers the game config and the advisor and harness code), so scoring
 // another bot on the same seed reuses it. Deals come from their own RNG: the same seed gives the same deals for every bot.
 //
+// Table size: the blueprint's own game config decides (3-handed for today's pool, 6-max for a `--players 6` run); `--players N`
+// is a check that the blueprint really is N-handed. STRATEGY is a blueprint (.mwb.gz) or a training pickle (.pkl, exported
+// to a temporary blueprint first with `python3 -m multiway_cfr.export`); `--bot FILE` is the same thing. With N seats every
+// deal is played 2N times (the bot in each seat against N-1 rules agents, then the reverse).
+//
 // The rules agent maps the advisor's answer onto the nearest legal bot raise size, so both sides use the same tree.
 const fs = require('fs');
 const path = require('path');
@@ -39,8 +44,24 @@ const purifyAt = args.indexOf('--purify');
 // Off unless asked; a bare `--purify` uses the default threshold. Off keeps old numbers comparable.
 const PURIFY = purifyAt < 0 ? 0 : (args[purifyAt + 1] && !args[purifyAt + 1].startsWith('--') ? Number(args[purifyAt + 1]) : T.DEFAULT_PURIFY);
 if (!(PURIFY >= 0 && PURIFY < 1)) { console.error('--purify takes a threshold in [0, 1), e.g. --purify 0.1'); process.exit(2); }
-const bot = loadBot(opt('--bot', path.join(__dirname, '..', 'dist', 'blueprint.mwb.gz')));
+const VALUE_OPTS = new Set(['--hands', '--seed', '--bot', '--iterations', '--purify', '--cache-dir', '--hybrid-conf', '--luck-scale', '--players']);
+const positional = args.filter((a, i) => !a.startsWith('--') && !(VALUE_OPTS.has(args[i - 1]) && !(args[i - 1] === '--purify' && !/^[\d.]+$/.test(a))));
+const strategy = positional[0] || opt('--bot', path.join(__dirname, '..', 'dist', 'blueprint.mwb.gz'));
+
+/** A blueprint file for the strategy: a training pickle is exported to a temporary one first. */
+function blueprintFile(file) {
+  if (!/\.pkl(\.xz)?$/.test(file)) return file;
+  const out = path.join(fs.mkdtempSync(path.join(require('os').tmpdir(), 'bvr-')), 'strategy.mwb.gz');
+  const r = require('child_process').spawnSync('python3', ['-m', 'multiway_cfr.export', file, out, '--iterations', String(opt('--iterations', 1200))], {stdio: ['ignore', 'ignore', 'inherit']});
+  if (r.status !== 0) { console.error(`Could not export ${file} (needs the multiway-cfr package: pip install -e multiway-cfr).`); process.exit(2); }
+  return out;
+}
+const bot = loadBot(blueprintFile(strategy));
 const cfg = bot.blueprint.header.cfg, BB = cfg.big_blind;
+const N = cfg.players;
+if (opt('--players', null) !== null && Number(opt('--players', N)) !== N) {
+  console.error(`--players ${opt('--players')} but this blueprint is ${N}-handed; train and pass a ${opt('--players')}-player strategy.`); process.exit(2);
+}
 const ITER = Number(opt('--iterations', 1200)), JSON_OUT = args.includes('--json'), EQUITY = !args.includes('--no-equity'), LUCK = !args.includes('--no-luck-correction');
 // Pots grow after a card comes, so the pot at that moment understates what the card is worth; the term has mean zero for any
 // scale, and 2.4 is the least-squares scale measured over 900 hands (it cut the variance of a hand's result by two thirds).
@@ -108,7 +129,7 @@ function rulesDecision(game, seat, hole, board) {
   const stackLeft = (cfg.stack - game.invested[me]) / BB;
   if (board.length === 0) {
     const raises = game.raises, raiseTo = game.top / BB;
-    const inp = {hole, profile: 'normal', players: 3, posIndex: me, bb: 1, stack: (cfg.stack - game.invested[me] + game.bets[me]) / BB, iterations: ITER,
+    const inp = {hole, profile: 'normal', players: N, posIndex: (me + N - 3) % N, bb: 1, stack: (cfg.stack - game.invested[me] + game.bets[me]) / BB, iterations: ITER,
       facing: raises === 0 ? (limpers ? 'limp' : 'none') : raises === 1 ? 'raise' : 'threebet', limpers: raises === 0 ? limpers : 0, callers, raiseTo};
     const chart = C.preflopAdvice(inp);
     const res = C.reconcilePreflop(inp, chart, C.preflopEVs(inp, chart));
@@ -200,8 +221,8 @@ function luckTerm(hero, live, holes, board, next, deck, eqRand) {
 
 /** One hand: `agents[seat]` is 'bot' or 'rules'; `hero` is the seat whose result gets the luck correction; returns chips won per seat in bb. */
 function play(agents, deck, rand, stats, eqRand, hero) {
-  const holes = [0, 1, 2].map((p) => [deck[2 * p], deck[2 * p + 1]]);
-  const full = deck.slice(6, 11);
+  const holes = Array.from({length: N}, (_, p) => [deck[2 * p], deck[2 * p + 1]]);
+  const full = deck.slice(2 * N, 2 * N + 5);
   let game = new T.Game(cfg), luck = 0;
   while (!game.done) {
     const seat = game.toMove, board = full.slice(0, [0, 3, 4, 5][game.street]);
@@ -241,13 +262,13 @@ function main() {
     const deck = Array.from({length: 52}, (_, i) => i);
     for (let i = 51; i > 0; i--) { const j = Math.floor(deckRand() * (i + 1)); [deck[i], deck[j]] = [deck[j], deck[i]]; }
     let sumBot = 0, sumRules = 0;
-    for (let s = 0; s < 3; s++) {
-      const a = ['rules', 'rules', 'rules']; a[s] = 'bot';
-      sumBot += play(a, deck, rand, stats, rng(SEED * 1e6 + h), s)[s]; // bot in seat s against two rules agents
-      const b = ['bot', 'bot', 'bot']; b[s] = 'rules';
-      sumRules += play(b, deck, rand, stats, rng(SEED * 1e6 + h), s)[s]; // rules agent in seat s against two bots
+    for (let s = 0; s < N; s++) {
+      const a = Array(N).fill('rules'); a[s] = 'bot';
+      sumBot += play(a, deck, rand, stats, rng(SEED * 1e6 + h), s)[s]; // bot in seat s against N-1 rules agents
+      const b = Array(N).fill('bot'); b[s] = 'rules';
+      sumRules += play(b, deck, rand, stats, rng(SEED * 1e6 + h), s)[s]; // rules agent in seat s against N-1 bots
     }
-    botResults.push(sumBot / 3); rulesResults.push(sumRules / 3);
+    botResults.push(sumBot / N); rulesResults.push(sumRules / N);
     if (!JSON_OUT && (h + 1) % 250 === 0) report(h + 1, botResults, rulesResults, stats, t0);
   }
   saveCache();
@@ -264,8 +285,8 @@ function report(n, bots, rules, stats, t0, final = false) {
   const [b, bse] = meanSe(bots), [r, rse] = meanSe(rules);
   const diff = bots.map((x, i) => x - rules[i]);
   const [d, dse] = meanSe(diff);
-  if (JSON_OUT) { console.log(JSON.stringify({deals: n, botVsRules: b, botVsRulesSe: bse, rulesVsBots: r, rulesVsBotsSe: rse, diff: d, diffSe: dse, misses: stats.botMiss, purify: PURIFY, deferred: stats.hybridDecisions ? stats.deferred / stats.hybridDecisions : 0})); return; }
-  console.log(`${final ? 'FINAL ' : ''}${n} deals (${Math.round((Date.now() - t0) / 1000)}s): bot vs 2 rules ${b.toFixed(1)} ±${bse.toFixed(1)} bb/100 | rules vs 2 bots ${r.toFixed(1)} ±${rse.toFixed(1)} | bot minus rules ${d.toFixed(1)} ±${dse.toFixed(1)} | bot blueprint misses ${stats.botMiss}`);
+  if (JSON_OUT) { console.log(JSON.stringify({players: N, deals: n, botVsRules: b, botVsRulesSe: bse, rulesVsBots: r, rulesVsBotsSe: rse, diff: d, diffSe: dse, misses: stats.botMiss, purify: PURIFY, deferred: stats.hybridDecisions ? stats.deferred / stats.hybridDecisions : 0})); return; }
+  console.log(`${final ? 'FINAL ' : ''}${n} deals (${Math.round((Date.now() - t0) / 1000)}s): bot vs ${N - 1} rules ${b.toFixed(1)} ±${bse.toFixed(1)} bb/100 | rules vs ${N - 1} bots ${r.toFixed(1)} ±${rse.toFixed(1)} | bot minus rules ${d.toFixed(1)} ±${dse.toFixed(1)} | bot blueprint misses ${stats.botMiss}`);
 }
 
 main();
