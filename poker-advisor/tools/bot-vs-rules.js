@@ -93,12 +93,12 @@ function play(agents, deck, rand, stats) {
 }
 
 function main() {
-  const rand = rng(SEED), stats = {botMiss: 0};
+  const rand = rng(SEED), deckRand = rng(SEED * 7919 + 17), stats = {botMiss: 0}; // own deck RNG: same deals whichever bot plays
   const botResults = [], rulesResults = [];
   const t0 = Date.now();
   for (let h = 0; h < HANDS; h++) {
     const deck = Array.from({length: 52}, (_, i) => i);
-    for (let i = 51; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [deck[i], deck[j]] = [deck[j], deck[i]]; }
+    for (let i = 51; i > 0; i--) { const j = Math.floor(deckRand() * (i + 1)); [deck[i], deck[j]] = [deck[j], deck[i]]; }
     let sumBot = 0, sumRules = 0;
     for (let s = 0; s < 3; s++) {
       const a = ['rules', 'rules', 'rules']; a[s] = 'bot';

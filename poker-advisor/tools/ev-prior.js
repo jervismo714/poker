@@ -90,7 +90,7 @@ function main() {
   }
 }
 
-if (process.argv.includes('--worker')) process.on('message', (job) => { process.send(sample(job)); setImmediate(() => process.exit(0)); });
+if (process.argv.includes('--worker')) process.on('message', (job) => { process.send(sample(job), () => process.exit(0)); }); // exit only once the (large) result is flushed
 else if (require.main === module) main();
 
 module.exports = {sample, merge};
