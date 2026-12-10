@@ -348,9 +348,8 @@
   }
 
   return {
-    parseBlueprint, lookup, makeAbstraction, Game, replay, describeActions, advise, applicability, loadBlueprint, purifyProbs, DEFAULT_PURIFY,
     parseBlueprint, lookup, makeAbstraction, Game, replay, describeActions, advise, applicability, loadBlueprint,
-    translateRaise, harmonicWeightLow,
+    purifyProbs, DEFAULT_PURIFY, translateRaise, harmonicWeightLow,
     ACTION_NAMES, STACK_BAND, EXPECTED_ABSTRACTION, FORMAT_VERSION,
   };
 });
