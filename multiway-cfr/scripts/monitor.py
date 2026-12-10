@@ -482,7 +482,7 @@ def _detail(d: dict) -> str:
     if d.get("version") is not None:
         parts.append(f"shared v{d['version']}")
     if "warm_start" in d:
-        parts.append("warm-started from the rules + EV model" if d["warm_start"] else "starts from scratch, not warm-started from the rules + EV model")
+        parts.append("warm-started from the rules + EV model" if d["warm_start"] else "self-play only, not warm-started from the rules + EV model")
     if d.get("base_iterations") is not None:
         parts.append(f"{d['base_iterations']:,} iterations")
     if d.get("situations"):
@@ -501,6 +501,8 @@ def _detail(d: dict) -> str:
 def _cpu(s: dict) -> str:
     """Rough share of the machine: ``cpu_percent`` counts 100 per busy core."""
     pct, cores = s.get("cpu_percent"), s.get("cores")
+    if s.get("cpu_unavailable"):
+        return "not measured on this computer"
     if pct is None or not cores:
         return "measuring…"
     return f"~{min(pct / cores, 100):.0f}% of the machine<br><small>{pct / 100:.1f} of {cores} cores</small>"
