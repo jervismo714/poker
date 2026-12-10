@@ -257,7 +257,7 @@
   "cpu_seconds": 7526,
   "finished": "2026-12-10T11:44:42+00:00",
   "iterations": 167700,
-  "merged": null,
+  "merged": 25,
   "name": "contrib-v0024-oracle-20261210T114347Z-aabc20.ckpt.xz",
   "platform": "Linux aarch64, 2 cores",
   "train_seconds": 3763,
