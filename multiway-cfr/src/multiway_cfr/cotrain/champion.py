@@ -171,7 +171,7 @@ def step(release: Release, workdir: Path, hands: int) -> dict | None:
     pool = stats._pool(release, workdir)
     seen = {json.loads(line)["version"] for line in (out / HISTORY).read_text().splitlines()} if (out / HISTORY).exists() else set()
     if pool["version"] in seen:
-        status.set_phase(workdir, "champion", "waiting for a new shared version", checked=pool["version"])
+        status.set_phase("champion", "waiting for a new shared version", checked=pool["version"])
         return None
     path = stats._download_strategy(release, out)
     if path is None:
@@ -179,7 +179,7 @@ def step(release: Release, workdir: Path, hands: int) -> dict | None:
     champion = stats._read_json(out / CHAMPION_INFO)
     try:
         has_champion = champion is not None and (out / CHAMPION_FILE).exists()
-        status.set_phase(workdir, "champion", f"scoring challenger v{pool['version']}", challenger=pool["version"],
+        status.set_phase("champion", f"scoring challenger v{pool['version']}", challenger=pool["version"],
                          champion=champion.get("version") if has_champion else None, hands=hands)
         try:
             rows = measure_in_subprocess(path, out / CHAMPION_FILE if has_champion else None, hands)

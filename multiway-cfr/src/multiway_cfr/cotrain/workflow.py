@@ -239,7 +239,7 @@ def contribute(release: Release, workdir: Path, who: str, minutes: float, worker
            "--out", str(work / "mine.pkl"), "--checkpoint", str(mine)]
     env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(SRC_DIR), os.environ.get("PYTHONPATH", "")])}
     began = time.monotonic()
-    live_status.set_phase(workdir, "trainer", f"training on shared v{version}", version=version, workers=workers,
+    live_status.set_phase("trainer", f"training on shared v{version}", version=version, workers=workers,
                      base_iterations=base_info.get("iteration"), situations=infosets, minutes=minutes)
     try:
         with machine.keep_awake():
@@ -259,12 +259,12 @@ def contribute(release: Release, workdir: Path, who: str, minutes: float, worker
             "infosets": len(state["nodes"])}
     del state
     _save_round(work, info)  # from here on the round is only uploaded, never trained further
-    live_status.set_phase(workdir, "trainer", f"uploading round (shared v{version})", version=version, situations=info["infosets"])
+    live_status.set_phase("trainer", f"uploading round (shared v{version})", version=version, situations=info["infosets"])
     _upload_finished(release, work, info)
     if merge_after:
-        live_status.set_phase(workdir, "trainer", "merging contributions", version=version)
+        live_status.set_phase("trainer", "merging contributions", version=version)
         _try_merge(release, workdir)
-    live_status.set_phase(workdir, "trainer", "between rounds", version=version)
+    live_status.set_phase("trainer", "between rounds", version=version)
 
 
 def _try_merge(release: Release, workdir: Path) -> None:
