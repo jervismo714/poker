@@ -350,5 +350,16 @@
   "platform": "Darwin arm64, 8 cores",
   "train_seconds": 3633,
   "who": "mac"
+ },
+ {
+  "base_version": 29,
+  "cpu_seconds": 7509,
+  "finished": "2026-12-10T19:30:41+00:00",
+  "iterations": 344100,
+  "merged": null,
+  "name": "contrib-v0029-oracle-20261210T192946Z-37e9ad.ckpt.xz",
+  "platform": "Linux aarch64, 2 cores",
+  "train_seconds": 3755,
+  "who": "oracle"
  }
 ]

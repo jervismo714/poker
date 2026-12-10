@@ -1,32 +1,14 @@
 {
  "host": {
-  "at": 1796930009.2818608,
+  "at": 1796930940.7138588,
   "cores": 2,
   "cpu_percent": 100.0,
   "memory_total_gb": 11.65,
-  "memory_used_gb": 1.69,
+  "memory_used_gb": 1.75,
   "swap_used_gb": 0.0,
-  "uptime_seconds": 152215
+  "uptime_seconds": 153147
  },
  "host_history": [
-  {
-   "at": 1796815428.547862,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 6.92,
-   "swap_used_gb": 0.0
-  },
-  {
-   "at": 1796815737.3598557,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 4.93,
-   "swap_used_gb": 0.0
-  },
-  {
-   "at": 1796816045.6088614,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 6.96,
-   "swap_used_gb": 0.0
-  },
   {
    "at": 1796816355.11396,
    "cpu_percent": 50.25,
@@ -1736,6 +1718,24 @@
    "cpu_percent": 100.0,
    "memory_used_gb": 1.69,
    "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796930319.4678748,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 1.57,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796930629.6728578,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 1.72,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796930940.7138588,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 1.75,
+   "swap_used_gb": 0.0
   }
  ],
  "now_running": [
@@ -1750,18 +1750,18 @@
    "phase": "Testing new shared bot v29 against the standard opponents and the current champion, to decide if it becomes champion",
    "service": "champion",
    "started_at": 1796927996.3309827,
-   "updated_at": 1796929963.4746013
+   "updated_at": 1796930926.2126045
   },
   {
    "cores": 2,
-   "cpu_percent": 13,
+   "cpu_percent": 8,
    "detail": {
     "bot": 13
    },
    "phase": "Training an attacker to exploit the rules + EV bot: the slow part, can take hours",
    "service": "rulesets",
    "started_at": 1796918315.8423982,
-   "updated_at": 1796929975.7416015
+   "updated_at": 1796930939.5586052
   },
   {
    "cores": 2,
@@ -1777,7 +1777,7 @@
    "phase": "Training the 3-player bot: it plays practice hands against itself and improves (building on shared v29)",
    "service": "trainer",
    "started_at": 1796927223.0463998,
-   "updated_at": 1796929986.499939
+   "updated_at": 1796930887.594614
   }
  ],
  "pool": {
@@ -2195,5 +2195,5 @@
   ],
   "version": 29
  },
- "updated": "2026-12-10T19:13:29+00:00"
+ "updated": "2026-12-10T19:29:00+00:00"
 }
