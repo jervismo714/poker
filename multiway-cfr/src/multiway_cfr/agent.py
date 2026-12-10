@@ -30,7 +30,7 @@ def pot_odds_action(state: State, player: int) -> str:
     return CALL if hand_equity(state, player) > 1.15 * needed else FOLD
 
 
-DEFAULT_PURIFY = 0.1  # 0.05 changed nothing in testing; 0.1 to 0.2 gained about 13 bb/100 against the rules + EV model
+DEFAULT_PURIFY = 0.2  # 0.1 gained ~23, 0.2 ~30, 0.3 ~33 bb/100 against the rules + EV model; more is closer to always playing the top action, which a fixed opponent cannot punish but an adaptive one could
 
 
 def purify(probs: list[float], threshold: float) -> list[float]:

@@ -267,8 +267,8 @@
     });
   }
 
-  /** Threshold used when purification is switched on without a value (0.05 changed nothing, 0.1 to 0.2 gained ~13 bb/100). */
-  const DEFAULT_PURIFY = 0.1;
+  /** Threshold used when purification is switched on without a value (0.05 changed nothing; 0.1 gained ~23, 0.2 ~30, 0.3 ~33 bb/100). */
+  const DEFAULT_PURIFY = 0.2;
 
   /** Zero every probability below `threshold` and renormalise (CFR tails are noise); the largest survives a too-high threshold. */
   function purifyProbs(probs, threshold) {

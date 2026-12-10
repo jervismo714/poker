@@ -49,5 +49,5 @@ The defaults are the strongest setting tried (regret 30,000, strategy 150). A no
 ## Purification at play time
 Score a blueprint with `node poker-advisor/tools/bot-vs-rules.js --purify [threshold]` (or `warm_curve.py --purify T`): action
 probabilities below the threshold are zeroed and the rest renormalised, which cuts the noise of CFR's tails. Off unless asked,
-so older numbers stay comparable; a bare `--purify` uses 0.1 (`DEFAULT_PURIFY`). In Python, `StrategyAgent(purify_below=T)`.
-Measured on the 144k-iteration warm-start blueprint, 3,000 deals: none -52.7 ±17, 0.05 -53.0, 0.1 -40.0, 0.15 -39.7, 0.2 -40.9 bb/100 (bot minus rules + EV, ±15).
+so older numbers stay comparable; a bare `--purify` uses 0.2 (`DEFAULT_PURIFY`). In Python, `StrategyAgent(purify_below=T)`.
+Measured on the 144k-iteration warm-start blueprint with the low-variance harness, 8,000 deals, bb/100 bot minus rules + EV (±7): none -47.2, 0.1 -23.7, 0.15 -25.7, 0.2 -16.8, 0.3 -14.3. The rules agent is fixed, so larger thresholds (closer to always playing the top action) look better here than they would against an opponent that adapts; 0.2 is the default.

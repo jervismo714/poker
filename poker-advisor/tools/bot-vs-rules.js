@@ -4,7 +4,7 @@
 // the bot in each seat, the other two seats being the rules agent, then the reverse (rules agent in each seat
 // against two bots), so card luck cancels. Prints bb/100 for the bot with its standard error.
 //
-//   node tools/bot-vs-rules.js [--hands 2000] [--seed 1] [--bot dist/blueprint.mwb.gz] [--iterations 1200] [--purify [0.1]] [--json]
+//   node tools/bot-vs-rules.js [--hands 2000] [--seed 1] [--bot dist/blueprint.mwb.gz] [--iterations 1200] [--purify [0.2]] [--json]
 //                              [--cache-dir DIR] [--no-equity] [--no-luck-correction]
 //
 // Variance reduction: (1) every deal is played in all six seat/agent arrangements (above); (2) a hand that ends all-in before
