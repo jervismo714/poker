@@ -28,6 +28,9 @@
   ];
   const SUIT_MIN_SCORE = 0.75;
   const SUIT_MIN_MARGIN = 0.06;
+  // A read that passed the gates above but not these is "shaky": kept, and shown amber so it gets a glance.
+  const SOLID_RANK = {score: 0.85, margin: 0.1};
+  const SOLID_SUIT = {score: 0.85, margin: 0.07};
   // Suits each ink colour can be. Shape must agree, so a skin with navy spades or teal clubs reads
   // as unknown rather than as the wrong suit.
   const COLOUR_SUITS = {green: ['c'], blue: ['d'], red: ['h', 'd'], black: ['s', 'c']};
@@ -264,7 +267,8 @@
     const fill = glyph.pixels.length / (height * width);
     const ok = (t) => score >= t.score && score - second >= t.margin &&
       height >= t.minPx && width >= t.minAspect * height && fill >= t.minFill;
-    return RANK_ACCEPT.some(ok) ? label : null;
+    if (!RANK_ACCEPT.some(ok)) return null;
+    return {label, shaky: score < SOLID_RANK.score || score - second < SOLID_RANK.margin};
   }
 
   /** Dominant ink colour of the corner glyphs: 'green' | 'blue' | 'red' | 'black'. */
@@ -293,7 +297,8 @@
     const allowed = COLOUR_SUITS[colour];
     if (!allowed.includes(best) || score < SUIT_MIN_SCORE) return null;
     const rival = ranked.find(([label]) => label !== best && allowed.includes(label));
-    return rival && score - rival[1] < SUIT_MIN_MARGIN ? null : best;
+    if (rival && score - rival[1] < SUIT_MIN_MARGIN) return null;
+    return {label: best, shaky: score < SOLID_SUIT.score || (rival && score - rival[1] < SOLID_SUIT.margin)};
   }
 
   function readCard(img, box) {
@@ -305,7 +310,8 @@
     const glyphs = cornerGlyphs(comps, box.w);
     if (!glyphs) return {box, rank: null, suit: null};
     const colour = inkColour(img, x0, y0, cw, [glyphs.rank, glyphs.pip].filter(Boolean));
-    return {box, rank: readRank(glyphs.rank, cw), suit: readSuit(colour, glyphs.pip, cw)};
+    const rank = readRank(glyphs.rank, cw), suit = readSuit(colour, glyphs.pip, cw);
+    return {box, rank: rank && rank.label, suit: suit && suit.label, shaky: Boolean((rank && rank.shaky) || (suit && suit.shaky))};
   }
 
   // --- Entry point ---------------------------------------------------------

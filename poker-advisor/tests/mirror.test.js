@@ -398,3 +398,18 @@ test('foldedEquity accepts a profile name or the profiler\'s profile object', ()
   assert.strictEqual(byName.pct, 20);
   assert.strictEqual(byObject.pct, C.PROFILES.tight.postflopRaised);
 });
+
+test('a card picked by hand replaces a read card, refuses a duplicate, and can be undone', () => {
+  const preflop = decodePng(path.join(__dirname, 'fixtures', 'clubgg-QsTd-preflop.png'));
+  const analyzer = new Analyzer({position: 'BTN', iterations: 300});
+  assert.throws(() => analyzer.setCard('hole', 0, {rank: 'A', suit: 's'}), /no table/);
+  analyzer.analyze(preflop);
+  analyzer.analyze(preflop);
+  const set = analyzer.setCard('hole', 1, {rank: '9', suit: 'h'});
+  assert.strictEqual(set.shown.hole, 'Qs 9h');
+  assert.deepStrictEqual(set.picked.hole, [false, true]);
+  assert.throws(() => analyzer.setCard('hole', 1, {rank: 'Q', suit: 's'}), /already on the table/);
+  assert.throws(() => analyzer.setCard('hole', 2, {rank: 'A', suit: 's'}), /no hole card/);
+  assert.throws(() => analyzer.setCard('hole', 0, {rank: 'X', suit: 's'}), /a card is/);
+  assert.strictEqual(analyzer.setCard('hole', 1, null).shown.hole, 'Qs Td');
+});

@@ -30,6 +30,7 @@ function startServer(analyzer, port) {
       '/config': (b) => analyzer.configure(b),
       '/seat': (b) => analyzer.setOpponent(b.n, b.action),
       '/nickname': (b) => analyzer.setNickname(b.n, b.name),
+      '/card': (b) => analyzer.setCard(b.zone, b.i, b.card),
       '/wipe': () => analyzer.wipeProfiles(),
     };
     if (req.method === 'POST' && handlers[req.url]) {

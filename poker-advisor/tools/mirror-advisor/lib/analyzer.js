@@ -56,6 +56,7 @@ class Analyzer {
     this.held = null; // the hero's last fully read hand {hole, key, boardCount}: kept to show a folded hand
     this.tracker = new ActionTracker();
     this.overrides = []; // [{x, y, action, amount}]: seats the person set by hand, found again by place (this hand only)
+    this.cardEdits = {hole: [], board: []}; // cards the person picked by hand over what was read ({rank, suit}), this hand only
   }
 
   /**
@@ -85,9 +86,11 @@ class Analyzer {
     const heroTurn = heroIndex >= 0 ? bars[heroIndex] : hudReader.readHeroBarByCards(img, raw.hole);
     const before = this.tracker.hands;
     const {seats, actions} = this.tracker.observe({seats: seen, boardCount, handKey: folded ? null : handKey(cards.hole)});
-    if (this.tracker.hands !== before) this.overrides = []; // a new hand: hand-set seats no longer apply
+    if (this.tracker.hands !== before) { this.overrides = []; this.cardEdits = {hole: [], board: []}; } // a new hand: hand-set seats and cards no longer apply
     if (this.profiler) this.track(img, seats, actions, cards);
-    return this.advance({cards, amounts, seats, actions, heroTurn, folded, notes: badge.notes, size: {width: img.width, height: img.height}});
+    const rawCards = cards;
+    cards = this.applyCardEdits(cards);
+    return this.advance({rawCards, cards, amounts, seats, actions, heroTurn, folded, notes: badge.notes, size: {width: img.width, height: img.height}});
   }
 
   /**
@@ -133,6 +136,32 @@ class Analyzer {
         if (text && this.profiler.setText(id, sig, text) && this.onNames) this.onNames();
       }).catch(() => {});
     }
+  }
+
+  /** `cards` with the person's picks on top (a pick fills an unread slot too); the read cards themselves are not touched. */
+  applyCardEdits(cards) {
+    const {hole: eh, board: eb} = this.cardEdits;
+    const blank = () => ({rank: null, suit: null});
+    const hole = eh.some(Boolean) ? [0, 1].map((i) => eh[i] || cards.hole[i] || blank()) : cards.hole;
+    const board = eb.some(Boolean) ? Array.from({length: Math.max(cards.board.length, eb.length)}, (_, i) => eb[i] || cards.board[i] || blank()) : cards.board;
+    return hole === cards.hole && board === cards.board ? cards : {...cards, hole, board};
+  }
+
+  /** The person picks a card for a slot (`zone` hole or board, index `i`), or `card` null to go back to what was read. Re-advises. */
+  setCard(zone, i, card) {
+    if (!this.read) throw new Error('no table has been read yet');
+    const max = zone === 'hole' ? 2 : 5;
+    if (!['hole', 'board'].includes(zone) || !Number.isInteger(i) || i < 0 || i >= max) throw new Error(`no ${zone} card ${i}`);
+    if (card !== null && !(card && /^[2-9TJQKA]$/.test(card.rank) && /^[cdhs]$/.test(card.suit))) throw new Error('a card is a rank 2-9 T J Q K A and a suit c d h s');
+    const edits = {hole: [...this.cardEdits.hole], board: [...this.cardEdits.board]};
+    edits[zone][i] = card ? {rank: card.rank, suit: card.suit} : null;
+    const had = this.cardEdits;
+    this.cardEdits = edits;
+    const shown = this.applyCardEdits(this.read.rawCards);
+    const keys = [...shown.hole, ...shown.board].filter((c) => c.rank && c.suit).map((c) => c.rank + c.suit);
+    if (new Set(keys).size !== keys.length) { this.cardEdits = had; throw new Error('that card is already on the table'); }
+    this.read = {...this.read, cards: shown};
+    return this.publish(this.spotFor(this.read));
   }
 
   /** Debounces one reading of the table (cards, amounts, seats): advises once it has been seen twice in a row. */
@@ -228,14 +257,14 @@ class Analyzer {
    */
   pause(message) {
     this.read = this.candidate = this.stableKey = this.held = null;
-    this.tracker.reset(); this.overrides = [];
+    this.tracker.reset(); this.overrides = []; this.cardEdits = {hole: [], board: []};
     if (this.state.status === 'waiting' && this.state.message === message) return null;
     return (this.state = {status: 'waiting', message, shown: null, problems: [], at: Date.now()});
   }
 
   publish(spot) {
     const advice = spot.status === 'ready' ? advise(spot, this.settings) : spot.status === 'folded' && spot.inp ? foldedEquity(spot.inp, this.settings) : null;
-    this.state = {...summarize(spot, advice), profiling: this.profilingView(), problems: this.read ? diagnose(this.read) : [], at: Date.now()};
+    this.state = {...summarize(spot, advice), profiling: this.profilingView(), canPick: Boolean(this.read), picked: {hole: [0, 1].map((i) => Boolean(this.cardEdits.hole[i])), board: [0, 1, 2, 3, 4].map((i) => Boolean(this.cardEdits.board[i]))}, problems: this.read ? diagnose(this.read) : [], at: Date.now()};
     return this.state;
   }
 
@@ -250,7 +279,7 @@ class Analyzer {
     for (const key of Object.keys(CHOICES)) if (key in patch) next[key] = checkSetting(key, patch[key]);
     const unitChanged = next.bb !== this.settings.bb;
     this.settings = next;
-    if (unitChanged) { this.read = this.candidate = this.stableKey = this.held = null; this.tracker.reset(); this.overrides = []; return this.state; } // the old reading is in other units: the next frame is read afresh
+    if (unitChanged) { this.read = this.candidate = this.stableKey = this.held = null; this.tracker.reset(); this.overrides = []; this.cardEdits = {hole: [], board: []}; return this.state; } // the old reading is in other units: the next frame is read afresh
     return this.read ? this.publish(this.spotFor(this.read)) : this.state;
   }
 }

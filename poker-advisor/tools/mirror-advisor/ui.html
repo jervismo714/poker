@@ -9,6 +9,16 @@
   #cards.muted { color: var(--dim); font-size: 18px; }
   .hand, .board { display: flex; gap: 6px; }
   .sep { width: 1px; align-self: stretch; background: var(--line); }
+  button.slot { background: none; border: 0; padding: 0; cursor: pointer; border-radius: 9px; font: inherit; }
+  button.slot.picked { outline: 2px solid var(--good); outline-offset: 2px; }
+  button.slot.add { width: 50px; height: 70px; border: 2px dashed #2b4237; color: var(--dim); font-size: 24px; }
+  #picker { position: fixed; inset: 0; background: #000b; display: none; align-items: center; justify-content: center; z-index: 5; }
+  #picker.open { display: flex; }
+  #picker .box { background: #14201a; border-radius: 12px; padding: 12px; max-width: 96vw; }
+  #picker .grid { display: grid; grid-template-columns: repeat(13, 1fr); gap: 3px; }
+  #picker .grid button { min-width: 0; padding: 6px 0; font-size: 15px; font-weight: 800; border-radius: 6px; border: 1px solid #2b4237; background: #fbfbf8; cursor: pointer; }
+  #picker .grid button:disabled { opacity: .25; cursor: default; }
+  #picker .bar { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; }
   .card { width: 50px; height: 70px; border-radius: 7px; display: block; filter: drop-shadow(0 2px 3px #0008); animation: deal .28s cubic-bezier(.2,.9,.3,1.2) both; }
   .card:nth-child(2) { animation-delay: .05s; } .card:nth-child(3) { animation-delay: .1s; }
   @keyframes deal { from { transform: translateY(-8px) scale(.9); opacity: 0; } }
@@ -62,6 +72,7 @@
 </style></head><body>
 <div id="cards" class="muted">—</div>
 <div id="turn">YOUR TURN</div>
+<div id="picker" role="dialog" aria-modal="true" aria-label="Pick a card"><div class="box"><div id="pickTitle" class="muted"></div><div class="grid" id="pickGrid"></div><div class="bar"><button type="button" id="pickUse">Use what was read</button><button type="button" id="pickCancel">Cancel</button></div></div></div>
 <div id="action"></div>
 <div id="folded" aria-live="polite"></div>
 <div id="msg" class="muted"></div>
@@ -95,9 +106,37 @@ function cardSvg(rank, suit) {
     `<text x="5" y="37" font-size="14" fill="${col}">${sym}</text><text x="30" y="60" font-size="34" fill="${col}" text-anchor="middle" opacity=".92">${sym}</text></svg>`;
 }
 // "Ks Tc"; an unread part comes as "(rank unread)" / "(suit unread)" / "(unread)" and draws as a blank card.
-const cardRow = (str) => (String(str || '').match(/(?:[^\s(]|\([^)]*\))+/g) || []).map((c) => c.replace(/\([^)]*\)/g, '?')).map((c) => cardSvg(c[0], c[1])).join('');
+const cardTokens = (str) => (String(str || '').match(/(?:[^\s(]|\([^)]*\))+/g) || []).map((c) => c.replace(/\([^)]*\)/g, '?'));
+/** Each card is a button: tap it to pick the card by hand. `picked[i]` marks cards that were set by hand; board gets one extra "+" slot while it can still grow. */
+function cardRow(str, zone, picked, canPick, extra) {
+  const toks = cardTokens(str);
+  if (extra) while (toks.length < extra) toks.push('?');
+  if (!canPick) return toks.map((c) => cardSvg(c[0], c[1])).join('');
+  const slot = (c, i) => `<button type="button" class="slot${picked && picked[i] ? ' picked' : ''}" data-zone="${zone}" data-i="${i}" aria-label="${zone === 'hole' ? 'Your card' : 'Board card'} ${i + 1}: tap to pick the card">${cardSvg(c[0], c[1])}</button>`;
+  const slots = toks.map(slot);
+  if (zone === 'board' && toks.length < 5) slots.push(`<button type="button" class="slot add" data-zone="board" data-i="${toks.length}" aria-label="Add a board card">+</button>`);
+  return slots.join('');
+}
 const actOf = (label) => (/^fold/i.test(label) ? 'FOLD' : /^(call|check|complete|limp)/i.test(label) ? 'CALL' : 'RAISE');
-let frameAt = null, skew = 0;
+let frameAt = null, skew = 0, lastState = null, picking = null;
+// The 52-card grid: tap a card slot, tap a card. Cards already on the table are greyed out. "Use what was read" drops the pick.
+const RANKS = 'AKQJT98765432';
+function openPicker(zone, i) {
+  const used = new Set(cardTokens(lastState.shown && lastState.shown.hole).concat(cardTokens(lastState.shown && lastState.shown.board)).filter((c) => !c.includes('?')));
+  picking = {zone, i};
+  $('pickTitle').textContent = zone === 'hole' ? `Your card ${i + 1}` : `Board card ${i + 1}`;
+  $('pickGrid').innerHTML = ['s', 'h', 'd', 'c'].map((su) => RANKS.split('').map((r) =>
+    `<button type="button" data-card="${r}${su}" ${used.has(r + su) ? 'disabled' : ''} style="color:${SUIT[su][1]}" aria-label="${r === 'T' ? '10' : r} of ${{s: 'spades', h: 'hearts', d: 'diamonds', c: 'clubs'}[su]}">${r === 'T' ? '10' : r}${SUIT[su][0]}</button>`).join('')).join('');
+  $('picker').classList.add('open');
+}
+const closePicker = () => { picking = null; $('picker').classList.remove('open'); };
+const sendCard = (card) => { const {zone, i} = picking; closePicker(); fetch('/card', {method: 'POST', body: JSON.stringify({zone, i, card})}); };
+$('cards').onclick = (e) => { const b = e.target.closest('button.slot'); if (b && lastState) openPicker(b.dataset.zone, +b.dataset.i); };
+$('pickGrid').onclick = (e) => { const b = e.target.closest('button[data-card]'); if (b && !b.disabled) sendCard({rank: b.dataset.card[0], suit: b.dataset.card[1]}); };
+$('pickUse').onclick = () => sendCard(null);
+$('pickCancel').onclick = closePicker;
+$('picker').onclick = (e) => { if (e.target === $('picker')) closePicker(); };
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && picking) closePicker(); });
 function render({state: s, settings, frameAt: f, now}) {
   frameAt = f; skew = now ? Date.now() - now : 0;
   $('problems').innerHTML = (s.problems || []).map((p) => `<li>${text(p)}</li>`).join('');
@@ -107,9 +146,14 @@ function render({state: s, settings, frameAt: f, now}) {
   if (fromButton) $('seat').querySelector('b').textContent = s.position.name;
   if (s.shown) {
     $('cards').className = s.status === 'folded' ? 'folded' : '';
-    const key = s.shown.hole + '|' + s.shown.board;
-    if ($('cards').dataset.key !== key) $('cards').dataset.key = key, $('cards').innerHTML = `<div class="hand">${cardRow(s.shown.hole)}</div>` + (s.shown.board ? `<div class="sep"></div><div class="board">${cardRow(s.shown.board)}</div>` : '');
+    const pick = Boolean(s.canPick), pk = s.picked || {};
+    const key = [s.shown.hole, s.shown.board, pick, JSON.stringify(pk)].join('|');
+    if ($('cards').dataset.key !== key) $('cards').dataset.key = key, $('cards').innerHTML = `<div class="hand">${cardRow(s.shown.hole, 'hole', pk.hole, pick, 2)}</div>` + (s.shown.board || pick ? `<div class="sep"></div><div class="board">${cardRow(s.shown.board, 'board', pk.board, pick)}</div>` : '');
+  } else if (s.canPick) {
+    $('cards').className = ''; const key = 'blank';
+    if ($('cards').dataset.key !== key) $('cards').dataset.key = key, $('cards').innerHTML = `<div class="hand">${cardRow('', 'hole', [], true, 2)}</div>`;
   } else { $('cards').className = 'muted'; $('cards').textContent = '\u2014'; delete $('cards').dataset.key; }
+  lastState = s;
   const ready = s.status === 'ready';
   $('turn').style.display = s.heroTurn ? 'block' : 'none';
   $('action').textContent = ready ? s.headline : ''; $('action').className = ready ? s.action.replace('-', '') : '';
