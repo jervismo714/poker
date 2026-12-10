@@ -63,7 +63,7 @@ def score(stream: str, out_dir: Path, iterations: int, deals: int, procs: int, e
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--prior", type=Path, required=True)
+    parser.add_argument("--prior", type=Path, default=None, help="prior for the 'warm' and 'league*' streams")
     parser.add_argument("--out", type=Path, default=Path("runs/warm-curve"))
     parser.add_argument("--steps", type=int, default=6)
     parser.add_argument("--minutes", type=float, default=4.0, help="training minutes per step")
@@ -72,8 +72,8 @@ def main() -> None:
     parser.add_argument("--ev-iterations", type=int, default=200, help="Monte Carlo iterations for the rules agent")
     parser.add_argument("--purify", type=float, default=0.0, help="zero bot actions below this probability when scoring")
     parser.add_argument("--streams", default="warm,cold",
-                        help="comma list; 'warm' and any name starting with 'league' use the prior, 'league*' "
-                             "streams also get --league-args")
+                        help="comma list; 'warm' and any name starting with 'league' use --prior, 'name=path' uses "
+                             "that prior file (e.g. 'pb=pokerbench3.json.gz'), 'league*' streams also get --league-args")
     parser.add_argument("--league-args", default="--league 3",
                         help="extra train.py flags for league streams, e.g. '--league 3 --league-policy weighted'")
     parser.add_argument("--seed", type=int, default=1, help="training seed (step k uses seed*1000+k)")
@@ -87,10 +87,14 @@ def main() -> None:
     curve_path = args.out / "curve.json"
     curve = json.loads(curve_path.read_text()) if curve_path.exists() else {"streams": {}}
     for step in range(args.steps):
-        for stream in args.streams.split(","):
+        for spec in args.streams.split(","):
+            stream, _, own_prior = spec.partition("=")
+            prior = Path(own_prior) if own_prior else None if stream == "cold" else args.prior
+            if stream != "cold" and prior is None:
+                parser.error(f"stream '{stream}' needs --prior or '{stream}=path'")
             prior_args = [f"--prior-{name}={value}" for name in ("regret", "strategy", "fallback")
                           if (value := getattr(args, f"prior_{name}")) is not None]
-            train_step(stream, args.out, None if stream == "cold" else args.prior, args.minutes, args.workers,
+            train_step(stream, args.out, prior, args.minutes, args.workers,
                        args.seed * 1000 + step, prior_args, shlex.split(args.league_args))
             iterations, infosets = checkpoint_size(stream, args.out)
             point = {"step": step + 1, "iterations": iterations, "infosets": infosets,
