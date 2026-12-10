@@ -76,4 +76,24 @@ def test_hard_rows_have_both_roles():
     strategy = adversaries.train_attacker(DEFAULT_CONFIG, calling_station, 300, seed=1)
     rows = adversaries.hard_rows(strategy, DEFAULT_CONFIG, 40, 200, 8)
     assert [r["role"] for r in rows] == ["attacker", "offtree"]
-    assert rows[0]["mean"] == round(-rows[0]["attacker_gain"] / 2, 2)
+    assert abs(rows[0]["mean"] + rows[0]["attacker_gain"] / 2) < 0.01
+
+
+def test_attacker_beats_a_weak_trained_target():
+    from multiway_cfr.mccfr import MCCFR
+    from multiway_cfr.game import initial_state
+
+    rng = random.Random(1)
+    solver = MCCFR(lambda: initial_state(rng, DEFAULT_CONFIG), 3, seed=1)
+    solver.train(600)
+    target = StrategyAgent(solver.average_strategy(), seed=11)
+    strategy = adversaries.train_attacker(DEFAULT_CONFIG, target.choose, 6000, seed=4)
+    gain, se, _ = adversaries.match_attacker(solver.average_strategy(), strategy, 600, DEFAULT_CONFIG, equity_samples=16)
+    assert gain > 2 * se
+
+
+def test_nearest_legal_turns_a_missing_size_into_a_raise_not_a_check():
+    cfg = DEFAULT_CONFIG
+    real = State(Deal.random(random.Random(2), 3), adversaries.offtree_config(cfg))
+    assert adversaries.nearest_legal(real, "h", cfg) not in (CALL,)
+    assert adversaries.nearest_legal(real, CALL, cfg) == CALL

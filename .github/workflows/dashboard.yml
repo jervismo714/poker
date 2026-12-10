@@ -1,10 +1,10 @@
 name: dashboard
 
+# BACKUP publisher: the primary is the systemd timer on the VM (deploy/dashboard/).
 # Publishes the co-training dashboard at https://<owner>.github.io/poker/dashboard/ by committing
 # dashboard/index.html to main (GitHub Pages already serves main). Reads the contributions from the
-# cotrain-data release, so no local computer is needed. Commits only when the ledger or monitor.py changed, or the
-# page is over 1 hour old (GitHub delays scheduled runs under load, so it asks every 15 minutes) (host figures from stats.json, published by `cotrain.py stats`, and the "last 24 hours" chart move
-# with the clock).
+# cotrain-data release, so no local computer is needed. Commits only when the ledger or monitor.py changed,
+# or the page is over 1 hour old (host figures from stats.json and the "last 24 hours" chart move with the clock).
 on:
   schedule:
     - cron: "*/15 * * * *"
@@ -18,6 +18,8 @@ on:
       - multiway-cfr/src/multiway_cfr/cotrain/rulesets.py
       - .github/workflows/dashboard.yml
   workflow_dispatch:
+  repository_dispatch:
+    types: [dashboard-refresh]
 
 permissions:
   contents: write

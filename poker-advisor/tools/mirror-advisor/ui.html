@@ -16,6 +16,12 @@
   #action:empty { display: none; }
   #action.FOLD { --act: var(--bad); } #action.CALL, #action.CHECK { --act: var(--warn); }
   #action.RAISE, #action.BET, #action.ALLIN { --act: var(--good); }
+  #folded { display: none; margin: 12px 0 4px; padding: 14px 16px; border-radius: 16px; border: 1px dashed var(--line); background: var(--card); max-width: 460px; }
+  #folded .tag { display: inline-block; font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; }
+  #folded .pct { font-size: 34px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; margin: 8px 0 2px; }
+  #folded .bar { height: 8px; border-radius: 999px; background: #0e1a15; border: 1px solid var(--line); overflow: hidden; } #folded .bar i { display: block; height: 100%; background: var(--accent); }
+  #folded p { margin: 8px 0 0; color: var(--dim); font-size: 14px; font-variant-numeric: tabular-nums; } #folded p b { color: var(--text); }
+  #cards.folded .card { opacity: .6; filter: grayscale(.4) drop-shadow(0 2px 3px #0008); }
   #msg { margin-top: 12px; }
   ul { padding-left: 18px; margin: 10px 0; } li { margin: 3px 0; }
   small, .muted { color: var(--dim); }
@@ -43,6 +49,12 @@
   select { background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; font: inherit; }
   .opp { display: inline-block; margin: 3px 6px 3px 0; padding: 3px 10px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); font-size: 13px; }
   .opp.unknown { border-color: var(--warn); color: var(--warn); } .opp.guess { border-style: dashed; color: var(--dim); }
+  #profiling summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--dim); font-weight: 600; }
+  #profiling .prof { display: grid; gap: 2px; padding: 8px 14px; margin-top: 6px; border-radius: 14px; border: 1px solid var(--line); font-variant-numeric: tabular-nums; font-size: 13px; }
+  #profiling .nameplate { height: 16px; vertical-align: middle; border-radius: 3px; }
+  #profiling .prof.used { border-color: var(--accent); } #profiling .prof small { color: var(--dim); }
+  #profiling input { width: 9em; background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 2px 6px; font: inherit; }
+  #profiling button { margin-top: 8px; min-height: 40px; padding: 6px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--text); font: inherit; cursor: pointer; }
   #problems { color: var(--warn); margin: 8px 0 0; padding-left: 18px; font-size: 13px; } #problems:empty { display: none; }
   #frozen { color: var(--bad); font-weight: 600; margin-top: 8px; display: none; }
   #turn { display: none; margin: 8px 0 0; font-weight: 800; letter-spacing: .06em; font-size: 12px; color: #04130c; background: var(--good); border-radius: 999px; padding: 2px 12px; width: fit-content; }
@@ -51,10 +63,12 @@
 <div id="cards" class="muted">—</div>
 <div id="turn">YOUR TURN</div>
 <div id="action"></div>
+<div id="folded" aria-live="polite"></div>
 <div id="msg" class="muted"></div>
 <ul id="why"></ul><div id="ev"></div><div id="sizes"></div>
 <div id="opps"></div>
 <small id="assume"></small>
+<div id="profiling"></div>
 <ul id="problems"></ul>
 <div id="frozen"></div>
 <div class="row">
@@ -92,14 +106,16 @@ function render({state: s, settings, frameAt: f, now}) {
   $('seat').hidden = !fromButton; $('posLabel').hidden = fromButton;
   if (fromButton) $('seat').querySelector('b').textContent = s.position.name;
   if (s.shown) {
-    $('cards').className = '';
+    $('cards').className = s.status === 'folded' ? 'folded' : '';
     const key = s.shown.hole + '|' + s.shown.board;
     if ($('cards').dataset.key !== key) $('cards').dataset.key = key, $('cards').innerHTML = `<div class="hand">${cardRow(s.shown.hole)}</div>` + (s.shown.board ? `<div class="sep"></div><div class="board">${cardRow(s.shown.board)}</div>` : '');
   } else { $('cards').className = 'muted'; $('cards').textContent = '\u2014'; delete $('cards').dataset.key; }
   const ready = s.status === 'ready';
   $('turn').style.display = s.heroTurn ? 'block' : 'none';
   $('action').textContent = ready ? s.headline : ''; $('action').className = ready ? s.action.replace('-', '') : '';
-  $('msg').textContent = ready ? '' : s.message || '';
+  $('folded').style.display = s.status === 'folded' ? 'block' : 'none';
+  $('folded').innerHTML = s.status === 'folded' ? foldedHtml(s) : '';
+  $('msg').textContent = ready || (s.status === 'folded' && s.equity !== undefined) ? '' : s.message || '';
   $('why').innerHTML = ready ? [...s.why, ...s.notes].map((w) => `<li>${text(w)}</li>`).join('') : '';
   const rec = ready ? (s.ev.find((r) => r.best) || {bb: 0}).bb : 0; // the advisor's pick (not always the top-EV row)
   const open = new Set([...document.querySelectorAll('.ev[aria-expanded="true"]')].map((b) => b.dataset.label));
@@ -110,8 +126,39 @@ function render({state: s, settings, frameAt: f, now}) {
   const wasOpen = $('sizes').querySelector('details')?.open ? ' open' : '';
   $('sizes').innerHTML = sizes.length ? `<details${wasOpen}><summary>See more sizes (${sizes.length})</summary>` + sizes.map((r, i) =>
     `<div class="size ${i === 0 ? 'top' : ''}"><span>${text(r.label)}<small>${text([r.tag, r.advised ? 'recommended' : i === 0 ? 'highest in this model' : ''].filter(Boolean).join(' \u00b7 '))}</small></span><b>${r.bb > 0 ? '+' : ''}${r.bb} BB</b></div>`).join('') + '</details>' : '';
-  $('opps').innerHTML = ready ? oppsHtml(s.opponents || []) : '';
+  $('opps').innerHTML = ready || s.status === 'folded' ? oppsHtml(s.opponents || []) : '';
+  if (!$('profiling').contains(document.activeElement)) $('profiling').innerHTML = profilingHtml(s.profiling, Array.isArray(s.profiling)); // not while a name is being typed
   $('assume').textContent = ready && s.assumptions.length ? 'Assumed: ' + s.assumptions.join('; ') + '.' : '';
+}
+/** The panel for a hand the hero folded: clearly after the fact, never advice. */
+function foldedHtml(s) {
+  const tag = '<span class="tag">You folded this hand</span>';
+  if (s.equity === undefined) return `${tag}<p>${text(s.message)}</p>`;
+  const pct = Math.round(s.equity * 100), who = s.players === 1 ? '1 opponent still in' : `${s.players} opponents still in`;
+  const share = s.share === null || s.share === undefined ? '' : `<p>Expected pot share: <b>${s.share} BB</b> of a ${s.pot} BB pot, if you had stayed in (the chips you put in are not counted).</p>`;
+  return `${tag}<div class="pct">${pct}%</div><div class="bar" role="img" aria-label="Equity ${pct}%"><i style="width:${pct}%"></i></div>` +
+    `<p>Your chance to win (ties split) against ${who}, \u00b1${Math.round(s.margin * 100)}%. ${text(s.hand)}.</p>${share}` +
+    `<p>Opponents assumed to hold their top ${s.rangePct}% of hands; for curiosity, not advice.</p>`;
+}
+/** How the opponents have played so far this session (counted from the screen, kept only for a few hours). */
+/** The player's name: typed nickname, else the letters read from the plate, else the plate's name as a picture, else "Player n". */
+function who(p) {
+  if (p.name) return `<b>${text(p.name)}</b>`;
+  if (p.nameImage) return `<img class="nameplate" src="${p.nameImage}" alt="Player ${p.n}'s name">`;
+  return `<b>Player ${p.n}</b>`;
+}
+function profilingHtml(list, tracking) {
+  const rows = (list || []).filter(Boolean).map((p) => {
+    const stat = (v, unit = '%') => (v === null || v === undefined ? '\u2013' : v + unit);
+    const used = p.reliable ? ' used' : '';
+    const show = p.showdown ? `<small>Showed ${p.showdown.n}: ${text(p.showdown.hands.join(', '))} (average hand in the top ${p.showdown.avgPct}%)</small>` : '';
+    return `<div class="prof${used}"><span>${who(p)} <input data-nick="${p.n}" value="${text(p.nickname || '')}" placeholder="name" aria-label="Name for player ${p.n}"></span>` +
+      `<span>${p.hands} hands \u00b7 VPIP ${stat(p.vpip)} \u00b7 PFR ${stat(p.pfr)} \u00b7 3-bet ${stat(p.threeBet)} \u00b7 c-bet ${stat(p.cbet)} \u00b7 aggression ${stat(p.af, '')}</span>` +
+      `<small>${p.reliable ? 'Advice uses this read.' : `Not used yet: advice waits for 20 hands (${p.hands} so far).`}</small>${show}</div>`;
+  });
+  if (!tracking) return '';
+  return `<details${document.querySelector('#profiling details')?.open ? ' open' : ''}><summary>Opponent notes (${rows.length})</summary>${rows.join('') || '<small>Nothing counted yet.</small>'}` +
+    `<button type="button" id="wipe">Wipe opponent notes now</button><br><small>Kept in memory for a few hours only; gone when this program ends. Players are told apart by the name on their seat (by seat when the name cannot be read): a new name at a seat starts fresh notes, a seat empty for 90 seconds is forgotten, and VPIP counts only raises and calls (limps are not read yet, so it never narrows the ranges).</small></details>`;
 }
 const ACTION = {fold: 'folded', in: 'in, no bet', call: 'called', raise: 'bet', allin: 'all-in'};
 function oppsHtml(list) {
@@ -122,6 +169,8 @@ function oppsHtml(list) {
   }).join('');
 }
 $('opps').onchange = (e) => { if (e.target.dataset.n && e.target.value) fetch('/seat', {method: 'POST', body: JSON.stringify({n: +e.target.dataset.n, action: e.target.value})}); };
+$('profiling').onclick = (e) => { if (e.target.id === 'wipe') fetch('/wipe', {method: 'POST', body: '{}'}); };
+$('profiling').onchange = (e) => { if (e.target.dataset.nick) fetch('/nickname', {method: 'POST', body: JSON.stringify({n: +e.target.dataset.nick, name: e.target.value})}); };
 $('ev').onclick = (e) => { const b = e.target.closest('.ev'); if (b) b.setAttribute('aria-expanded', b.getAttribute('aria-expanded') !== 'true'); };
 setInterval(() => { // frames stopped arriving: the mirror is frozen, the phone locked or the window hidden
   const age = frameAt ? (Date.now() - skew - frameAt) / 1000 : 0;

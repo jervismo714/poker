@@ -702,6 +702,19 @@ def render() -> None:
     tmp.replace(RUNS / "dashboard.html")
 
 
+STALE_SCRIPT = """<script>
+// The hosted page warns when the publisher (the timer on the training VM) has gone quiet for over 20 minutes.
+fetch('last-publish.json?t=' + Date.now(), {cache: 'no-store'}).then(r => r.json()).then(d => {
+  const mins = (Date.now() / 1000 - d.ts) / 60, bad = d.status !== 'ok';
+  if (mins < 20 && !bad) return;
+  const note = document.getElementById('stale');
+  note.textContent = '\u26a0 ' + (bad ? 'The last dashboard build failed (' + d.detail + '). ' : '') +
+    (mins >= 20 ? 'The publisher last ran ' + Math.round(mins) + ' minutes ago, so these figures may be out of date.' : '');
+  note.hidden = false;
+}).catch(() => {});
+</script>"""
+
+
 def render_static(out: Path, entries_out: Path | None = None, stats_out: Path | None = None) -> None:
     """A self-contained page of the shared co-training ledger, with no local run needed (times in Paris and Singapore).
 
@@ -745,11 +758,12 @@ def render_static(out: Path, entries_out: Path | None = None, stats_out: Path | 
     script = SCRIPT.replace("setInterval(() => { if (Date.now() - moved > 15000) location.reload(); }, 15000);", "")
     page = ('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             f"<title>Co-training dashboard</title><style>{STYLE}</style><main><h1>3-player bot co-training</h1>"
+            '<p class="empty" id="stale" hidden></p>'
             f"<p>The shared bot's strength, its training computer and who trains it, read from GitHub · updated {stamp} · "
             '<a href="../poker-advisor/dist/">Poker advisor</a></p>'
             '<nav><a href="#overview">Overview</a><a href="#rulesets">Rulesets</a><a href="#machines">Machines</a></nav>'
             f'<div class="tab on" id="overview">{overview}</div><div class="tab" id="rulesets">{rulesets}</div>'
-            f'<div class="tab" id="machines">{body}</div></main>' + script)
+            f'<div class="tab" id="machines">{body}</div></main>' + script + STALE_SCRIPT)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(page)
     if entries_out:

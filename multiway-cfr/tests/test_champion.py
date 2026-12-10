@@ -63,3 +63,11 @@ def test_gate_uses_composite_when_champion_has_one():
     ok, why = champion.should_promote(champ, 10.0, 3.0, {"mean": 40.0, "se": 15.0})
     assert not ok and "composite" in why
     assert champion.should_promote(champ, 39.0, 3.0, {"mean": 40.0, "se": 15.0})[0]
+
+
+def test_legacy_champion_is_compared_on_field_ev_with_the_candidates_field():
+    legacy = {"field_ev": 30.0, "field_se": 3.0}
+    head = {"mean": 60.0, "se": 15.0}
+    assert champion.should_promote(legacy, 8.8, 3.0, head, field=(40.0, 3.0))[0]  # composite is lower by design
+    ok, why = champion.should_promote(legacy, 8.8, 3.0, head, field=(10.0, 3.0))
+    assert not ok and "field" in why

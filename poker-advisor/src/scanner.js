@@ -342,5 +342,5 @@
   const normalizeWord = (glyph, cw) =>
     normalizeGlyph(glyph, cw, {gridW: TEMPLATES.wordGridW, gridH: TEMPLATES.wordGridH});
 
-  return {scan, readCard, normalizeGlyph, normalizeWord, matchGlyph};
+  return {scan, readCard, readCards, flagDuplicates, normalizeGlyph, normalizeWord, matchGlyph};
 });

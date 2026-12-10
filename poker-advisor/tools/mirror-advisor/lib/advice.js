@@ -70,7 +70,7 @@ function buildSpot(scan, amounts, seats, opts = {}, actions, size = null) {
   }
   if (amounts.chips) return {status: 'partial', reason: `Amounts are in chips: enter how many chips one big blind is (box on the page, or --bb N), or switch the table to BB display.${turn ? ' It is your turn.' : ''}`, shown: {hole: label(hole), board: label(board)}, heroTurn: turn};
   const used = boardOk ? board : board.slice(0, usable);
-  const assumptions = [...(opts.notes || []), ...boardNote];
+  const assumptions = [...(opts.notes || []), ...(opts.profileNotes || []), ...boardNote];
   const heroStack = BB_ONLY(amounts.hero);
   if (heroStack === 0) {
     return {status: 'waiting', reason: 'You are all-in (0 BB behind): nothing left to decide, waiting for the showdown.', shown: {hole: label(hole), board: label(board)}, heroTurn: false};
@@ -130,6 +130,35 @@ function buildSpot(scan, amounts, seats, opts = {}, actions, size = null) {
   return {status: 'ready', kind: 'postflop', inp, assumptions, shown, opponents: oppList, heroTurn: turn};
 }
 
+/**
+ * The hand after the hero folded: `scan.hole` is the last hand read before the cards went away. Not advice:
+ * `{status: 'folded', inp}` for `foldedEquity`, or a 'waiting' spot (no panel) when nobody is left to play against.
+ */
+function buildFoldedSpot(scan, amounts, seats, opts = {}, actions, size = null) {
+  const board = scan.board.filter((c) => c.rank || c.suit);
+  const readRun = board.findIndex((c) => !(c.rank && c.suit));
+  const usable = [5, 4, 3, 0].find((n) => n <= (readRun < 0 ? board.length : readRun));
+  const used = board.slice(0, usable);
+  const shown = {hole: label(scan.hole), board: label(used)};
+  const assumptions = [...(opts.profileNotes || [])];
+  if (used.length < board.length) assumptions.push(`board not fully read: using the first ${usable} cards`);
+  const derived = seats.length ? readTable(seats, used.length > 0, actions) : null;
+  const opponents = clamp(derived ? derived.opps : 0, 0, 9);
+  if (!seats.length) assumptions.push('seats not read: nobody counted as still in');
+  const pot = BB_ONLY(amounts.pot);
+  if (!opponents) return {status: 'waiting', reason: 'Hand over: nobody is left to play against (no folded-hand panel).', heroTurn: false};
+  return {status: 'folded', shown, assumptions, opponents: seats.length && actions ? opponentList(seats, actions) : [], inp: {hole: toInts(scan.hole), board: toInts(used), opponents, pot, profile: opts.profile || 'normal'}};
+}
+
+/** Equity of a folded hand against the opponents still in, each assumed to hold the profile's postflop range (bets are not used to narrow it). */
+function foldedEquity({hole, board, opponents, pot, profile}, {iterations = 5000, rng} = {}) {
+  const pct = (typeof profile === 'object' ? profile : C.PROFILES[profile]).postflopRaised; // a name, or the profiler's read of the opponents
+  const dead = C.deadMask([...hole, ...board]);
+  const ranges = Array.from({length: opponents}, () => C.buildRange(pct, dead));
+  const {equity, stderr} = C.equity({hole, board, ranges, iterations, rng});
+  return {equity, stderr, pct, share: pot === null ? null : equity * pot, hand: C.describeHand(hole, board)};
+}
+
 /** Runs the advisor's rules + Monte Carlo on a 'ready' spot. */
 function advise(spot, {iterations = 5000} = {}) {
   const inp = {...spot.inp, iterations};
@@ -144,6 +173,13 @@ function advise(spot, {iterations = 5000} = {}) {
 
 /** Plain summary for the overlay and the terminal. */
 function summarize(spot, advice) {
+  if (spot.status === 'folded') {
+    const eq = advice;
+    return {
+      status: 'folded', shown: spot.shown, assumptions: spot.assumptions, opponents: spot.opponents || [], heroTurn: false,
+      ...(eq && {equity: +eq.equity.toFixed(3), margin: +(2 * eq.stderr).toFixed(3), rangePct: eq.pct, hand: eq.hand, players: spot.inp.opponents, pot: spot.inp.pot, share: eq.share === null ? null : +eq.share.toFixed(2)}),
+    };
+  }
   if (spot.status !== 'ready') return {status: spot.status, message: spot.reason, shown: spot.shown || null, heroTurn: Boolean(spot.heroTurn)};
   const {res, notes, evs} = advice;
   return {
@@ -155,4 +191,4 @@ function summarize(spot, advice) {
   };
 }
 
-module.exports = {buildSpot, advise, summarize, pickPosition, POSITIONS, PROFILES};
+module.exports = {buildSpot, buildFoldedSpot, foldedEquity, advise, summarize, pickPosition, POSITIONS, PROFILES};

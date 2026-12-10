@@ -59,9 +59,14 @@ Tests: `node --test tests/mirror.test.js` (part of the normal advisor suite). Th
 
 ## Opponent actions (live)
 
+After you fold, the overlay keeps your last hand and shows a dashed "You folded this hand" panel: your chance to win (and expected pot share when the pot is read) against the opponents still in, updated as the board runs out, cleared when the board clears or new cards are dealt. It is for curiosity only: opponents are assumed to hold their profile's top-% range and their bets do not narrow it. An all-in keeps your cards on screen, so it is never treated as a fold.
+
 The helper follows the table over frames (`src/actions.js`): who folded (card backs gone; sticky for the hand),
 who bet or raised (chip labels, the first seat to reach the top bet), who called, and who is all-in (a seat whose
 stack figure vanished with a large chip label at its old place). "Check" is shown as "in, no bet". The overlay lists
 each opponent; a seat it cannot read is highlighted and has a dropdown (in / folded / all-in) that applies to the
 current hand only. Not read yet: limpers (1 BB chips look like blinds), the dealer button, and the app's own action
 text on the name plates (no real frame of it yet: send one from `--save-frames`).
+
+## Opponent notes (live)
+The helper counts how each opponent seat plays (VPIP, PFR, 3-bet, c-bet, aggression, hands shown at showdown) and, from 20 hands on, prices the advice against that player instead of the table setting. The overlay's "Opponent notes" fold shows the numbers and a wipe button. Notes sit in memory and a temp file, are forgotten after 4 hours without seeing a seat (`--profile-hours N`), and the file is deleted when the helper ends (`--keep-profiles` to keep it, `--no-profiling` to turn it off). Each seat's player is told apart by the name on the plate: the overlay shows the real name (read with macOS text recognition; `--no-name-ocr` to switch it off, then it shows the name as a small picture), and a different name at a seat for about a second starts fresh notes. When a name cannot be read the seat's place decides, as before. A name you type in the overlay overrides the read one. Name text recognition has not been run on a real Mac yet; the picture-based tracking works without it. Details: `research/live-opponent-profiling.md`.

@@ -68,11 +68,13 @@ def composite_ev(rows: list[dict]) -> tuple[float, float]:
     return mean, se
 
 
-def should_promote(champion: dict | None, ev: float, ev_se: float, head: dict | None, hands: int | None = None) -> tuple[bool, str]:
+def should_promote(champion: dict | None, ev: float, ev_se: float, head: dict | None, hands: int | None = None,
+                   field: tuple[float, float] | None = None) -> tuple[bool, str]:
     """Decide from the composite EV and the head-to-head row ``{"mean", "se"}`` (``None`` when it could not be played).
 
-    ``ev`` is compared with the champion's stored ``composite_ev``; a champion saved before the harder tests
-    existed has only ``field_ev``, which is then used once (and replaced by the next promotion)."""
+    ``ev`` is compared with the champion's stored ``composite_ev``. A champion saved before the harder tests
+    existed has only ``field_ev``; the candidate's own ``field`` (EV, SE) is then compared with it instead, since a
+    composite is not on the same scale. The next promotion stores a composite."""
     if champion is None:
         return True, "first version scored"
     if champion.get("hands") not in (None, hands):
@@ -82,6 +84,8 @@ def should_promote(champion: dict | None, ev: float, ev_se: float, head: dict | 
     if head["mean"] <= WIN_MARGIN_SE * head["se"]:
         return False, f"head-to-head {head['mean']:+.1f} ± {head['se']:.1f} bb/100 is not a clear win (needs > {WIN_MARGIN_SE:.0f} SE)"
     key = "composite" if "composite_ev" in champion else "field"
+    if key == "field" and field is not None:
+        ev, ev_se = field
     ref = champion.get(f"{key}_ev", champion.get("field_ev"))
     slack = FIELD_TOLERANCE_SE * math.hypot(ev_se, champion.get(f"{key}_se", champion.get("field_se", 0.0)))
     if ev < ref - slack:
@@ -182,7 +186,7 @@ def step(release: Release, workdir: Path, hands: int) -> dict | None:
             _log(out, {"version": pool["version"], "at": time.time(), "promoted": False, "why": f"not scored: {exc}"})
             raise
         head = next((r for r in rows if r.get("role") == "champion" and "mean" in r), None)
-        promote, why = should_promote(champion if has_champion else None, ev, ev_se, head, hands)
+        promote, why = should_promote(champion if has_champion else None, ev, ev_se, head, hands, (field, field_se))
         if promote:
             shutil.copyfile(path, out / CHAMPION_FILE)
             info = {"version": pool["version"], "iterations": pool["iterations"], "composite_ev": round(ev, 2),

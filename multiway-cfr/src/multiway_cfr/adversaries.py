@@ -63,7 +63,16 @@ class Attacker:
         return value
 
     def strategy(self) -> dict[str, list[float]]:
-        return self.nodes.average_strategies()
+        """Greedy play: the action with the largest regret at each infoset (uniform where none is positive).
+
+        Against a fixed opponent this is a pure best-response estimate. The CFR average, which suits equilibrium
+        play, still carries the near-uniform early iterations and lost to its own target at 30k traversals."""
+        out = {}
+        for name, (regret, _) in self.nodes.pairs():
+            best = max(regret)
+            n = len(regret)
+            out[name] = ([1.0 if r == best else 0.0 for r in regret] if best > 0.0 else [1.0 / n] * n)
+        return out
 
 
 def train_attacker(cfg: Config, target: Policy, iterations: int, seed: int = 0) -> dict[str, list[float]]:
@@ -131,6 +140,20 @@ def translate(real: State, shadow: State, action: str) -> str:
     return min(sized, key=lambda a: abs(math.log(max(frac, 1e-6) / sizes[a])))
 
 
+def nearest_legal(real: State, label: str, cfg: Config) -> str:
+    """A legal real action standing for an abstract ``label`` the real game does not offer (nearest size, else all-in)."""
+    legal = real.legal_actions()
+    raises = [a for a in legal if a not in (FOLD, CALL)]
+    if label in (FOLD, CALL) or not raises:
+        return CALL
+    wanted = dict(cfg.preflop_sizes if real.street == 0 else cfg.postflop_sizes).get(label)
+    real_sizes = dict(real.cfg.preflop_sizes if real.street == 0 else real.cfg.postflop_sizes)
+    sized = [a for a in raises if a in real_sizes]
+    if label == ALL_IN or wanted is None or not sized:
+        return raises[-1]
+    return min(sized, key=lambda a: abs(math.log(real_sizes[a] / wanted)))
+
+
 def play_offtree(deal: Deal, seat: int, target: Policy, bots: Policy, cfg: Config, real_cfg: Config,
                  rng: random.Random, equity_samples: int = 0) -> float:
     """One hand: ``target`` in ``seat`` thinks in the abstract game, the other seats play the real, wider one."""
@@ -141,7 +164,7 @@ def play_offtree(deal: Deal, seat: int, target: Policy, bots: Policy, cfg: Confi
         if player == seat:
             action = target(shadow, player) if synced else pot_odds_action(real, player)
             if action not in real.legal_actions():
-                action = CALL
+                action = nearest_legal(real, action, cfg)
         else:
             action = bots(real, player)
         if synced:
