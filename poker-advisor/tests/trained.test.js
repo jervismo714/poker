@@ -99,6 +99,14 @@ test('applicability: 3 players and roughly 100bb only', () => {
   assert.match(T.applicability({ players: 3, bb: 100, stack: 3000 }), /30bb/);
 });
 
+test('purifyProbs drops tails, renormalises, and keeps the top action when the threshold is too high', () => {
+  const out = T.purifyProbs([0.02, 0.58, 0.4], 0.05);
+  assert.equal(out[0], 0);
+  assert.ok(Math.abs(out.reduce((a, b) => a + b, 0) - 1) < 1e-12);
+  assert.deepEqual(T.purifyProbs([0.2, 0.5, 0.3], 0), [0.2, 0.5, 0.3]);
+  assert.deepEqual(T.purifyProbs([0.2, 0.5, 0.3], 0.9), [0, 1, 0]);
+});
+
 test('pseudo-harmonic weights: endpoints, and a bet midway in ratio is not a coin flip', () => {
   assert.equal(T.harmonicWeightLow(0.5, 1, 0.5), 1);
   assert.equal(T.harmonicWeightLow(0.5, 1, 1), 0);

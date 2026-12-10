@@ -42,19 +42,20 @@ def checkpoint_size(stream: str, out_dir: Path) -> tuple[int, int]:
     return head["iteration"], len(table)
 
 
-def score(stream: str, out_dir: Path, iterations: int, deals: int, procs: int, ev_iterations: int) -> dict:
+def score(stream: str, out_dir: Path, iterations: int, deals: int, procs: int, ev_iterations: int,
+          purify: float = 0.0) -> dict:
     blueprint = out_dir / f"{stream}.mwb.gz"
     subprocess.run([sys.executable, "-m", "multiway_cfr.export", str(out_dir / f"{stream}.pkl"), str(blueprint),
                     "--iterations", str(iterations)], check=True, stdout=subprocess.DEVNULL)
     jobs = [subprocess.Popen(["node", str(HARNESS), "--bot", str(blueprint), "--hands", str(deals // procs),
-                              "--seed", str(seed), "--iterations", str(ev_iterations), "--json",
+                              "--seed", str(seed), "--iterations", str(ev_iterations), "--purify", str(purify), "--json",
                               "--cache-dir", str(out_dir.parent / "rules-cache")],
                              stdout=subprocess.PIPE, text=True) for seed in range(1, procs + 1)]
     runs = [json.loads(job.communicate()[0]) for job in jobs]
     diffs = [r["diff"] for r in runs]
     ses = [r["diffSe"] for r in runs]
     n = len(runs)
-    return {"botMinusRules": sum(diffs) / n, "se": (sum(s * s for s in ses) ** 0.5) / n,
+    return {"botMinusRules": sum(diffs) / n, "purify": purify, "se": (sum(s * s for s in ses) ** 0.5) / n,
             "botVsRules": sum(r["botVsRules"] for r in runs) / n,
             "rulesVsBots": sum(r["rulesVsBots"] for r in runs) / n, "deals": deals,
             "blueprintMisses": sum(r["misses"] for r in runs)}
@@ -69,6 +70,7 @@ def main() -> None:
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--deals", type=int, default=8000, help="duplicate deals per score (the rules answers are cached, so repeat scores are cheap)")
     parser.add_argument("--ev-iterations", type=int, default=200, help="Monte Carlo iterations for the rules agent")
+    parser.add_argument("--purify", type=float, default=0.0, help="zero bot actions below this probability when scoring")
     parser.add_argument("--streams", default="warm,cold",
                         help="comma list; 'warm' and any name starting with 'league' use the prior, 'league*' "
                              "streams also get --league-args")
@@ -93,7 +95,7 @@ def main() -> None:
             iterations, infosets = checkpoint_size(stream, args.out)
             point = {"step": step + 1, "iterations": iterations, "infosets": infosets,
                      "trainMinutes": (step + 1) * args.minutes, "scoredAt": int(time.time()),
-                     **score(stream, args.out, iterations, args.deals, args.workers, args.ev_iterations)}
+                     **score(stream, args.out, iterations, args.deals, args.workers, args.ev_iterations, args.purify)}
             curve["streams"].setdefault(stream, []).append(point)
             curve_path.write_text(json.dumps(curve, indent=1))
             if args.publish is not None:

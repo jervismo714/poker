@@ -46,6 +46,12 @@ The defaults are the strongest setting tried (regret 30,000, strategy 150). A no
 ## Scoring noise
 `bot-vs-rules.js` (used by `warm_curve.py`) cuts the spread of a score three ways, all unbiased: all-in-before-the-river hands are paid by equity; at every street the hero's equity after the cards dealt is compared with its average over the cards that could have come, and the difference (times 2.4 x the pot) is taken off the result; and the rules agent's answer for a spot is cached (`--cache-dir`), so it is identical whichever bot plays and repeat scores cost little. Together these cut the standard error about 20% at equal deals (49.5 to 39.7 at 300 deals, 23.2 to 18.2 at 1,500). The rest comes from deals: `warm_curve.py` now scores 8,000 per point, which gives about ±15 bb/100 at 95%. Compare treatments only on the same `--seed`.
 
+## Purification at play time
+Score a blueprint with `node poker-advisor/tools/bot-vs-rules.js --purify [threshold]` (or `warm_curve.py --purify T`): action
+probabilities below the threshold are zeroed and the rest renormalised, which cuts the noise of CFR's tails. Off unless asked,
+so older numbers stay comparable; a bare `--purify` uses 0.2 (`DEFAULT_PURIFY`). In Python, `StrategyAgent(purify_below=T)`.
+Measured on the 144k-iteration warm-start blueprint with the low-variance harness, 8,000 deals, bb/100 bot minus rules + EV (±7): none -47.2, 0.1 -23.7, 0.15 -25.7, 0.2 -16.8, 0.3 -14.3. The rules agent is fixed, so larger thresholds (closer to always playing the top action) look better here than they would against an opponent that adapts; 0.2 is the default.
+
 ## Off-tree bet sizes
 A bet the tree does not contain is read as one of the two bracketing tree sizes, picked at random with pseudo-harmonic weights
 (`multiway_cfr/translation.py`; JS port `trained.translateRaise`), instead of snapping to the nearest. `adversaries.match_offtree(..., translation="nearest")`
