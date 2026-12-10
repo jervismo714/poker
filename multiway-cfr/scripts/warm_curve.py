@@ -26,8 +26,8 @@ HARNESS = ROOT / "poker-advisor" / "tools" / "bot-vs-rules.js"
 
 
 def train_step(stream: str, out_dir: Path, prior: Path | None, minutes: float, workers: int, seed: int,
-               prior_args: list[str], league_args: list[str] = ()) -> None:
-    cmd = [sys.executable, "-m", "multiway_cfr.train", "--players", "3", "--minutes", str(minutes),
+               prior_args: list[str], league_args: list[str] = (), players: int = 3) -> None:
+    cmd = [sys.executable, "-m", "multiway_cfr.train", "--players", str(players), "--minutes", str(minutes),
            "--workers", str(workers), "--round-seconds", "30", "--out", str(out_dir / f"{stream}.pkl"),
            "--max-infosets", "3000000", "--seed", str(seed)]
     if prior is not None:
@@ -43,12 +43,12 @@ def checkpoint_size(stream: str, out_dir: Path) -> tuple[int, int]:
 
 
 def score(stream: str, out_dir: Path, iterations: int, deals: int, procs: int, ev_iterations: int,
-          purify: float = 0.0) -> dict:
+          purify: float = 0.0, players: int = 3) -> dict:
     blueprint = out_dir / f"{stream}.mwb.gz"
     subprocess.run([sys.executable, "-m", "multiway_cfr.export", str(out_dir / f"{stream}.pkl"), str(blueprint),
                     "--iterations", str(iterations)], check=True, stdout=subprocess.DEVNULL)
     jobs = [subprocess.Popen(["node", str(HARNESS), "--bot", str(blueprint), "--hands", str(deals // procs),
-                              "--seed", str(seed), "--iterations", str(ev_iterations), "--purify", str(purify), "--json",
+                              "--seed", str(seed), "--players", str(players), "--iterations", str(ev_iterations), "--purify", str(purify), "--json",
                               "--cache-dir", str(out_dir.parent / "rules-cache")],
                              stdout=subprocess.PIPE, text=True) for seed in range(1, procs + 1)]
     runs = [json.loads(job.communicate()[0]) for job in jobs]
@@ -76,6 +76,7 @@ def main() -> None:
                              "streams also get --league-args")
     parser.add_argument("--league-args", default="--league 3",
                         help="extra train.py flags for league streams, e.g. '--league 3 --league-policy weighted'")
+    parser.add_argument("--players", type=int, default=3, help="table size: trains and scores N-handed (the scorer takes 3 or 6)")
     parser.add_argument("--seed", type=int, default=1, help="training seed (step k uses seed*1000+k)")
     parser.add_argument("--prior-regret", type=float, default=None)
     parser.add_argument("--prior-strategy", type=float, default=None)
@@ -91,11 +92,11 @@ def main() -> None:
             prior_args = [f"--prior-{name}={value}" for name in ("regret", "strategy", "fallback")
                           if (value := getattr(args, f"prior_{name}")) is not None]
             train_step(stream, args.out, None if stream == "cold" else args.prior, args.minutes, args.workers,
-                       args.seed * 1000 + step, prior_args, shlex.split(args.league_args))
+                       args.seed * 1000 + step, prior_args, shlex.split(args.league_args), args.players)
             iterations, infosets = checkpoint_size(stream, args.out)
             point = {"step": step + 1, "iterations": iterations, "infosets": infosets,
                      "trainMinutes": (step + 1) * args.minutes, "scoredAt": int(time.time()),
-                     **score(stream, args.out, iterations, args.deals, args.workers, args.ev_iterations, args.purify)}
+                     **score(stream, args.out, iterations, args.deals, args.workers, args.ev_iterations, args.purify, args.players)}
             curve["streams"].setdefault(stream, []).append(point)
             curve_path.write_text(json.dumps(curve, indent=1))
             if args.publish is not None:
