@@ -246,7 +246,7 @@
   "cpu_seconds": 7501,
   "finished": "2026-12-10T10:35:21+00:00",
   "iterations": 685700,
-  "merged": null,
+  "merged": 24,
   "name": "contrib-v0023-oracle-20261210T103430Z-b71179.ckpt.xz",
   "platform": "Linux aarch64, 2 cores",
   "train_seconds": 3751,

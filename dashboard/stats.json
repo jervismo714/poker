@@ -1,12 +1,12 @@
 {
  "host": {
-  "at": 1796898852.2918458,
+  "at": 1796899161.4605246,
   "cores": 2,
-  "cpu_percent": 100.0,
+  "cpu_percent": 76.85,
   "memory_total_gb": 11.65,
-  "memory_used_gb": 1.74,
+  "memory_used_gb": 3.91,
   "swap_used_gb": 0.0,
-  "uptime_seconds": 121058
+  "uptime_seconds": 121368
  },
  "host_history": [
   {
@@ -1466,6 +1466,12 @@
    "cpu_percent": 100.0,
    "memory_used_gb": 1.74,
    "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796899161.4605246,
+   "cpu_percent": 76.85,
+   "memory_used_gb": 3.91,
+   "swap_used_gb": 0.0
   }
  ],
  "now_running": [
@@ -1478,34 +1484,29 @@
    "phase": "Idle: no new shared bot to test yet",
    "service": "champion",
    "started_at": 1796895110.34631,
-   "updated_at": 1796898846.3956108
+   "updated_at": 1796899147.6146002
   },
   {
    "cores": 2,
-   "cpu_percent": 5,
+   "cpu_percent": 20,
    "detail": {
     "bot": 13
    },
    "phase": "Scoring the rules + EV bot against the standard opponents (TAG, station, maniac): the quick part",
    "service": "rulesets",
    "started_at": 1796895109.3929543,
-   "updated_at": 1796898794.5745962
+   "updated_at": 1796899156.9343972
   },
   {
    "cores": 2,
-   "cpu_percent": 99,
+   "cpu_percent": 71,
    "detail": {
-    "base_iterations": 10829500,
-    "minutes": 60.0,
-    "situations": 2717626,
-    "version": 23,
-    "warm_start": false,
-    "workers": 2
+    "version": 23
    },
-   "phase": "Training the 3-player bot: it plays practice hands against itself and improves (building on shared v23)",
+   "phase": "Merging everyone's contributions into the next shared bot",
    "service": "trainer",
-   "started_at": 1796895111.0538614,
-   "updated_at": 1796898836.3285985
+   "started_at": 1796898934.8490407,
+   "updated_at": 1796899136.7866113
   }
  ],
  "pool": {
@@ -1833,5 +1834,5 @@
   ],
   "version": 23
  },
- "updated": "2026-12-10T10:34:12+00:00"
+ "updated": "2026-12-10T10:39:21+00:00"
 }
