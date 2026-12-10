@@ -1,12 +1,12 @@
 {
  "host": {
-  "at": 1796914296.953714,
+  "at": 1796918264.0958753,
   "cores": 2,
-  "cpu_percent": 53.23,
+  "cpu_percent": 100.0,
   "memory_total_gb": 11.65,
-  "memory_used_gb": 4.22,
+  "memory_used_gb": 5.37,
   "swap_used_gb": 0.0,
-  "uptime_seconds": 136503
+  "uptime_seconds": 140470
  },
  "host_history": [
   {
@@ -1574,6 +1574,48 @@
    "cpu_percent": 53.23,
    "memory_used_gb": 4.22,
    "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796916336.6338677,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 3.06,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796916662.1178598,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 3.12,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796916980.211848,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 3.33,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796917299.4248517,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 2.3,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796917622.2148526,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 2.28,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796917952.5548499,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 2.15,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796918264.0958753,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 5.37,
+   "swap_used_gb": 0.0
   }
  ],
  "now_running": [
@@ -1581,38 +1623,38 @@
    "cores": 2,
    "cpu_percent": 0,
    "detail": {
-    "challenger": 26,
+    "challenger": 27,
     "champion": 13,
     "hands": 2000
    },
-   "phase": "Testing new shared bot v26 against the standard opponents and the current champion, to decide if it becomes champion",
+   "phase": "Testing new shared bot v27 against the standard opponents and the current champion, to decide if it becomes champion",
    "service": "champion",
-   "started_at": 1796911682.2861247,
-   "updated_at": 1796914252.3726122
+   "started_at": 1796915275.534871,
+   "updated_at": 1796918226.216627
   },
   {
    "cores": 2,
-   "cpu_percent": 97,
+   "cpu_percent": 100,
    "detail": {
     "bot": 13,
-    "deals": 7500,
+    "deals": 10000,
     "target_se": 5.0
    },
    "phase": "Playing the trained bot against the rules + EV bot, deal by deal, until the result is precise enough",
    "service": "rulesets",
    "started_at": 1796906183.6154647,
-   "updated_at": 1796914254.9936142
+   "updated_at": 1796918231.0845401
   },
   {
    "cores": 2,
-   "cpu_percent": 89,
+   "cpu_percent": 64,
    "detail": {
-    "version": 26
+    "version": 27
    },
    "phase": "Merging everyone's contributions into the next shared bot",
    "service": "trainer",
-   "started_at": 1796914031.9508526,
-   "updated_at": 1796914244.538977
+   "started_at": 1796918169.2309902,
+   "updated_at": 1796918197.0577214
   }
  ],
  "pool": {
@@ -1629,7 +1671,7 @@
    "source": "first version scored",
    "version": 5
   },
-  "at": 1796912080.7897997,
+  "at": 1796916334.4531343,
   "history": [
    {
     "at": 1796813259.0341277,
@@ -1921,69 +1963,84 @@
     "offtree_se": 28.47,
     "se": 21.6,
     "version": 26
+   },
+   {
+    "anchor_mean": 0.49,
+    "anchor_se": 17.6,
+    "anchor_version": 5,
+    "at": 1796916334.4530783,
+    "attack_mean": 35.07,
+    "attack_se": 13.19,
+    "hands": 1000,
+    "iterations": 12560950,
+    "mean": 43.95,
+    "offtree_mean": -4.47,
+    "offtree_se": 30.07,
+    "se": 21.98,
+    "version": 27
    }
   ],
   "tables": [
    {
     "fallback": 0.0,
     "hands": 1000,
-    "mean": 21.9,
+    "mean": 43.95,
     "role": "rule",
-    "se": 21.6,
+    "se": 21.98,
     "table": "2 TAG"
    },
    {
     "fallback": 0.001,
     "hands": 1000,
-    "mean": 285.33,
+    "mean": 316.71,
     "role": "rule",
-    "se": 42.0,
+    "se": 41.74,
     "table": "2 stations"
    },
    {
     "fallback": 0.0,
     "hands": 1000,
-    "mean": 191.97,
+    "mean": 276.31,
     "role": "rule",
-    "se": 35.72,
+    "se": 37.6,
     "table": "2 random"
    },
    {
     "fallback": 0.0,
     "hands": 1000,
-    "mean": -0.99,
+    "mean": 0.49,
     "role": "anchor",
-    "se": 16.83,
+    "se": 17.6,
     "table": "vs anchor (v5)"
    },
    {
     "fallback": 0.0,
     "hands": 1000,
-    "mean": 32.81,
+    "mean": 5.89,
     "role": "previous",
-    "se": 16.76,
-    "table": "vs previous (v25)"
+    "se": 17.21,
+    "table": "vs previous (v26)"
    },
    {
     "attack_iterations": 30000,
-    "attacker_fallback": 0.056,
-    "attacker_gain": -71.22,
+    "attacker_fallback": 0.058,
+    "attacker_gain": -70.13,
     "hands": 1000,
-    "mean": 35.61,
+    "mean": 35.07,
     "role": "attacker",
-    "se": 13.26,
+    "se": 13.19,
     "table": "vs best attacker"
    },
    {
     "fallback": 0.0,
     "hands": 1000,
-    "mean": 48.92,
+    "mean": -4.47,
     "role": "offtree",
-    "se": 28.47,
+    "se": 30.07,
     "table": "2 off-tree sizers"
    }
   ],
-  "version": 26
+  "version": 27
  },
- "updated": "2026-12-10T14:51:36+00:00"
+ "updated": "2026-12-10T15:57:44+00:00"
 }
