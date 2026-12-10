@@ -295,6 +295,6 @@ def test_edge_history_keeps_one_entry_per_version(tmp_path):
 def test_overview_headline_is_edge_over_rules_and_older_rows_stay(monitor):
     d = doc() | {"edge_history": [{"version": v, "iterations": v * 10, "at": 1.8e9, "mean": -30.0 + v, "se": 8.0, "hands": 100} for v in (6, 7)]}
     page = monitor.headline_card(d, 2)
-    assert "vs rules + EV bot (bb/100)" in page and "bb/100 (95%)" in page and "2 workers" in page and "same number of workers" in page
+    assert "Versus the rules + EV bot" in page and "bb/100 (95% range)" in page and "2 workers" in page and "same number of workers" in page
     assert "<svg" in page
     assert "No comparison yet" in monitor.headline_card(None)
