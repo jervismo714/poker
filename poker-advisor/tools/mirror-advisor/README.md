@@ -59,6 +59,8 @@ Tests: `node --test tests/mirror.test.js` (part of the normal advisor suite). Th
 
 ## Opponent actions (live)
 
+After you fold, the overlay keeps your last hand and shows a dashed "You folded this hand" panel: your chance to win (and expected pot share when the pot is read) against the opponents still in, updated as the board runs out, cleared when the board clears or new cards are dealt. It is for curiosity only: opponents are assumed to hold their profile's top-% range and their bets do not narrow it. An all-in keeps your cards on screen, so it is never treated as a fold.
+
 The helper follows the table over frames (`src/actions.js`): who folded (card backs gone; sticky for the hand),
 who bet or raised (chip labels, the first seat to reach the top bet), who called, and who is all-in (a seat whose
 stack figure vanished with a large chip label at its old place). "Check" is shown as "in, no bet". The overlay lists

@@ -16,6 +16,12 @@
   #action:empty { display: none; }
   #action.FOLD { --act: var(--bad); } #action.CALL, #action.CHECK { --act: var(--warn); }
   #action.RAISE, #action.BET, #action.ALLIN { --act: var(--good); }
+  #folded { display: none; margin: 12px 0 4px; padding: 14px 16px; border-radius: 16px; border: 1px dashed var(--line); background: var(--card); max-width: 460px; }
+  #folded .tag { display: inline-block; font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; }
+  #folded .pct { font-size: 34px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; margin: 8px 0 2px; }
+  #folded .bar { height: 8px; border-radius: 999px; background: #0e1a15; border: 1px solid var(--line); overflow: hidden; } #folded .bar i { display: block; height: 100%; background: var(--accent); }
+  #folded p { margin: 8px 0 0; color: var(--dim); font-size: 14px; font-variant-numeric: tabular-nums; } #folded p b { color: var(--text); }
+  #cards.folded .card { opacity: .6; filter: grayscale(.4) drop-shadow(0 2px 3px #0008); }
   #msg { margin-top: 12px; }
   ul { padding-left: 18px; margin: 10px 0; } li { margin: 3px 0; }
   small, .muted { color: var(--dim); }
@@ -56,6 +62,7 @@
 <div id="cards" class="muted">—</div>
 <div id="turn">YOUR TURN</div>
 <div id="action"></div>
+<div id="folded" aria-live="polite"></div>
 <div id="msg" class="muted"></div>
 <ul id="why"></ul><div id="ev"></div><div id="sizes"></div>
 <div id="opps"></div>
@@ -98,14 +105,16 @@ function render({state: s, settings, frameAt: f, now}) {
   $('seat').hidden = !fromButton; $('posLabel').hidden = fromButton;
   if (fromButton) $('seat').querySelector('b').textContent = s.position.name;
   if (s.shown) {
-    $('cards').className = '';
+    $('cards').className = s.status === 'folded' ? 'folded' : '';
     const key = s.shown.hole + '|' + s.shown.board;
     if ($('cards').dataset.key !== key) $('cards').dataset.key = key, $('cards').innerHTML = `<div class="hand">${cardRow(s.shown.hole)}</div>` + (s.shown.board ? `<div class="sep"></div><div class="board">${cardRow(s.shown.board)}</div>` : '');
   } else { $('cards').className = 'muted'; $('cards').textContent = '\u2014'; delete $('cards').dataset.key; }
   const ready = s.status === 'ready';
   $('turn').style.display = s.heroTurn ? 'block' : 'none';
   $('action').textContent = ready ? s.headline : ''; $('action').className = ready ? s.action.replace('-', '') : '';
-  $('msg').textContent = ready ? '' : s.message || '';
+  $('folded').style.display = s.status === 'folded' ? 'block' : 'none';
+  $('folded').innerHTML = s.status === 'folded' ? foldedHtml(s) : '';
+  $('msg').textContent = ready || (s.status === 'folded' && s.equity !== undefined) ? '' : s.message || '';
   $('why').innerHTML = ready ? [...s.why, ...s.notes].map((w) => `<li>${text(w)}</li>`).join('') : '';
   const rec = ready ? (s.ev.find((r) => r.best) || {bb: 0}).bb : 0; // the advisor's pick (not always the top-EV row)
   const open = new Set([...document.querySelectorAll('.ev[aria-expanded="true"]')].map((b) => b.dataset.label));
@@ -116,9 +125,19 @@ function render({state: s, settings, frameAt: f, now}) {
   const wasOpen = $('sizes').querySelector('details')?.open ? ' open' : '';
   $('sizes').innerHTML = sizes.length ? `<details${wasOpen}><summary>See more sizes (${sizes.length})</summary>` + sizes.map((r, i) =>
     `<div class="size ${i === 0 ? 'top' : ''}"><span>${text(r.label)}<small>${text([r.tag, r.advised ? 'recommended' : i === 0 ? 'highest in this model' : ''].filter(Boolean).join(' \u00b7 '))}</small></span><b>${r.bb > 0 ? '+' : ''}${r.bb} BB</b></div>`).join('') + '</details>' : '';
-  $('opps').innerHTML = ready ? oppsHtml(s.opponents || []) : '';
+  $('opps').innerHTML = ready || s.status === 'folded' ? oppsHtml(s.opponents || []) : '';
   if (!$('profiling').contains(document.activeElement)) $('profiling').innerHTML = profilingHtml(s.profiling, Array.isArray(s.profiling)); // not while a name is being typed
   $('assume').textContent = ready && s.assumptions.length ? 'Assumed: ' + s.assumptions.join('; ') + '.' : '';
+}
+/** The panel for a hand the hero folded: clearly after the fact, never advice. */
+function foldedHtml(s) {
+  const tag = '<span class="tag">You folded this hand</span>';
+  if (s.equity === undefined) return `${tag}<p>${text(s.message)}</p>`;
+  const pct = Math.round(s.equity * 100), who = s.players === 1 ? '1 opponent still in' : `${s.players} opponents still in`;
+  const share = s.share === null || s.share === undefined ? '' : `<p>Expected pot share: <b>${s.share} BB</b> of a ${s.pot} BB pot, if you had stayed in (the chips you put in are not counted).</p>`;
+  return `${tag}<div class="pct">${pct}%</div><div class="bar" role="img" aria-label="Equity ${pct}%"><i style="width:${pct}%"></i></div>` +
+    `<p>Your chance to win (ties split) against ${who}, \u00b1${Math.round(s.margin * 100)}%. ${text(s.hand)}.</p>${share}` +
+    `<p>Opponents assumed to hold their top ${s.rangePct}% of hands; for curiosity, not advice.</p>`;
 }
 /** How the opponents have played so far this session (counted from the screen, kept only for a few hours). */
 function profilingHtml(list, tracking) {
