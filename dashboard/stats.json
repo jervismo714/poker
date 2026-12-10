@@ -1,12 +1,12 @@
 {
  "host": {
-  "at": 1796921966.8098614,
+  "at": 1796923174.684859,
   "cores": 2,
   "cpu_percent": 100.0,
   "memory_total_gb": 11.65,
-  "memory_used_gb": 1.55,
+  "memory_used_gb": 1.56,
   "swap_used_gb": 0.0,
-  "uptime_seconds": 144173
+  "uptime_seconds": 145381
  },
  "host_history": [
   {
@@ -1652,6 +1652,30 @@
    "cpu_percent": 100.0,
    "memory_used_gb": 1.55,
    "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796922276.650878,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 1.06,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796922426.626858,
+   "cpu_percent": 50.75,
+   "memory_used_gb": 1.02,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796922682.7188807,
+   "cpu_percent": 51.0,
+   "memory_used_gb": 1.07,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796923174.684859,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 1.56,
+   "swap_used_gb": 0.0
   }
  ],
  "now_running": [
@@ -1659,29 +1683,27 @@
    "cores": 2,
    "cpu_percent": 0,
    "detail": {
-    "challenger": 28,
-    "champion": 13,
-    "hands": 2000
+    "checked": 28
    },
-   "phase": "Testing new shared bot v28 against the standard opponents and the current champion, to decide if it becomes champion",
+   "phase": "Idle: no new shared bot to test yet",
    "service": "champion",
-   "started_at": 1796918920.7039144,
-   "updated_at": 1796921959.3196
+   "started_at": 1796922568.5071335,
+   "updated_at": 1796923161.8375983
   },
   {
    "cores": 2,
-   "cpu_percent": 12,
+   "cpu_percent": 8,
    "detail": {
     "bot": 13
    },
    "phase": "Training an attacker to exploit the rules + EV bot: the slow part, can take hours",
    "service": "rulesets",
    "started_at": 1796918315.8423982,
-   "updated_at": 1796921966.0305948
+   "updated_at": 1796923168.981597
   },
   {
    "cores": 2,
-   "cpu_percent": 191,
+   "cpu_percent": 190,
    "detail": {
     "base_iterations": 12918100,
     "minutes": 60.0,
@@ -1692,8 +1714,8 @@
    },
    "phase": "Training the 3-player bot: it plays practice hands against itself and improves (building on shared v28)",
    "service": "trainer",
-   "started_at": 1796918483.0292213,
-   "updated_at": 1796921907.2202623
+   "started_at": 1796923046.6467524,
+   "updated_at": 1796923166.7895997
   }
  ],
  "pool": {
@@ -2096,5 +2118,5 @@
   ],
   "version": 28
  },
- "updated": "2026-12-10T16:59:26+00:00"
+ "updated": "2026-12-10T17:19:34+00:00"
 }
