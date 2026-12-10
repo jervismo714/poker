@@ -1,12 +1,12 @@
 {
  "host": {
-  "at": 1796894119.5308976,
+  "at": 1796894742.1688495,
   "cores": 2,
   "cpu_percent": 100.0,
   "memory_total_gb": 11.65,
-  "memory_used_gb": 1.42,
+  "memory_used_gb": 1.33,
   "swap_used_gb": 0.0,
-  "uptime_seconds": 116326
+  "uptime_seconds": 116948
  },
  "host_history": [
   {
@@ -1370,6 +1370,18 @@
    "cpu_percent": 100.0,
    "memory_used_gb": 1.42,
    "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796894432.2838838,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 0.98,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796894742.1688495,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 1.33,
+   "swap_used_gb": 0.0
   }
  ],
  "now_running": [
@@ -1379,8 +1391,8 @@
    },
    "phase": "waiting for a new shared version",
    "service": "champion",
-   "started_at": 1796893496.3344681,
-   "updated_at": 1796894097.4155946
+   "started_at": 1796894429.1130183,
+   "updated_at": 1796894729.6496007
   },
   {
    "detail": {
@@ -1388,8 +1400,8 @@
    },
    "phase": "rules bot: quick table scores (TAG / station / maniac)",
    "service": "rulesets",
-   "started_at": 1796893495.4970229,
-   "updated_at": 1796894096.720602
+   "started_at": 1796894428.3446255,
+   "updated_at": 1796894728.8545988
   },
   {
    "detail": {
@@ -1401,8 +1413,8 @@
    },
    "phase": "training on shared v23",
    "service": "trainer",
-   "started_at": 1796893496.148806,
-   "updated_at": 1796894096.7545984
+   "started_at": 1796894429.195997,
+   "updated_at": 1796894729.5035994
   }
  ],
  "pool": {
@@ -1730,5 +1742,5 @@
   ],
   "version": 23
  },
- "updated": "2026-12-10T09:15:19+00:00"
+ "updated": "2026-12-10T09:25:42+00:00"
 }
