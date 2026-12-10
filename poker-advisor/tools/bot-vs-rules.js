@@ -6,6 +6,14 @@
 //
 //   node tools/bot-vs-rules.js [--hands 2000] [--seed 1] [--bot dist/blueprint.mwb.gz] [--iterations 1200] [--purify [0.2]] [--json]
 //                              [--cache-dir DIR] [--no-equity] [--no-luck-correction]
+//                              [--hybrid-conf 0.5] [--hybrid-value]
+//
+// Hybrid bot (when either --hybrid flag is given, the 'bot' side plays it): the trained blueprint decides unless
+//   - it has no usable row for the spot (counted as a miss in plain mode),
+//   - its most likely action has probability below --hybrid-conf (a thin or undecided row), or
+//   - --hybrid-value is set, it is postflop and the hand is a strong made hand (set or better, two pair, overpair, top pair
+//     with a good kicker) - there the rules + EV agent decides, so value hands are bet.
+// The deferral share is reported as `deferred`.
 //
 // Variance reduction: (1) every deal is played in all six seat/agent arrangements (above); (2) a hand that ends all-in before
 // the river is paid by equity over the cards still to come (exact for one or two, 600 samples for more), not by the one
@@ -22,6 +30,7 @@ const path = require('path');
 const C = require('../src/core.js');
 const T = require('../src/trained.js');
 const {loadBot} = require('./mirror-advisor/lib/bot.js');
+const {handClass, MONSTER_CLASSES} = require('./lib/hand-class.js');
 
 const args = process.argv.slice(2);
 const opt = (name, fallback) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : fallback; };
@@ -37,6 +46,8 @@ const ITER = Number(opt('--iterations', 1200)), JSON_OUT = args.includes('--json
 // scale, and 2.4 is the least-squares scale measured over 900 hands (it cut the variance of a hand's result by two thirds).
 const LUCK_SCALE = Number(opt('--luck-scale', 2.4));
 const CACHE_DIR = opt('--cache-dir', null);
+const HYBRID_CONF = opt('--hybrid-conf', null) === null ? 0 : Number(opt('--hybrid-conf', 0)), HYBRID_VALUE = args.includes('--hybrid-value');
+const HYBRID = opt('--hybrid-conf', null) !== null || HYBRID_VALUE;
 const BOARD_LEN = [0, 3, 4, 5];
 
 function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -50,6 +61,12 @@ const nearest = (game, wantChips) => {
 /** The bot's sampled action, or call/check when its blueprint has no row for the spot (counted). */
 function botAction(game, seat, hole, board, rand, stats) {
   const res = T.advise({blueprint: bot.blueprint, abstraction: bot.abstraction, line: game.history, seat, hole, board, purify: PURIFY});
+  if (HYBRID) {
+    stats.hybridDecisions++;
+    const sure = !res.fallback && Math.max(...res.options.map((o) => o.prob)) >= HYBRID_CONF;
+    const value = HYBRID_VALUE && board.length > 0 && MONSTER_CLASSES.has(handClass(hole, board));
+    if (!sure || value) { stats.deferred++; return rulesAction(game, seat, hole, board); }
+  }
   if (res.fallback) { stats.botMiss++; return 'c'; }
   let x = rand();
   for (const o of res.options) { x -= o.prob; if (x <= 0) return o.label; }
@@ -217,7 +234,7 @@ function play(agents, deck, rand, stats, eqRand, hero) {
 
 function main() {
   loadCache();
-  const rand = rng(SEED), deckRand = rng(SEED * 7919 + 17), stats = {botMiss: 0}; // own deck RNG: same deals whichever bot plays
+  const rand = rng(SEED), deckRand = rng(SEED * 7919 + 17), stats = {botMiss: 0, hybridDecisions: 0, deferred: 0}; // own deck RNG: same deals whichever bot plays
   const botResults = [], rulesResults = [];
   const t0 = Date.now();
   for (let h = 0; h < HANDS; h++) {
@@ -247,7 +264,7 @@ function report(n, bots, rules, stats, t0, final = false) {
   const [b, bse] = meanSe(bots), [r, rse] = meanSe(rules);
   const diff = bots.map((x, i) => x - rules[i]);
   const [d, dse] = meanSe(diff);
-  if (JSON_OUT) { console.log(JSON.stringify({deals: n, botVsRules: b, botVsRulesSe: bse, rulesVsBots: r, rulesVsBotsSe: rse, diff: d, diffSe: dse, misses: stats.botMiss, purify: PURIFY})); return; }
+  if (JSON_OUT) { console.log(JSON.stringify({deals: n, botVsRules: b, botVsRulesSe: bse, rulesVsBots: r, rulesVsBotsSe: rse, diff: d, diffSe: dse, misses: stats.botMiss, purify: PURIFY, deferred: stats.hybridDecisions ? stats.deferred / stats.hybridDecisions : 0})); return; }
   console.log(`${final ? 'FINAL ' : ''}${n} deals (${Math.round((Date.now() - t0) / 1000)}s): bot vs 2 rules ${b.toFixed(1)} ±${bse.toFixed(1)} bb/100 | rules vs 2 bots ${r.toFixed(1)} ±${rse.toFixed(1)} | bot minus rules ${d.toFixed(1)} ±${dse.toFixed(1)} | bot blueprint misses ${stats.botMiss}`);
 }
 
