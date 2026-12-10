@@ -64,12 +64,24 @@ def test_empty_pool_is_self_play():
     assert League(3, self_share=0.0).draw(random.Random(0), 0, [1, 2]) == {}
 
 
-def test_round_robin_cycles_through_pool():
+def test_round_robin_rotates_members_through_every_seat():
     solver = trained()
     league = League(2, "round-robin", 0.0, anchor=EVPrior({}))
     league.add_snapshot(solver.nodes, "s1")
-    seen = [league.draw(random.Random(0), c, [1])[1] for c in range(6)]
-    assert [league.name(m) for m in seen] == [ANCHOR, "s1"] * 3
+    rng = random.Random(0)
+    seen = {seat: set() for seat in (1, 2)}
+    for c in range(60):
+        for seat, member in league.draw(rng, c, [1, 2]).items():
+            seen[seat].add(league.name(member))
+    assert seen == {1: {ANCHOR, "s1"}, 2: {ANCHOR, "s1"}}
+
+
+def test_round_robin_seats_get_distinct_members_when_pool_allows():
+    league = League(2, "round-robin", 0.0, anchor=EVPrior({}))
+    solver = trained()
+    league.add_snapshot(solver.nodes, "s1")
+    drawn = league.draw(random.Random(1), 0, [1, 2])
+    assert league.name(drawn[1]) != league.name(drawn[2])
 
 
 def test_pool_keeps_last_k_snapshots():

@@ -98,7 +98,8 @@ class League:
         if not members or rng.random() < self.self_share:
             return {}
         if self.policy == "round-robin":
-            return {seat: members[(counter + i) % len(members)] for i, seat in enumerate(seats)}
+            start = rng.randrange(len(members))  # a fixed cycle would pin each member to the same seats
+            return {seat: members[(start + i) % len(members)] for i, seat in enumerate(seats)}
         weights = self._weights(members)
         return {seat: rng.choices(members, weights)[0] for seat in seats}
 

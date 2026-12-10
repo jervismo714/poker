@@ -8,7 +8,7 @@ traversal, with some probability, by a member of a small pool, so the learner me
   The anchor is the opponent the benchmark scores against, so training against it is the fastest way to exploit it.
 - **snapshots**: the average strategy of this run at earlier rounds, the last `K` kept (`--league K`). Taken every
   `--league-snapshot-rounds` merge rounds (default 5) and once at start-up when resuming a checkpoint. A snapshot holds
-  float32 probabilities only (4 bytes per action slot, about 40 MB per million infosets), shared copy-on-write with the
+  float32 probabilities only (4 bytes per action slot, about 40 MB per million infosets; each snapshot adds roughly half the live strategy array again, so K snapshots cost about K/2 extra of it: check RAM headroom before using K=3 on the Oracle), shared copy-on-write with the
   forked workers. Nodes created after a snapshot are played by the live strategy.
 
 ## Rules of play
@@ -16,10 +16,10 @@ traversal, with some probability, by a member of a small pool, so the learner me
   otherwise each opponent seat gets a pool member (the two seats may differ).
 - Against a pool member only the traverser's regrets change. The member's nodes are read, never written, so
   the **average strategy only accumulates in the self-play share**. Self-share 0 therefore freezes the average: use it only for experiments.
-- `--league-policy round-robin` cycles through the pool in a fixed order. `weighted` picks members in proportion to
+- `--league-policy round-robin` hands the two opponent seats consecutive pool members from a random starting point (so every member visits every seat, and the seats differ when the pool has two or more members). `weighted` picks members in proportion to
   `exp(-score / 2)` where score is the learner's decayed mean result (bb per traversal) against that member, so the
   hardest opponent is met most; 20% of draws stay uniform, and weights stay uniform until a member has 30 samples.
-- Cost per iteration is flat to slightly lower than self-play: a pool decision is a hash lookup (snapshot) or a dict lookup (anchor) with no regret or strategy update.
+- Cost per iteration: measured 4-12% fewer iterations per 4-minute step than warm-only (snapshot builds in the parent, plus the anchor's equity fallback), so it is near-flat, not free. A pool decision is a hash lookup (snapshot) or a dict lookup (anchor) with no regret or strategy update.
   The anchor's equity fallback costs about one cached EHS per decision outside the prior table.
 - Snapshots are not written to the checkpoint. Resuming rebuilds the pool from the loaded table.
 
