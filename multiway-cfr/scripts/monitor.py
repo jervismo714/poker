@@ -379,7 +379,8 @@ th{color:var(--muted);font-weight:500}.n{text-align:right;font-variant-numeric:t
 
 SCRIPT = """<div id="tip"></div><noscript><style>.tab{display:block}</style></noscript><script>
 const showTab = () => {
-  const name = location.hash === '#machines' || !document.getElementById('overview') ? 'machines' : 'overview';
+  const ids = [...document.querySelectorAll('.tab')].map(t => t.id);
+  const name = ids.includes(location.hash.slice(1)) ? location.hash.slice(1) : ids[0];
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.id === name));
   document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on', a.hash === '#' + name));
 };
@@ -489,6 +490,129 @@ def overview_tab(doc: dict | None, now: float) -> str:
             + chart("CPU used on the training computer (%)", series("cpu_percent"), lambda v: f"{v:.0f}%", window, 100)
             + chart("Memory used (GB)", series("memory_used_gb"), lambda v: f"{v:.1f} GB", window)
             + chart("Swap used (GB)", series("swap_used_gb"), lambda v: f"{v:.1f} GB", window))
+
+
+CATEGORY_ORDER = ("fold", "call", "raise", "all-in")
+BAR_ORDER = ("2 TAG", "TAG + maniac", "2 stations", "2 maniacs", "2 off-tree sizers", "vs best attacker")
+
+
+def signed(value: float, se: float | None = None, digits: int = 0) -> str:
+    text = f"{value:+.{digits}f}"
+    return text if se is None else f"{text} ± {1.96 * se:.{digits}f}"
+
+
+def pct(part: float, whole: float) -> str:
+    return f"{part / whole:.0%}" if whole else "–"
+
+
+def rows_chart(trained: dict, rules: dict) -> str:
+    """Grouped horizontal bars (bb/100 with 95% error bars) of both bots on each test."""
+    by = {name: {r["table"]: r for r in side["rows"] if "mean" in r} for name, side in (("t", trained), ("r", rules))}
+    names = [n for n in BAR_ORDER if n in by["t"] or n in by["r"]]
+    if not names:
+        return ""
+    reach = max((abs(r["mean"]) + 1.96 * r["se"] for side in by.values() for r in side.values()), default=1) * 1.05 or 1
+    w, left, row_h = 640, 150, 34
+    h = 18 + row_h * len(names)
+    x = lambda v: left + (v + reach) / (2 * reach) * (w - left - 14)  # noqa: E731
+    out = [f'<line class="zero" x1="{x(0):.1f}" x2="{x(0):.1f}" y1="6" y2="{h - 12}"/>']
+    for i, name in enumerate(names):
+        top = 10 + i * row_h
+        out.append(f'<text x="{left - 8}" y="{top + 17:.1f}" text-anchor="end">{html.escape(name)}</text>')
+        for j, (key, colour) in enumerate((("t", "c0"), ("r", "c1"))):
+            r = by[key].get(name)
+            if not r:
+                continue
+            y = top + j * 13
+            a, b = sorted((x(0), x(r["mean"])))
+            lo, hi = x(r["mean"] - 1.96 * r["se"]), x(r["mean"] + 1.96 * r["se"])
+            out.append(f'<rect class="cell {colour}" x="{a:.1f}" y="{y:.1f}" width="{max(b - a, 1):.1f}" height="10" rx="2">'
+                       f'<title>{("Trained" if key == "t" else "Rules + EV")} on {html.escape(name)}: {r["mean"]:+.1f} ± {1.96 * r["se"]:.1f} bb/100</title></rect>'
+                       f'<path class="err" style="stroke:var(--ink);opacity:.55" d="M{lo:.1f} {y + 5:.1f}H{hi:.1f}"/>')
+    out.append(f'<text x="{x(-reach):.1f}" y="{h - 1}">{-reach:.0f}</text><text x="{x(reach):.1f}" y="{h - 1}" text-anchor="end">+{reach:.0f} bb/100</text>')
+    legend = ('<div class="legend"><span><i class="key c0"></i>Trained bot</span><span><i class="key c1"></i>Rules + EV model</span></div>')
+    return f'{legend}<svg viewBox="0 0 {w} {h}" role="img" aria-label="Result on each test">{"".join(out)}</svg>'
+
+
+def rulesets_tab(doc: dict | None, now: float) -> str:
+    """The trained bot and the advisor's rules + EV model side by side (rulesets.json from `cotrain.py rulesets`)."""
+    if not doc or not doc.get("trained") or not doc.get("rules"):
+        return ('<section><h2>Rulesets</h2><p class="empty">No comparison published yet. It appears once '
+                "<code>python cotrain.py rulesets --every 60</code> is running on a training computer.</p></section>")
+    from multiway_cfr.cotrain.champion import COMPOSITE_WEIGHTS
+    t, r, h, d, cfg = doc["trained"], doc["rules"], doc.get("head_to_head"), doc.get("disagreement"), doc.get("settings") or {}
+    updated = datetime.fromisoformat(doc["updated"]).timestamp() if doc.get("updated") else 0
+    waiting = ('<p class="empty">The rules bot\'s best-attacker test is still running (it takes hours); until it is done both composites '
+               "leave that test out so they stay comparable.</p>") if r.get("partial") else ""
+    tiles = [
+        tile("Trained bot, composite", signed(t["composite_ev"], t["composite_se"]), f"bb/100 · v{doc['version']}, {doc['iterations']:,} iterations"),
+        tile("Rules + EV, composite", signed(r["composite_ev"], r["composite_se"]), "bb/100 · the advisor's chart, equity and EV model"),
+    ]
+    if h:
+        edge = h["edge"]
+        tiles.append(tile("Head-to-head edge", signed(edge["mean"], edge["se"]), f"bb/100 for the trained bot · {h['hands']:,} deals each way"))
+    if d and d["spots"]:
+        tiles.append(tile("Disagree on the action", pct(d["spots"] - d["same_category"], d["spots"]),
+                          f"fold / call / raise / all-in · {d['spots']:,} spots; exact size {pct(d['spots'] - d['exact'], d['spots'])}"))
+    for side in (t, r):
+        if side.get("ms_per_decision") is not None:
+            ms = side["ms_per_decision"]
+            tiles.append(tile(f"Time per decision: {'trained' if side is t else 'rules + EV'}",
+                              f"{ms:.2f} ms" if ms >= 0.1 else f"{ms * 1000:.0f} µs", "computed decisions, this computer"))
+    tables = {n: {x["table"]: x for x in side["rows"] if "mean" in x} for n, side in (("t", t), ("r", r))}
+    order = [n for n in BAR_ORDER if n in tables["t"] or n in tables["r"]]
+    body = ""
+    for name in order:
+        cells = ""
+        for key in ("t", "r"):
+            x = tables[key].get(name)
+            cells += f'<td class="n">{signed(x["mean"], x["se"])}</td>' if x else '<td class="n">–</td>'
+        body += f"<tr><td>{html.escape(name)}</td>{cells}</tr>"
+    body += (f'<tr><td><strong>Composite</strong></td><td class="n"><strong>{signed(t["composite_ev"], t["composite_se"])}</strong></td>'
+             f'<td class="n"><strong>{signed(r["composite_ev"], r["composite_se"])}</strong></td></tr>')
+    weights = COMPOSITE_WEIGHTS
+    same = (f"<section><h2>The same tests for both</h2><p>Each bot plays the champion's own test field, {cfg.get('hands', '?')} deals per table, every seat rotated, "
+            "all-in hands scored by equity. Composite = "
+            f"{weights['field']:.0%} the four rule-based tables (weighted by precision) + {weights['offtree']:.0%} odd bet sizes + {weights['attacker']:.0%} "
+            f"against a best attacker trained for {cfg.get('attack_iterations', 0):,} traversals against that bot. bb/100 with 95% error bars; higher is better.</p>"
+            f'{rows_chart(t, r)}<table><thead><tr><th>Test</th><th class="n">Trained</th><th class="n">Rules + EV</th></tr></thead>'
+            f"<tbody>{body}</tbody></table></section>")
+    versus = ""
+    if h:
+        ts, rs, edge = h["trained_subject"], h["rules_subject"], h["edge"]
+        versus = (f"<section><h2>Head-to-head</h2><p>3-max tables with one subject and two copies of the other bot, played both ways round, "
+                  f"{h['hands']:,} deals each way (every seat rotated).</p><table><thead><tr><th>Table</th><th class='n'>Subject's bb/100</th></tr></thead><tbody>"
+                  f'<tr><td>1 trained bot vs 2 rules + EV</td><td class="n">{signed(ts["mean"], ts["se"])}</td></tr>'
+                  f'<tr><td>1 rules + EV vs 2 trained bots</td><td class="n">{signed(rs["mean"], rs["se"])}</td></tr>'
+                  f'<tr><td><strong>Trained bot\'s edge per seat</strong></td><td class="n"><strong>{signed(edge["mean"], edge["se"])}</strong></td></tr>'
+                  "</tbody></table><p>The edge is how much more the trained bot wins than a rules + EV player sitting at the same table "
+                  "(the two subject results converted to one seat each, then averaged).</p></section>")
+    split = ""
+    if d and d["spots"]:
+        streets = "".join(f'<tr><td>{s}</td><td class="n">{v[0]:,}</td><td class="n">{pct(v[0] - v[2], v[0])}</td><td class="n">{pct(v[0] - v[1], v[0])}</td></tr>'
+                          for s, v in d["by_street"].items() if v[0])
+        conf = {tuple(k.split("|")): n for k, n in d["confusion"].items()}
+        matrix = "".join(f'<tr><td>Rules: {a}</td>' + "".join(f'<td class="n">{pct(conf.get((a, b), 0), sum(conf.get((a, c), 0) for c in CATEGORY_ORDER))}</td>'
+                                                            for b in CATEGORY_ORDER) + "</tr>" for a in CATEGORY_ORDER)
+        unseen = f" The trained bot had no strategy for {pct(d['unseen'], d['spots'])} of these spots and played its equity fallback." if d["unseen"] else ""
+        split = (f"<section><h2>Where they disagree</h2><p>At each decision of the head-to-head subject, both bots were asked for their headline action: "
+                 "the advisor's recommendation, and the trained bot's most likely action. "
+                 f"The trained bot mixes actions, so it also gives the rules bot's action {pct(d['mixed_agreement'], d['spots'])} of the time on average.{unseen}</p>"
+                 '<table><thead><tr><th>Street</th><th class="n">Spots</th><th class="n">Different action type</th><th class="n">Different action or size</th></tr></thead>'
+                 f"<tbody>{streets}</tbody></table>"
+                 "<p>When the rules bot says…, the trained bot's most likely action is:</p>"
+                 '<table><thead><tr><th></th>' + "".join(f'<th class="n">{c}</th>' for c in CATEGORY_ORDER) + f"</tr></thead><tbody>{matrix}</tbody></table></section>")
+    timing = ""
+    page = r.get("page_timing")
+    if page:
+        timing = (f"<section><h2>Time per decision</h2><p>The rules bot runs the advisor's Monte Carlo equity: {page['benchmark_ms']:.1f} ms with the "
+                  f"{page['benchmark_iterations']:,} draws used here, {page['page_ms']:.1f} ms with the {page['page_iterations']:,} the web page uses "
+                  "(JavaScript, one spot at a time, no cache). The trained bot looks up a table.</p></section>")
+    age = f" · computed {both(updated)} ({ago((now - updated) / 60)} ago)" if updated else ""
+    intro = (f'<p>The shared champion (a trained CFR bot) against the advisor\'s hand-written rules + EV model, on the same tests{age}. '
+             "The rules bot is the web advisor's headline (preflop chart with the EV override, postflop equity rules) turned into a bot, with no memory of "
+             f"earlier streets beyond the spot in front of it; advisor code {html.escape(str(cfg.get('rules_code', '?')))}. Not a convergence claim: 3-player CFR has none.</p>")
+    return intro + waiting + f'<div class="tiles">{"".join(tiles)}</div>' + same + versus + split + timing
 
 
 def render() -> None:
@@ -613,6 +737,11 @@ def render_static(out: Path, entries_out: Path | None = None, stats_out: Path | 
             doc = stats_tool.fetch(release, Path(work))
         except (GitHubError, OSError):
             doc = None  # the ledger page must still publish
+        try:
+            from multiway_cfr.cotrain import rulesets as rulesets_tool
+            compare_doc = rulesets_tool.fetch(release, Path(work))
+        except (GitHubError, OSError):
+            compare_doc = None
     now = time.time()
     body = machines_tab(entries, [], now, "")
     try:
@@ -620,6 +749,11 @@ def render_static(out: Path, entries_out: Path | None = None, stats_out: Path | 
     except Exception as exc:  # partly filled stats.json: the ledger page must still publish
         print(f"stats not shown: {exc!r}", file=sys.stderr)
         doc, overview = None, overview_tab(None, now)
+    try:
+        rulesets = rulesets_tab(compare_doc, now)
+    except Exception as exc:  # a half-written comparison must not stop the rest of the page
+        print(f"rulesets not shown: {exc!r}", file=sys.stderr)
+        rulesets = rulesets_tab(None, now)
     stamp = both(now, date=True)
     script = SCRIPT.replace("setInterval(() => { if (Date.now() - moved > 15000) location.reload(); }, 15000);", "")
     page = ('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
@@ -627,8 +761,9 @@ def render_static(out: Path, entries_out: Path | None = None, stats_out: Path | 
             '<p class="empty" id="stale" hidden></p>'
             f"<p>The shared bot's strength, its training computer and who trains it, read from GitHub · updated {stamp} · "
             '<a href="../poker-advisor/dist/">Poker advisor</a></p>'
-            '<nav><a href="#overview">Overview</a><a href="#machines">Machines</a></nav>'
-            f'<div class="tab on" id="overview">{overview}</div><div class="tab" id="machines">{body}</div></main>' + script + STALE_SCRIPT)
+            '<nav><a href="#overview">Overview</a><a href="#rulesets">Rulesets</a><a href="#machines">Machines</a></nav>'
+            f'<div class="tab on" id="overview">{overview}</div><div class="tab" id="rulesets">{rulesets}</div>'
+            f'<div class="tab" id="machines">{body}</div></main>' + script + STALE_SCRIPT)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(page)
     if entries_out:

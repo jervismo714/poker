@@ -175,20 +175,26 @@ def play_offtree(deal: Deal, seat: int, target: Policy, bots: Policy, cfg: Confi
     return final_utilities(real, rng, equity_samples)[seat]
 
 
-def match_offtree(strategy: dict[str, list[float]], cfg: Config, hands: int, seed: int = 1,
-                  equity_samples: int = 0) -> tuple[float, float, float]:
-    """bb/100 of ``strategy`` against two sizers, every seat rotated; also its fallback rate."""
+def match_offtree_policy(target: Policy, cfg: Config, hands: int, seed: int = 1,
+                         equity_samples: int = 0) -> tuple[float, float]:
+    """bb/100 of the ``target`` policy against two sizers, every seat rotated."""
     real_cfg = offtree_config(cfg)
-    agent = StrategyAgent(strategy, seed=5)
     bots = sizer(random.Random(7))
     rng, equity_rng = random.Random(seed), random.Random(seed ^ 0xE0017)
     results = []
     for _ in range(hands):
         deal = Deal.random(rng, cfg.players)
-        total = sum(play_offtree(deal, seat, agent.choose, bots, cfg, real_cfg, equity_rng, equity_samples)
+        total = sum(play_offtree(deal, seat, target, bots, cfg, real_cfg, equity_rng, equity_samples)
                     for seat in range(cfg.players))
         results.append(total / cfg.players / cfg.big_blind)
-    mean, se = summarise(results)
+    return summarise(results)
+
+
+def match_offtree(strategy: dict[str, list[float]], cfg: Config, hands: int, seed: int = 1,
+                  equity_samples: int = 0) -> tuple[float, float, float]:
+    """bb/100 of ``strategy`` against two sizers, every seat rotated; also its fallback rate."""
+    agent = StrategyAgent(strategy, seed=5)
+    mean, se = match_offtree_policy(agent.choose, cfg, hands, seed, equity_samples)
     return mean, se, agent.fallback_rate
 
 
