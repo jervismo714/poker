@@ -442,8 +442,11 @@ def _detail(d: dict) -> str:
 def now_running(doc: dict, now: float) -> str:
     """What each service on the training computer is doing, from the status files it writes (stats.json `now_running`)."""
     rows = ""
+    # Silence is measured up to when stats.json was written, not page-build time: a stats publish that is busy
+    # scoring a new version must not make every service look stopped (its own staleness has the banner above).
+    snapshot = datetime.fromisoformat(doc["updated"]).timestamp() if doc.get("updated") else now
     for s in sorted(doc.get("now_running") or [], key=lambda x: x.get("service", "")):
-        seen = (now - s["updated_at"]) / 60
+        seen = (snapshot - s["updated_at"]) / 60
         dead = seen > SERVICE_STALE_MINUTES
         state = (f'<span class="empty">⚠ no sign of life for {ago(seen)}, it may have stopped</span>' if dead
                  else f"in this phase {duration((now - s.get('started_at', s['updated_at'])) / 60)}")

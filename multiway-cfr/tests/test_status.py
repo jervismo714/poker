@@ -41,3 +41,13 @@ def test_panel_shows_phase_and_flags_a_silent_service():
     assert "slow best-attacker" in html and "bot v7" in html and "challenger v8 vs champion v5" in html
     assert html.count("no sign of life") == 1
     assert monitor.now_running({}, now) == ""
+
+
+def test_silence_is_measured_up_to_the_stats_snapshot():
+    from datetime import datetime, timezone
+    monitor = load_monitor()
+    now = time.time()
+    written = now - 3600  # stats.json an hour old: the publisher was busy, the service was fine when it was written
+    doc = {"updated": datetime.fromtimestamp(written, timezone.utc).isoformat(timespec="seconds"),
+           "now_running": [{"service": "trainer", "phase": "training", "started_at": written - 600, "updated_at": written - 30}]}
+    assert "no sign of life" not in monitor.now_running(doc, now)
