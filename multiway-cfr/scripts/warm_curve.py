@@ -44,7 +44,8 @@ def score(stream: str, out_dir: Path, iterations: int, deals: int, procs: int, e
     subprocess.run([sys.executable, "-m", "multiway_cfr.export", str(out_dir / f"{stream}.pkl"), str(blueprint),
                     "--iterations", str(iterations)], check=True, stdout=subprocess.DEVNULL)
     jobs = [subprocess.Popen(["node", str(HARNESS), "--bot", str(blueprint), "--hands", str(deals // procs),
-                              "--seed", str(seed), "--iterations", str(ev_iterations), "--json"],
+                              "--seed", str(seed), "--iterations", str(ev_iterations), "--json",
+                              "--cache-dir", str(out_dir.parent / "rules-cache")],
                              stdout=subprocess.PIPE, text=True) for seed in range(1, procs + 1)]
     runs = [json.loads(job.communicate()[0]) for job in jobs]
     diffs = [r["diff"] for r in runs]
@@ -63,7 +64,7 @@ def main() -> None:
     parser.add_argument("--steps", type=int, default=6)
     parser.add_argument("--minutes", type=float, default=4.0, help="training minutes per step")
     parser.add_argument("--workers", type=int, default=4)
-    parser.add_argument("--deals", type=int, default=1000, help="duplicate deals per score")
+    parser.add_argument("--deals", type=int, default=8000, help="duplicate deals per score (the rules answers are cached, so repeat scores are cheap)")
     parser.add_argument("--ev-iterations", type=int, default=200, help="Monte Carlo iterations for the rules agent")
     parser.add_argument("--streams", default="warm,cold")
     parser.add_argument("--seed", type=int, default=1, help="training seed (step k uses seed*1000+k)")
