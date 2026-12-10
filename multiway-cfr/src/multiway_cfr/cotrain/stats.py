@@ -20,7 +20,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import machine, store, workflow
+from . import machine, status, store, workflow
 from .github import GitHubError, Release
 from .workflow import CoTrainError
 
@@ -325,7 +325,8 @@ def build(previous: dict | None, release: Release, workdir: Path, hands: int) ->
     if host:
         samples = [*samples, {k: host[k] for k in ("at", "cpu_percent", "memory_used_gb", "swap_used_gb")}]
     return {"updated": datetime.now(timezone.utc).isoformat(timespec="seconds"), "pool": pool,
-            "strength": strength, "slumbot": slumbot, "host": host, "host_history": samples[-HOST_KEEP:]}
+            "strength": strength, "slumbot": slumbot, "host": host, "host_history": samples[-HOST_KEEP:],
+            "now_running": status.read_all(workdir.parent)}  # workdir is <cotrain workdir>/stats
 
 
 def publish(release: Release, workdir: Path, hands: int) -> dict:
