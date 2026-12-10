@@ -42,3 +42,9 @@ A stronger, longer-lived seed helps (-40 vs -172 cold) but no stream is above th
 
 ## Defaults and worker count
 The defaults are the strongest setting tried (regret 30,000, strategy 150). A node that several parallel workers create in the same round is seeded by each and the merge adds the seeds, so the effective prior on such nodes grows with `--workers` and runs are not comparable across worker counts. Compare runs only at the same `--workers` (the experiments above used 4).
+
+## Off-tree bet sizes
+A bet the tree does not contain is read as one of the two bracketing tree sizes, picked at random with pseudo-harmonic weights
+(`multiway_cfr/translation.py`; JS port `trained.translateRaise`), instead of snapping to the nearest. `adversaries.match_offtree(..., translation="nearest")`
+gives the old reading. Against the scripted sizers (not adaptive) the two score alike: 144k-iteration blueprint, 16,000 hands each,
+nearest +13.1 ± 8.8, harmonic +15.1 ± 8.9 bb/100. The gain is protection against an opponent who tunes sizes to the snap points.

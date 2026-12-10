@@ -232,7 +232,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       <li>Stack depth changes open and re-raise sizes, calling ranges and the postflop jam threshold (stack-to-pot ratio). It ignores position postflop and player history. Treat it as a second opinion, not an oracle.</li>
     </ul>
   </details>
-<footer id="built" data-built="2026-12-10T03:19Z"></footer>
+<footer id="built" data-built="2026-12-10T10:03Z"></footer>
 <footer><a href="../../dashboard/">Training dashboard →</a></footer>
 </main>
 <div class="sheet hidden" id="cardSheet" role="dialog" aria-modal="true" aria-label="Pick a card"><div class="padCard cardCard">
@@ -2482,6 +2482,32 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     return { game, bucket, options, pick };
   }
 
+  // ---------------------------------------------------------------- off-tree sizes
+
+  /** Pseudo-harmonic probability of reading `bet` as `low` when low < bet < high (fractions of pot + call). */
+  const harmonicWeightLow = (low, high, bet) => ((high - bet) * (1 + low)) / ((high - low) * (1 + bet));
+
+  /**
+   * The tree raise label standing for an opponent raise to `toChips` that the tree does not offer: one of the two
+   * bracketing tree sizes, picked at random with pseudo-harmonic weights (`rand` is a 0..1 source). Null when the
+   * tree has no raise here. Call it on the Game as it stood before the raise.
+   */
+  function translateRaise(game, toChips, rand = Math.random) {
+    const targets = game.raiseTargets();
+    if (!targets.length) return null;
+    const base = game.pot + game.top - game.bets[game.toMove];
+    const frac = (to) => (to - game.top) / Math.max(base, 1);
+    const points = targets.map(([label, to]) => [label, frac(to)]).sort((a, b) => a[1] - b[1]);
+    const bet = frac(toChips);
+    if (bet <= points[0][1]) return points[0][0];
+    if (bet >= points[points.length - 1][1]) return points[points.length - 1][0];
+    for (let i = 1; i < points.length; i++) {
+      const [lowLabel, low] = points[i - 1], [highLabel, high] = points[i];
+      if (bet <= high) return high === low || rand() < harmonicWeightLow(low, high, bet) ? lowLabel : highLabel;
+    }
+    return points[points.length - 1][0];
+  }
+
   /** Null when the blueprint applies, otherwise why not. */
   function applicability({ players, bb, stack }, seats = 3) {
     if (players !== seats) return `The trained bot only plays ${seats}-handed. Set "Players dealt in" to ${seats}.`;
@@ -2502,6 +2528,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
 
   return {
     parseBlueprint, lookup, makeAbstraction, Game, replay, describeActions, advise, applicability, loadBlueprint,
+    translateRaise, harmonicWeightLow,
     ACTION_NAMES, STACK_BAND, EXPECTED_ABSTRACTION, FORMAT_VERSION,
   };
 });
