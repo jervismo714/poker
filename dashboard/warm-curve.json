@@ -1,0 +1,128 @@
+{
+ "streams": {
+  "warm": [
+   {
+    "step": 1,
+    "iterations": 14400,
+    "infosets": 1375649,
+    "trainMinutes": 3.0,
+    "scoredAt": 1796868847,
+    "botMinusRules": -149.52895833333332,
+    "se": 51.93444723894861,
+    "botVsRules": -96.02708333333332,
+    "rulesVsBots": 53.501875000000005,
+    "deals": 800
+   },
+   {
+    "step": 2,
+    "iterations": 37900,
+    "infosets": 1663946,
+    "trainMinutes": 6.0,
+    "scoredAt": 1796869375,
+    "botMinusRules": -118.10354166666664,
+    "se": 50.50988307544798,
+    "botVsRules": -62.16208333333334,
+    "rulesVsBots": 55.941458333333344,
+    "deals": 800
+   },
+   {
+    "step": 3,
+    "iterations": 69200,
+    "infosets": 1777521,
+    "trainMinutes": 9.0,
+    "scoredAt": 1796869945,
+    "botMinusRules": -73.56375,
+    "se": 48.25023375153663,
+    "botVsRules": -37.916666666666664,
+    "rulesVsBots": 35.64708333333334,
+    "deals": 800
+   },
+   {
+    "step": 4,
+    "iterations": 98950,
+    "infosets": 1842276,
+    "trainMinutes": 12.0,
+    "scoredAt": 1796870522,
+    "botMinusRules": -147.2595833333333,
+    "se": 42.40776073637561,
+    "botVsRules": -79.40291666666668,
+    "rulesVsBots": 67.85666666666667,
+    "deals": 800
+   },
+   {
+    "step": 5,
+    "iterations": 129100,
+    "infosets": 1890725,
+    "trainMinutes": 15.0,
+    "scoredAt": 1796871108,
+    "botMinusRules": -99.55812499999999,
+    "se": 39.55226618803597,
+    "botVsRules": -80.32083333333333,
+    "rulesVsBots": 19.23729166666666,
+    "deals": 800
+   }
+  ],
+  "cold": [
+   {
+    "step": 1,
+    "iterations": 14500,
+    "infosets": 1635222,
+    "trainMinutes": 3.0,
+    "scoredAt": 1796869093,
+    "botMinusRules": -352.4529166666667,
+    "se": 67.02111378562097,
+    "botVsRules": -162.91875000000005,
+    "rulesVsBots": 189.53416666666666,
+    "deals": 800
+   },
+   {
+    "step": 2,
+    "iterations": 37850,
+    "infosets": 1911323,
+    "trainMinutes": 6.0,
+    "scoredAt": 1796869667,
+    "botMinusRules": -327.75000000000006,
+    "se": 64.80432105989746,
+    "botVsRules": -153.41041666666666,
+    "rulesVsBots": 174.3395833333333,
+    "deals": 800
+   },
+   {
+    "step": 3,
+    "iterations": 67400,
+    "infosets": 2002321,
+    "trainMinutes": 9.0,
+    "scoredAt": 1796870233,
+    "botMinusRules": -209.29979166666664,
+    "se": 50.7497714321502,
+    "botVsRules": -91.544375,
+    "rulesVsBots": 117.75541666666668,
+    "deals": 800
+   },
+   {
+    "step": 4,
+    "iterations": 96500,
+    "infosets": 2057694,
+    "trainMinutes": 12.0,
+    "scoredAt": 1796870819,
+    "botMinusRules": -112.9579166666666,
+    "se": 47.769901048441994,
+    "botVsRules": -47.735416666666666,
+    "rulesVsBots": 65.22250000000003,
+    "deals": 800
+   },
+   {
+    "step": 5,
+    "iterations": 126850,
+    "infosets": 2098858,
+    "trainMinutes": 15.0,
+    "scoredAt": 1796871404,
+    "botMinusRules": -130.46000000000004,
+    "se": 41.112302743128275,
+    "botVsRules": -72.11833333333334,
+    "rulesVsBots": 58.34166666666669,
+    "deals": 800
+   }
+  ]
+ }
+}

@@ -416,6 +416,63 @@ def shared_bot_age(pool: dict, now: float) -> str:
     return f" · updated {both(created)} ({ago((now - created.timestamp()) / 60)} ago)"
 
 
+WARM_CURVE = ROOT.parent / "dashboard" / "warm-curve.json"  # written by scripts/warm_curve.py --publish
+WARM_COLORS = {"warm": "var(--line)", "cold": "#c97b1a"}
+WARM_LABELS = {"warm": "Warm start (from the EV model)", "cold": "Cold start (from nothing)"}
+
+
+def warm_start_section(curve: dict | None) -> str:
+    """Learning curves of EV-warm-started vs cold-started training, scored against the rules + EV model.
+
+    y is bb/100 of the bot minus the rules agent on the same deals (0 = as good as the EV model), x is iterations."""
+    title = "Warm start vs cold start: how far behind (or ahead of) the EV model"
+    streams = {k: v for k, v in ((curve or {}).get("streams") or {}).items() if v}
+    if not streams:
+        return f'<section><h2>{title}</h2><p class="empty">No warm-start run has been scored yet.</p></section>'
+    rows = [p for pts in streams.values() for p in pts]
+    w, h, left, bottom = 640, 220, 58, 22
+    lows = [p["botMinusRules"] - 1.96 * p["se"] for p in rows] + [0.0]
+    highs = [p["botMinusRules"] + 1.96 * p["se"] for p in rows] + [0.0]
+    pad = (max(highs) - min(lows)) * 0.12 or 1
+    y0, y1 = min(lows) - pad, max(highs) + pad
+    x1 = max(p["iterations"] for p in rows) or 1
+
+    def x(v: float) -> float:
+        return left + 8 + v / x1 * (w - left - 26)
+
+    def y(v: float) -> float:
+        return 8 + (y1 - v) / (y1 - y0) * (h - bottom - 8)
+
+    grid = "".join(f'<line class="grid" x1="{left}" x2="{w - 10}" y1="{y(v):.1f}" y2="{y(v):.1f}"/>'
+                   f'<text x="{left - 8}" y="{y(v) + 4:.1f}" text-anchor="end">{v:+.0f}</text>'
+                   for v in (y0 + pad, 0.0, y1 - pad)) + f'<line class="zero" x1="{left}" x2="{w - 10}" y1="{y(0):.1f}" y2="{y(0):.1f}"/>'
+    body, legend = "", []
+    for name, pts in streams.items():
+        color = WARM_COLORS.get(name, "var(--muted)")
+        line = " ".join(f"{x(p['iterations']):.1f},{y(p['botMinusRules']):.1f}" for p in pts)
+        bars = "".join(
+            f'<line class="err" style="stroke:{color}" x1="{x(p["iterations"]):.1f}" x2="{x(p["iterations"]):.1f}" '
+            f'y1="{y(p["botMinusRules"] - 1.96 * p["se"]):.1f}" y2="{y(p["botMinusRules"] + 1.96 * p["se"]):.1f}"/>'
+            f'<circle cx="{x(p["iterations"]):.1f}" cy="{y(p["botMinusRules"]):.1f}" r="4" fill="{color}">'
+            f'<title>{p["iterations"]:,} iterations: {p["botMinusRules"]:+.0f} ± {1.96 * p["se"]:.0f} bb/100</title></circle>'
+            for p in pts)
+        body += f'<polyline points="{line}" style="stroke:{color}"/>{bars}'
+        last = pts[-1]
+        legend.append(f'<span style="color:{color}">●</span> {html.escape(WARM_LABELS.get(name, name))}: '
+                      f'{last["botMinusRules"]:+.0f} ± {1.96 * last["se"]:.0f} after {last["iterations"]:,} iterations')
+    return (f'<section><h2>{title}</h2><p>bb/100 of the bot minus the rules + EV model on the same deals, 95% range; '
+            f'0 means as good as the EV model. {"; ".join(legend)}.</p>'
+            f'<svg viewBox="0 0 {w} {h}" role="img" aria-label="{title}">{grid}{body}'
+            f'<text x="{left}" y="{h - 4}">0</text><text x="{w - 10}" y="{h - 4}" text-anchor="end">{x1:,} iterations</text></svg></section>')
+
+
+def load_warm_curve(path: Path = WARM_CURVE) -> dict | None:
+    try:
+        return json.loads(path.read_text())
+    except (OSError, ValueError):
+        return None
+
+
 SERVICE_NAMES = {"trainer": "Trainer", "champion": "Champion runner", "rulesets": "Rulesets scorer"}
 SERVICE_STALE_MINUTES = 15  # services refresh their status every minute while alive
 
@@ -529,6 +586,7 @@ def overview_tab(doc: dict | None, now: float) -> str:
     unit = "iterations in the shared bot"
     window = "of readings (last 24 h at most)"
     return (stale + now_running(doc, now) + score_card(history, unit, anchor_version) + f'<div class="tiles">{tiles}</div>' + strength("2 TAG", history, unit) + by_table
+            + warm_start_section(load_warm_curve())
             + chart("CPU used on the training computer (%)", series("cpu_percent"), lambda v: f"{v:.0f}%", window, 100)
             + chart("Memory used (GB)", series("memory_used_gb"), lambda v: f"{v:.1f} GB", window)
             + chart("Swap used (GB)", series("swap_used_gb"), lambda v: f"{v:.1f} GB", window))

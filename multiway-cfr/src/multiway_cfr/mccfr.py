@@ -11,6 +11,7 @@ import random
 from collections.abc import Callable
 
 from .table import Changes, NodeTable
+from .warm_start import EVPrior
 
 
 class MCCFR:
@@ -23,6 +24,8 @@ class MCCFR:
         self.prune_prob, self.prune_after = prune_prob, prune_after
         # When set, records each touched node's pre-update values (used by parallel workers).
         self.changes: Changes | None = None
+        # Behavioural prior written into infosets as they are created (see warm_start.py).
+        self.prior: EVPrior | None = None
 
     def train(self, iterations: int) -> None:
         for _ in range(iterations):
@@ -38,7 +41,10 @@ class MCCFR:
         n = len(actions)
         group, bucket = state.infoset_parts(player)
         table = self.nodes
+        known = len(table.nodes)
         node, off = table.locate(group, bucket, n)
+        if self.prior is not None and len(table.nodes) != known:
+            self.prior.seed(state, player, group, bucket, off, n, table.regret, table.strat, self.iteration)
         regret, strat_sum = table.regret, table.strat
         regrets = regret[off:off + n].tolist()
         changes = self.changes

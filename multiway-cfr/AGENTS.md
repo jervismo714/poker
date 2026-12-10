@@ -8,6 +8,8 @@
 - Train: `python -m multiway_cfr.train --players 3 --minutes N --workers W --out runs/blueprint3.pkl` (resumable). `cloud/run_training.sh` does this on a fresh Linux VM.
 - Dashboard: `scripts/monitor.py` writes `runs/dashboard.html`.
 
+- Warm start from the advisor's rules + EV model: `docs/warm-start.md` (`train.py --warm-start`, `scripts/warm_curve.py`).
+
 ## Checkpoints
 - Live under `runs/` (gitignored with `*.pkl`, `*.ckpt`, `.cotrain/`). Never commit them without explicit opt-in; shared ones travel as GitHub release assets (see `cotrain/`).
 - Every checkpoint records `abstraction.signature()` and a base fingerprint (`merge.fingerprint`). Changing the game rules or abstraction invalidates saved checkpoints and blueprints; say so in the PR.

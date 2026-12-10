@@ -1,0 +1,89 @@
+"""Learning curves for warm-start (EV prior) vs cold-start training, scored against the rules + EV model.
+
+Each stream trains in steps; after every step the average strategy is exported and played against the advisor's
+rules + EV model (poker-advisor/tools/bot-vs-rules.js, duplicate deals, several processes). Results go to a JSON
+file the dashboard tile reads:
+
+    python scripts/warm_curve.py --prior ev-prior.json.gz --steps 6 --minutes 4 --out runs/warm-curve
+
+``bot minus rules`` is bb/100 for the bot compared with the rules agent on the same deals, so 0 means "as good as EV".
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+from multiway_cfr import checkpoint
+
+ROOT = Path(__file__).resolve().parents[2]
+HARNESS = ROOT / "poker-advisor" / "tools" / "bot-vs-rules.js"
+
+
+def train_step(stream: str, out_dir: Path, prior: Path | None, minutes: float, workers: int) -> None:
+    cmd = [sys.executable, "-m", "multiway_cfr.train", "--players", "3", "--minutes", str(minutes),
+           "--workers", str(workers), "--round-seconds", "30", "--out", str(out_dir / f"{stream}.pkl"),
+           "--max-infosets", "3000000"]
+    if prior is not None:
+        cmd += ["--warm-start", str(prior)]
+    subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL)
+
+
+def checkpoint_size(stream: str, out_dir: Path) -> tuple[int, int]:
+    head, table = checkpoint.load_table(out_dir / f"{stream}.ckpt")
+    return head["iteration"], len(table)
+
+
+def score(stream: str, out_dir: Path, iterations: int, deals: int, procs: int, ev_iterations: int) -> dict:
+    blueprint = out_dir / f"{stream}.mwb.gz"
+    subprocess.run([sys.executable, "-m", "multiway_cfr.export", str(out_dir / f"{stream}.pkl"), str(blueprint),
+                    "--iterations", str(iterations)], check=True, stdout=subprocess.DEVNULL)
+    jobs = [subprocess.Popen(["node", str(HARNESS), "--bot", str(blueprint), "--hands", str(deals // procs),
+                              "--seed", str(seed), "--iterations", str(ev_iterations), "--json"],
+                             stdout=subprocess.PIPE, text=True) for seed in range(1, procs + 1)]
+    runs = [json.loads(job.communicate()[0]) for job in jobs]
+    diffs = [r["diff"] for r in runs]
+    ses = [r["diffSe"] for r in runs]
+    n = len(runs)
+    return {"botMinusRules": sum(diffs) / n, "se": (sum(s * s for s in ses) ** 0.5) / n,
+            "botVsRules": sum(r["botVsRules"] for r in runs) / n,
+            "rulesVsBots": sum(r["rulesVsBots"] for r in runs) / n, "deals": deals}
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--prior", type=Path, required=True)
+    parser.add_argument("--out", type=Path, default=Path("runs/warm-curve"))
+    parser.add_argument("--steps", type=int, default=6)
+    parser.add_argument("--minutes", type=float, default=4.0, help="training minutes per step")
+    parser.add_argument("--workers", type=int, default=4)
+    parser.add_argument("--deals", type=int, default=1000, help="duplicate deals per score")
+    parser.add_argument("--ev-iterations", type=int, default=200, help="Monte Carlo iterations for the rules agent")
+    parser.add_argument("--streams", default="warm,cold")
+    parser.add_argument("--publish", type=Path, default=None,
+                        help="also copy the curve here after each point (the hosted dashboard reads dashboard/warm-curve.json)")
+    args = parser.parse_args()
+    args.out.mkdir(parents=True, exist_ok=True)
+    curve_path = args.out / "curve.json"
+    curve = json.loads(curve_path.read_text()) if curve_path.exists() else {"streams": {}}
+    for step in range(args.steps):
+        for stream in args.streams.split(","):
+            train_step(stream, args.out, args.prior if stream == "warm" else None, args.minutes, args.workers)
+            iterations, infosets = checkpoint_size(stream, args.out)
+            point = {"step": step + 1, "iterations": iterations, "infosets": infosets,
+                     "trainMinutes": (step + 1) * args.minutes, "scoredAt": int(time.time()),
+                     **score(stream, args.out, iterations, args.deals, args.workers, args.ev_iterations)}
+            curve["streams"].setdefault(stream, []).append(point)
+            curve_path.write_text(json.dumps(curve, indent=1))
+            if args.publish is not None:
+                args.publish.write_text(json.dumps(curve, indent=1))
+            print(f"{stream:>5} step {step + 1}: {iterations:>9,} iters {infosets:>9,} infosets  "
+                  f"bot minus rules {point['botMinusRules']:+7.1f} ± {point['se']:.1f} bb/100", flush=True)
+
+
+if __name__ == "__main__":
+    main()
