@@ -118,3 +118,47 @@ test('name OCR: enlarged picture keeps its pixels on a dark margin; off macOS it
   assert.strictEqual(big.data[(8 * big.width + 8) * 4], 255, 'first pixel lands inside the margin');
   if (process.platform !== 'darwin') assert.strictEqual(await recognizeName(pic), null);
 });
+
+test('after a wipe the next player at the same place gets a new id, is OCR\'d and gets their own picture', async () => {
+  const p = new OpponentProfiler();
+  const asked = [];
+  const analyzer = new Analyzer({}, {profiler: p, ocr: async () => { asked.push(1); return asked.length === 1 ? 'Alice' : 'Bob'; }});
+  const view = (name) => [{x: 0.5, y: 0.3, name: {sig: name, image: pic}}];
+  p.observe(seatFrame(NAME_A, 1));
+  const first = p.find(0.5, 0.3).id;
+  analyzer.readNames(view(NAME_A));
+  await new Promise((r) => setImmediate(r));
+  analyzer.nameImage(first);
+  analyzer.wipeProfiles();
+  p.observe(seatFrame(NAME_B, 1));
+  const second = p.find(0.5, 0.3);
+  assert.notStrictEqual(second.id, first);
+  analyzer.readNames(view(NAME_B));
+  await new Promise((r) => setImmediate(r));
+  assert.deepStrictEqual([asked.length, second.text], [2, 'Bob']);
+  assert.strictEqual(analyzer.nameImages.has(first), false);
+});
+
+test('a label over the name for a second does not cost the player their notes: the name coming back restores them', () => {
+  const p = new OpponentProfiler();
+  for (let hand = 1; hand <= 25; hand++) p.observe(seatFrame(NAME_A, hand));
+  p.commit();
+  const id = p.find(0.5, 0.3).id;
+  for (let i = 0; i < 4; i++) p.observe(seatFrame(NAME_B, 26));      // "Call" drawn over the name
+  assert.notStrictEqual(p.find(0.5, 0.3).id, id);
+  for (let i = 0; i < 4; i++) p.observe(seatFrame(NAME_A, 26));      // the name is back
+  const back = p.find(0.5, 0.3);
+  assert.deepStrictEqual([back.id, back.hands, p.seats.length], [id, 25, 1]);
+});
+
+test('a parked player is forgotten after 90 seconds: a returning name then starts fresh', () => {
+  let t = 1000;
+  const p = new OpponentProfiler({now: () => t});
+  for (let hand = 1; hand <= 3; hand++) p.observe(seatFrame(NAME_A, hand));
+  p.commit();
+  const id = p.find(0.5, 0.3).id;
+  for (let i = 0; i < 4; i++) p.observe(seatFrame(NAME_B, 4));
+  t += 91 * 1000;
+  for (let i = 0; i < 4; i++) p.observe(seatFrame(NAME_A, 5));
+  assert.notStrictEqual(p.find(0.5, 0.3).id, id);
+});

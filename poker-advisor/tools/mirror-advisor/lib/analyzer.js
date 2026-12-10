@@ -177,6 +177,8 @@ class Analyzer {
   wipeProfiles() {
     if (!this.profiler) throw new Error('opponent tracking is off');
     this.profiler.wipe();
+    this.ocrAsked.clear();
+    this.nameImages.clear();
     return this.read ? this.publish(this.spotFor(this.read)) : this.state;
   }
 

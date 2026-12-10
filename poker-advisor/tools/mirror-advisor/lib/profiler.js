@@ -6,6 +6,7 @@ const {sameName} = require('./names.js');
 
 const SAME_SEAT = 0.06;      // seats closer than this (0..1 table units) are one seat across frames, as in the tracker
 const LEFT_AFTER_MS = 90 * 1000; // a seat nobody is read at for this long has been vacated
+const PARK_MS = 90 * 1000;   // a player replaced by a different name (an action label over the plate?) is kept this long in case the name comes back
 const SWAP_FRAMES = 4;       // frames in a row showing a different name before the seat counts as a new player
 const MAX_SHOWN = 30;        // showdown hands remembered per seat
 const STREETS = ['pre', 'flop', 'turn', 'river'];
@@ -21,11 +22,14 @@ class OpponentProfiler {
     this.store = store;
     this.now = now;
     this.seats = [];
+    this.parked = [];        // [{seat, until}]: players replaced by another name a moment ago
+    this.nextId = 1;         // never reused, so nothing keyed by a seat id can meet a different player
     this.images = new Map(); // seat id -> the name picture last read there (memory only, never saved)
     this.cur = null;
     this.startedAt = now();
     const saved = store && store.load();
     if (saved && Array.isArray(saved.seats)) this.seats = saved.seats.map((s) => ({...emptySeat(s.id, s.x, s.y, 0), ...s}));
+    this.nextId = this.seats.reduce((m, s) => Math.max(m, +s.id.slice(1)), 0) + 1;
     this.expire();
   }
 
@@ -34,7 +38,7 @@ class OpponentProfiler {
   /** The remembered seat at this place, made when new. */
   seatAt(x, y) {
     let seat = this.seats.find((s) => Math.hypot(s.x - x, s.y - y) <= SAME_SEAT);
-    if (!seat) this.seats.push(seat = emptySeat(`s${this.seats.reduce((m, s) => Math.max(m, +s.id.slice(1)), 0) + 1}`, x, y, this.now()));
+    if (!seat) this.seats.push(seat = emptySeat(`s${this.nextId++}`, x, y, this.now()));
     return seat;
   }
 
@@ -54,14 +58,29 @@ class OpponentProfiler {
 
   /** A new player at the seat's place: fresh counts, the old player's hand in progress dropped. */
   replace(old, name) {
-    const fresh = emptySeat(`s${this.seats.reduce((m, s) => Math.max(m, +s.id.slice(1)), 0) + 1}`, old.x, old.y, this.now());
+    const now = this.now();
+    this.parked = this.parked.filter((p) => p.until > now);
+    const back = this.parked.find((p) => sameName(p.seat.sig, name.sig) && Math.hypot(p.seat.x - old.x, p.seat.y - old.y) <= SAME_SEAT);
+    if (back) return this.restore(old, back); // the old name is back: whatever covered it was not a new player
+    this.parked.push({seat: old, until: now + PARK_MS});
+    const fresh = emptySeat(`s${this.nextId++}`, old.x, old.y, now);
     fresh.sig = name.sig;
     this.seats = this.seats.map((s) => (s === old ? fresh : s));
-    this.images.delete(old.id);
     this.images.set(fresh.id, name.image);
     if (this.cur) this.cur.seats.delete(old.id);
     this.save();
     return fresh;
+  }
+
+  /** Puts a parked player back in the seat of `current` (the stand-in is dropped with what it counted). */
+  restore(current, {seat}) {
+    this.parked = this.parked.filter((p) => p.seat !== seat);
+    seat.lastSeen = this.now(); delete seat.missingSince; seat.swap = null;
+    this.seats = this.seats.map((s) => (s === current ? seat : s));
+    this.images.delete(current.id);
+    if (this.cur) this.cur.seats.delete(current.id);
+    this.save();
+    return seat;
   }
 
   /** The letters OCR read for the player with this name picture (ignored when that player has gone). */
@@ -240,6 +259,7 @@ class OpponentProfiler {
   wipe() {
     this.seats = [];
     this.images.clear();
+    this.parked = [];
     this.cur = null;
     if (this.store) this.store.clear();
   }

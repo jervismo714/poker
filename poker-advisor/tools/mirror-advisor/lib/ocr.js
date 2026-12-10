@@ -14,7 +14,7 @@ ObjC.import('Vision'); ObjC.import('Foundation');
 function run(argv) {
   const request = $.VNRecognizeTextRequest.alloc.init;
   request.usesLanguageCorrection = false;
-  const handler = $.VNImageRequestHandler.alloc.initWithURLOptions($.NSURL.fileURLWithPath(argv[0]), $());
+  const handler = $.VNImageRequestHandler.alloc.initWithURLOptions($.NSURL.fileURLWithPath(argv[0]), $.NSDictionary.dictionary);
   if (!handler.performRequestsError($([request]), null)) return '';
   const out = [];
   for (let i = 0; i < request.results.count; i++) out.push(ObjC.unwrap(request.results.objectAtIndex(i).topCandidates(1).objectAtIndex(0).string));
