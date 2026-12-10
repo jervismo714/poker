@@ -8,6 +8,7 @@
 - Train: `python -m multiway_cfr.train --players 3 --minutes N --workers W --out runs/blueprint3.pkl` (resumable). `cloud/run_training.sh` does this on a fresh Linux VM.
 - Dashboard: `scripts/monitor.py` writes `runs/dashboard.html`.
 
+- Pluribus-style LCFR + negative-regret pruning (experimental, own checkpoint kind): `docs/lcfr.md` (`train.py --lcfr`).
 - Warm start from the advisor's rules + EV model: `docs/warm-start.md` (`train.py --warm-start`, `scripts/warm_curve.py`).
 
 ## Checkpoints

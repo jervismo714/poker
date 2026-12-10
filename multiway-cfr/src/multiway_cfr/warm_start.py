@@ -64,8 +64,10 @@ class EVPrior:
         return sum(len(buckets) for buckets in self.rows.values())
 
     def seed(self, state, player: int, group: str, bucket: int, off: int, n: int, regret, strat,
-             iteration: int = 1) -> None:
-        """Write the prior for a freshly created infoset (zeroed values at ``off``)."""
+             iteration: int = 1, regret_weight: float = 1.0) -> None:
+        """Write the prior for a freshly created infoset (zeroed values at ``off``).
+
+        ``regret_weight`` scales the regret seed to the size of the solver's updates (1 for CFR+, the iteration for LCFR)."""
         probs = self.rows.get(group, {}).get(bucket)
         weight = 1.0
         if probs is None or len(probs) != n:
@@ -77,7 +79,7 @@ class EVPrior:
         else:
             self.seeded += 1
         for i, p in enumerate(probs):
-            regret[off + i] = weight * self.regret_scale * p
+            regret[off + i] = weight * regret_weight * self.regret_scale * p
             strat[off + i] = weight * self.strategy_sum_scale * max(iteration, 1) * p
 
     @property

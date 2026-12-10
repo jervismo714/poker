@@ -113,6 +113,9 @@ def check_compatible(reference: dict, other: dict, name: str) -> None:
     if _plain(reference["cfg"]) != _plain(other["cfg"]):
         raise MergeError(f"{name}: game config differs from the first checkpoint "
                          f"({other['cfg']} vs {reference['cfg']})")
+    modes = (reference.get("regret_mode", "cfr+"), other.get("regret_mode", "cfr+"))
+    if modes[0] != modes[1]:
+        raise MergeError(f"{name}: regret mode differs ({modes[1]} vs {modes[0]}); regrets are on different scales")
     a, b = reference.get("abstraction"), other.get("abstraction")
     if a is not None and b is not None and a != b:
         raise MergeError(f"{name}: card abstraction differs ({b} vs {a}); infoset keys would not match")

@@ -63,7 +63,8 @@ def _merge(solver: MCCFR, results) -> None:
     touched: list[int] = []
     for _, delta in results:
         touched += table.apply_delta(delta)
-    table.floor_regrets(touched)  # only touched infosets can have gone negative
+    if not solver.lcfr:
+        table.floor_regrets(touched)  # CFR+: only touched infosets can have gone negative
 
 
 def save_checkpoint(solver: MCCFR, cfg: Config, path: Path, base_fp: str | None = None,
@@ -76,6 +77,8 @@ def save_checkpoint(solver: MCCFR, cfg: Config, path: Path, base_fp: str | None 
     ``packed=True`` writes the smaller, faster layout that only this version and later can read.
     """
     head = {"cfg": asdict(cfg), "iteration": solver.iteration, "abstraction": abstraction.signature()}
+    if solver.lcfr:
+        head["regret_mode"] = solver.regret_mode  # absent means "cfr+"; older readers ignore the key
     if base_fp is not None:
         head["base_fp"] = base_fp
     (checkpoint.write_packed if packed else checkpoint.write_legacy)(head, solver.nodes, path)
@@ -133,6 +136,18 @@ def main() -> None:
                         help="visits' worth of average-strategy weight given to the prior")
     parser.add_argument("--prior-fallback", type=float, default=FALLBACK_STRENGTH,
                         help="strength (0-1) of the equity rule for spots the EV prior lacks; 0 = those start uniform")
+    parser.add_argument("--iterations", type=int, default=None,
+                        help="also stop once the solver has done this many iterations in total (checked per round)")
+    parser.add_argument("--lcfr", action="store_true",
+                        help="Pluribus-style Linear CFR (regrets weighted by iteration, not floored) with negative-regret "
+                             "pruning; a new checkpoint kind: do not resume or merge it with CFR+ ones")
+    parser.add_argument("--lcfr-until", type=int, default=None,
+                        help="stop growing the LCFR weight after this many iterations (default: never)")
+    parser.add_argument("--prune-after", type=int, default=20_000, help="warm-up iterations before pruning starts")
+    parser.add_argument("--prune-threshold", type=float, default=5_000.0,
+                        help="LCFR: skip actions whose regret is below minus this many chips per unit of update weight")
+    parser.add_argument("--regret-floor", type=float, default=50_000.0,
+                        help="LCFR: clip regrets at minus this many chips per unit of update weight")
     parser.add_argument("--max-infosets", type=int, default=3_000_000)
     args = parser.parse_args()
 
@@ -146,7 +161,9 @@ def main() -> None:
     cfg = _CFG = Config(players=args.players)
     ckpt = args.checkpoint or args.out.with_suffix(".ckpt")
     abstraction.warm_up()  # build bucket tables once so forked workers inherit them
-    solver = _SOLVER = MCCFR(lambda: None, cfg.players, seed=args.seed)
+    solver = _SOLVER = MCCFR(lambda: None, cfg.players, seed=args.seed, lcfr=args.lcfr, lcfr_until=args.lcfr_until,
+                             prune_after=args.prune_after, prune_threshold=args.prune_threshold,
+                             regret_floor=args.regret_floor)
     if args.warm_start is not None:
         solver.prior = EVPrior.load(args.warm_start, asdict(cfg), regret_scale=args.prior_regret,
                                     strategy_sum_scale=args.prior_strategy,
@@ -155,6 +172,9 @@ def main() -> None:
     base_fp = None
     if ckpt.exists():
         head, solver.nodes = checkpoint.load_table(ckpt)
+        if head.get("regret_mode", "cfr+") != solver.regret_mode:
+            raise SystemExit(f"{ckpt} was trained in {head.get('regret_mode', 'cfr+')} mode; "
+                             f"refusing to resume it as {solver.regret_mode}")
         solver.iteration = head["iteration"]
         # Keep the original root when resuming our own checkpoint after an interruption.
         base_fp = head.get("base_fp") or table_fingerprint(solver.iteration, solver.nodes)
@@ -162,7 +182,7 @@ def main() -> None:
 
     ctx = mp.get_context("fork") if forking else None
     start, total, rnd = time.time(), 0, 0
-    while time.time() - start < args.minutes * 60:
+    while time.time() - start < args.minutes * 60 and (args.iterations is None or solver.iteration < args.iterations):
         rnd += 1
         jobs = [(args.seed * 100_003 + solver.iteration + rnd * 101 + w, args.round_seconds)
                 for w in range(args.workers)]
