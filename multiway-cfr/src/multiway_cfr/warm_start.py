@@ -28,8 +28,8 @@ from .agent import hand_equity
 from .game import ALL_IN, CALL, FOLD
 
 SMOOTHING = 0.25  # pseudo-count added to every action so one sample is not a certainty
-REGRET_SCALE = 10_000.0  # chips: 100 big blinds, so the prior outweighs a few early visits (tuned on short runs)
-STRATEGY_SUM_SCALE = 30.0  # visits' worth of average-strategy weight (at the creation iteration) given to the prior
+REGRET_SCALE = 30_000.0  # chips: 300 big blinds; the strongest setting tried (see docs/warm-start.md)
+STRATEGY_SUM_SCALE = 150.0  # visits' worth of average-strategy weight (at the creation iteration) given to the prior
 FALLBACK_STRENGTH = 0.5  # the equity rule is weaker evidence than the EV model, so it counts half
 FLOOR = 0.02  # no legal action starts below this share
 
