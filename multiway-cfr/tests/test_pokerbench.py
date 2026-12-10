@@ -23,6 +23,13 @@ def test_open_size_splits_between_the_two_nearest_tree_sizes():
     assert d.votes[2] > d.votes[3]  # 2.5bb is nearer the small size than the large one
 
 
+def test_label_raise_at_a_capped_node_counts_as_a_call_but_history_raises_are_dropped():
+    d = preflop("UTG/2.0bb/HJ/6.5bb/CO/20.0bb", "BTN", "AhAs", "50.0bb")
+    assert d.votes == {1: 1.0} and d.n_legal == 2  # fold, call: the raise cap is reached
+    with pytest.raises(pb.Unusable, match="raise outside tree"):
+        preflop("UTG/2.0bb/HJ/6.5bb/CO/20.0bb/BTN/50.0bb/SB/100.0bb", "BB", "AhAs", "fold")
+
+
 def test_unmentioned_seats_fold_and_buckets_follow_the_hero_cards():
     d = preflop("HJ/2.0bb/CO/6.5bb/BTN/call", "SB", "AsAc", "fold")
     assert d.group.startswith("1:f") and d.votes == {0: 1.0}
@@ -40,10 +47,10 @@ def test_postflop_heads_up_row_lands_on_the_hero_seat_and_history():
     row = {"preflop_action": "SB/3.0bb/BB/call", "board_flop": "JsKs5d", "board_turn": "8h", "board_river": "5c",
            "postflop_action": "OOP_CHECK/IP_BET_4/OOP_CALL/dealcards/8h/OOP_CHECK", "evaluation_at": "Turn",
            "hero_position": "IP", "holding": "As6h", "correct_decision": "Check", "pot_size": "14"}
-    d = pb.postflop_decision(row, CFG, random.Random(0), 0.5)
+    d = pb.postflop_decision(row, CFG, random.Random(0), 2.0)
     assert d.group.startswith("2:ffff") and d.group.endswith("c/chc/c") and d.votes == {0: 1.0}  # 3bb: s or l
     with pytest.raises(pb.Unusable, match="pot drifted"):
-        pb.postflop_decision({**row, "pot_size": "40"}, CFG, random.Random(0), 0.5)
+        pb.postflop_decision({**row, "pot_size": "4"}, CFG, random.Random(0), 2.0)
 
 
 def test_prior_file_loads_through_evprior_and_check_reports_agreement(tmp_path):
@@ -57,5 +64,5 @@ def test_prior_file_loads_through_evprior_and_check_reports_agreement(tmp_path):
     prior = EVPrior.load(path, pb.asdict(CFG))
     assert len(prior) == 1
     row = {"prev_line": "", "hero_pos": "UTG", "hero_holding": "AhAs", "correct_decision": "2.5bb"}
-    stats = pb.agreement(pb._load_nodes(path), [("pre", [row])], CFG, 0.5)
+    stats = pb.agreement(pb._load_nodes(path), [("pre", [row])], CFG, 2.0)
     assert stats["covered"] == 1.0 and stats["top_action_agreement"] == 1.0

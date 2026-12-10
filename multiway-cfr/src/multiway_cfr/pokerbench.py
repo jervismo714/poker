@@ -70,11 +70,15 @@ class Shadow:
     def pot(self) -> float:
         return sum(self.invested)
 
+    def remaining(self, seat: int) -> float:
+        """Largest street total ``seat`` can reach."""
+        return self.bets[seat] + self.stack - self.invested[seat]
+
     def to_call(self, seat: int) -> float:
         return self.top - self.bets[seat]
 
     def put(self, seat: int, street_total: float) -> None:
-        street_total = min(street_total, self.bets[seat] + self.stack - self.invested[seat])
+        street_total = min(street_total, self.remaining(seat))
         self.invested[seat] += street_total - self.bets[seat]
         self.bets[seat] = street_total
 
@@ -145,7 +149,7 @@ def _soft(points: list[tuple[str, float]], frac: float) -> dict[str, float]:
     return {ordered[-1][0]: 1.0}
 
 
-def _label_weights(state: State, shadow: Shadow, act: tuple) -> dict[str, float]:
+def _label_weights(state: State, shadow: Shadow, act: tuple, is_label: bool) -> dict[str, float]:
     seat = state.to_move
     legal = state.legal_actions()
     kind = act[0]
@@ -159,10 +163,12 @@ def _label_weights(state: State, shadow: Shadow, act: tuple) -> dict[str, float]
             raise Unusable("illegal fold")
         return {label: 1.0}
     total = act[1]
-    if total >= SHOVE_SHARE * shadow.stack and ALL_IN in legal:
+    if total >= SHOVE_SHARE * shadow.remaining(seat) and ALL_IN in legal:
         return {ALL_IN: 1.0}
     targets = state.raise_targets()
     if not targets:
+        if is_label:  # the tree has no raise left here: the nearest action that continues is a call
+            return {CALL: 1.0}
         raise Unusable("raise outside tree")
     real_top, real_pot = shadow.top, shadow.pot
     frac = (total - real_top) / (real_pot + shadow.to_call(seat))
@@ -176,7 +182,7 @@ def _apply(state: State, shadow: Shadow, act: tuple, rng: random.Random | None) 
     seat = state.to_move
     if act == ("a",) and rng is not None and ALL_IN not in state.legal_actions():
         act = ("r", shadow.stack)  # a shove the tree lacks is read as its largest raise, like any off-tree bet
-    weights = _label_weights(state, shadow, act)
+    weights = _label_weights(state, shadow, act, rng is None)
     legal = state.legal_actions()
     votes = {legal.index(label): w for label, w in weights.items()}
     label = max(weights, key=weights.get) if rng is None else rng.choices(list(weights), list(weights.values()))[0]
@@ -268,8 +274,8 @@ def postflop_decision(row: dict, cfg: Config, rng: random.Random, max_pot_drift:
     street = STREETS[row["evaluation_at"]]
     if state.done or state.to_move != hero or state.street != street:
         raise Unusable("postflop position")
-    real_pot = float(row["pot_size"])
-    if abs(state.pot / cfg.big_blind - real_pot) > max_pot_drift * max(real_pot, 1.0):
+    real_pot, tree_pot = max(float(row["pot_size"]), 1.0), max(state.pot / cfg.big_blind, 1.0)
+    if max(tree_pot / real_pot, real_pot / tree_pot) > max_pot_drift:
         raise Unusable("pot drifted")
     _, votes = _apply(state, shadow, _label(row["correct_decision"]), None)
     return Decision(*state.infoset_parts(hero), votes, len(state.legal_actions()))
@@ -382,8 +388,8 @@ def main(argv: list[str] | None = None) -> None:
         p.add_argument("--preflop", type=Path, help="PokerBench preflop *_game_scenario_information.csv")
         p.add_argument("--postflop", type=Path, help="PokerBench postflop *_game_scenario_information.csv")
         p.add_argument("--limit", type=int, default=None, help="rows to read from each file")
-        p.add_argument("--max-pot-drift", type=float, default=0.5,
-                       help="drop postflop rows whose translated pot differs from the real one by more than this share")
+        p.add_argument("--max-pot-drift", type=float, default=2.0,
+                       help="drop postflop rows whose translated pot is more than this factor above or below the real one")
         p.add_argument("--workers", type=int, default=4)
     sub.choices["build"].add_argument("--out", type=Path, default=Path("pokerbench-prior.json.gz"))
     sub.choices["check"].add_argument("--prior", type=Path, required=True)
