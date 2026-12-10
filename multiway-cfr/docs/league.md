@@ -1,0 +1,49 @@
+# Rotating-opponent league
+
+Plain MCCFR trains every seat against the learner's own current strategy. A league replaces the two opponents of a
+traversal, with some probability, by a member of a small pool, so the learner meets other styles than itself.
+
+## Pool
+- **anchor**: the rules + EV model, played from the warm-start prior table (`--warm-start`); spots the table lacks use the smooth equity rule.
+  The anchor is the opponent the benchmark scores against, so training against it is the fastest way to exploit it.
+- **snapshots**: the average strategy of this run at earlier rounds, the last `K` kept (`--league K`). Taken every
+  `--league-snapshot-rounds` merge rounds (default 5) and once at start-up when resuming a checkpoint. A snapshot holds
+  float32 probabilities only (4 bytes per action slot, about 40 MB per million infosets), shared copy-on-write with the
+  forked workers. Nodes created after a snapshot are played by the live strategy.
+
+## Rules of play
+- Each traversal draws once: with probability `--league-self-share` (default 0.5) it is ordinary self-play;
+  otherwise each opponent seat gets a pool member (the two seats may differ).
+- Against a pool member only the traverser's regrets change. The member's nodes are read, never written, so
+  the **average strategy only accumulates in the self-play share**. Self-share 0 therefore freezes the average: use it only for experiments.
+- `--league-policy round-robin` cycles through the pool in a fixed order. `weighted` picks members in proportion to
+  `exp(-score / 2)` where score is the learner's decayed mean result (bb per traversal) against that member, so the
+  hardest opponent is met most; 20% of draws stay uniform, and weights stay uniform until a member has 30 samples.
+- Cost per iteration is flat to slightly lower than self-play: a pool decision is a hash lookup (snapshot) or a dict lookup (anchor) with no regret or strategy update.
+  The anchor's equity fallback costs about one cached EHS per decision outside the prior table.
+- Snapshots are not written to the checkpoint. Resuming rebuilds the pool from the loaded table.
+
+## Flags
+    python -m multiway_cfr.train --players 3 --warm-start ev-prior.json.gz --league 3 \
+        [--league-policy round-robin|weighted] [--league-self-share 0.5] [--league-snapshot-rounds 5] [--league-no-anchor]
+Each merge round prints the learner's mean result against every pool member.
+
+## Curve
+    python scripts/warm_curve.py --prior ev-prior.json.gz --streams warm,league --league-args "--league 3" --steps 6 --minutes 4
+Streams whose name starts with `league` train with the prior plus `--league-args`; scoring is the usual `tools/bot-vs-rules.js` run.
+
+## Result (2026-12-10, sandbox, one seed, 4 workers, 30k-hand prior, regret 30,000 / strategy 150, 1,200 deals per point)
+Bot minus rules + EV, bb/100 (95% range about ±60). League = `--league 3 --league-snapshot-rounds 2`, round-robin, self-share 0.5. Training was
+4-minute steps resumed from the checkpoint, so the two streams reach slightly different iteration counts (the league ran 4-12% fewer per step because snapshots and anchor lookups are not free).
+
+| step | warm iters | warm | league iters | league |
+|---|---|---|---|---|
+| 1 | 35.5k | -119 | 34.4k | -111 |
+| 2 | 86.6k | -119 | 79.5k | -86 |
+| 3 | 138k | -80 | 125k | -64 |
+| 4 | 190k | -106 | 171k | -50 |
+| 5 | 242k | -71 | 216k | -58 |
+| 6 | 292k | -52 | 260k | -39 |
+
+The league is ahead at every step (mean gap about 28 bb/100, despite fewer iterations), but each point carries ±30 standard error and this is one seed,
+so treat it as a consistent lean rather than a proven gain. Neither stream is above the EV model yet. Not tried: the weighted policy, other self-shares, larger K.

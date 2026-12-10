@@ -139,6 +139,11 @@ class NodeTable(MutableMapping):
         node = gid << BUCKET_BITS | bucket
         return node, self._offset(node, n_actions)
 
+    def find(self, group: str, bucket: int) -> int:
+        """Offset of an existing infoset, or -1 (never creates)."""
+        gid = self.groups.get(group)
+        return -1 if gid is None else self._find(gid << BUCKET_BITS | bucket)
+
     def _offset(self, node: int, n_actions: int) -> int:
         """Offset of ``node`` (its group's action count is ``n_actions``), creating it zeroed if new."""
         keys, mask = self._hkeys, self._mask

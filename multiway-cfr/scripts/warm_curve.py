@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shlex
 import subprocess
 import sys
 import time
@@ -25,12 +26,14 @@ HARNESS = ROOT / "poker-advisor" / "tools" / "bot-vs-rules.js"
 
 
 def train_step(stream: str, out_dir: Path, prior: Path | None, minutes: float, workers: int, seed: int,
-               prior_args: list[str]) -> None:
+               prior_args: list[str], league_args: list[str] = ()) -> None:
     cmd = [sys.executable, "-m", "multiway_cfr.train", "--players", "3", "--minutes", str(minutes),
            "--workers", str(workers), "--round-seconds", "30", "--out", str(out_dir / f"{stream}.pkl"),
            "--max-infosets", "3000000", "--seed", str(seed)]
     if prior is not None:
         cmd += ["--warm-start", str(prior), *prior_args]
+    if stream.startswith("league"):
+        cmd += list(league_args)
     subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL)
 
 
@@ -65,7 +68,11 @@ def main() -> None:
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--deals", type=int, default=1000, help="duplicate deals per score")
     parser.add_argument("--ev-iterations", type=int, default=200, help="Monte Carlo iterations for the rules agent")
-    parser.add_argument("--streams", default="warm,cold")
+    parser.add_argument("--streams", default="warm,cold",
+                        help="comma list; 'warm' and any name starting with 'league' use the prior, 'league*' "
+                             "streams also get --league-args")
+    parser.add_argument("--league-args", default="--league 3",
+                        help="extra train.py flags for league streams, e.g. '--league 3 --league-policy weighted'")
     parser.add_argument("--seed", type=int, default=1, help="training seed (step k uses seed*1000+k)")
     parser.add_argument("--prior-regret", type=float, default=None)
     parser.add_argument("--prior-strategy", type=float, default=None)
@@ -80,8 +87,8 @@ def main() -> None:
         for stream in args.streams.split(","):
             prior_args = [f"--prior-{name}={value}" for name in ("regret", "strategy", "fallback")
                           if (value := getattr(args, f"prior_{name}")) is not None]
-            train_step(stream, args.out, args.prior if stream == "warm" else None, args.minutes, args.workers,
-                       args.seed * 1000 + step, prior_args)
+            train_step(stream, args.out, None if stream == "cold" else args.prior, args.minutes, args.workers,
+                       args.seed * 1000 + step, prior_args, shlex.split(args.league_args))
             iterations, infosets = checkpoint_size(stream, args.out)
             point = {"step": step + 1, "iterations": iterations, "infosets": infosets,
                      "trainMinutes": (step + 1) * args.minutes, "scoredAt": int(time.time()),
