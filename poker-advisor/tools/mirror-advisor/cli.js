@@ -56,7 +56,9 @@ function parseArgs(argv) {
 
 const describe = (s) => (s.status === 'ready'
   ? `${s.shown.hole}${s.shown.board ? ' | ' + s.shown.board : ''}  ->  ${s.headline}`
-  : `${s.shown ? s.shown.hole + '  ' : ''}${s.message}`);
+  : s.status === 'folded' && s.equity !== undefined
+    ? `${s.shown.hole}${s.shown.board ? ' | ' + s.shown.board : ''}  ->  folded: ${Math.round(s.equity * 100)}% vs ${s.players} still in${s.share === null ? '' : `, pot share ${s.share} BB`}`
+    : `${s.shown ? s.shown.hole + '  ' : ''}${s.message}`);
 
 const savePng = (dir, img, n) => fs.writeFileSync(path.join(dir, `frame-${String(n).padStart(5, '0')}.png`), encodePng(img));
 

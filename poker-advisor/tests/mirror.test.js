@@ -7,7 +7,7 @@ const {decodePngBuffer} = require('../src/png.js');
 const {encodePng} = require('../tools/mirror-advisor/lib/pngenc.js');
 const {prepareFrame, fingerprint} = require('../tools/mirror-advisor/lib/frame.js');
 const {pickWindow} = require('../tools/mirror-advisor/lib/windows.js');
-const {buildSpot} = require('../tools/mirror-advisor/lib/advice.js');
+const {buildSpot, buildFoldedSpot, summarize} = require('../tools/mirror-advisor/lib/advice.js');
 const {Analyzer, MIN_WIDTH} = require('../tools/mirror-advisor/lib/analyzer.js');
 const {startServer} = require('../tools/mirror-advisor/lib/server.js');
 const {scan} = require('../src/scanner.js');
@@ -321,4 +321,71 @@ test('chips-mode frame (reader stubbed): a set big blind turns chips into BB and
     assert.strictEqual(state.status, 'ready');
     assert.ok(!state.assumptions.some((x) => /stack 100BB/.test(x)), 'the 400-chip stack is read as 200 BB, not defaulted');
   } finally { amountsReader.read = real; }
+});
+
+// ---- folded-hand equity ----
+/** A copy of `img` with the hero's hole cards painted over in table green, as after a fold. */
+function withoutHole(img) {
+  const out = {width: img.width, height: img.height, data: new Uint8ClampedArray(img.data)};
+  const boxes = scan(img).hole.map((c) => c.box);
+  const x0 = Math.min(...boxes.map((b) => b.x)) - 20, x1 = Math.max(...boxes.map((b) => b.x + b.w)) + 20, y0 = boxes[0].y - 40, y1 = boxes[0].y + 200;
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) out.data.set([20, 90, 50, 255], (y * out.width + x) * 4);
+  return out;
+}
+
+test('Analyzer: after the hero folds the held hand is shown with its equity until the next deal', () => {
+  const flop = decodePng(path.join(__dirname, 'fixtures', 'table-qd6c-3c5sAs3s.png'));
+  const gone = withoutHole(flop);
+  assert.strictEqual(scan(gone).hole.length, 0, 'the painted frame has no hand');
+  const analyzer = new Analyzer({iterations: 400});
+  analyzer.analyze(flop); analyzer.analyze(flop);
+  const badge = require('../src/hud.js').readHandBadge;
+  require('../src/hud.js').readHandBadge = () => null; // the top-left hand pill is gone too, as when no cards are dealt to the hero
+  let state;
+  try { analyzer.analyze(gone); state = analyzer.analyze(gone); } finally { require('../src/hud.js').readHandBadge = badge; }
+  assert.strictEqual(state.status, 'folded');
+  assert.strictEqual(state.shown.hole, 'Qd 6c');
+  assert.strictEqual(state.shown.board, '3c 5s As 3s');
+  assert.ok(state.equity > 0 && state.equity < 1);
+  assert.ok(!state.problems.some((p) => /cards were not found|not visible|Your stack/.test(p)), 'no "no hand found" noise after a fold');
+});
+
+test('Analyzer: nothing is held when the board clears, after an all-in, or when the hand was never read', () => {
+  const flop = decodePng(path.join(__dirname, 'fixtures', 'mirror-clubgg-KsTc-2d5h5c-flop.png'));
+  const hand = [card('K', 's'), card('T', 'c')];
+  const a = new Analyzer();
+  assert.strictEqual(a.holdFolded({hole: []}, 3, {}), false, 'never read: not a fold');
+  a.holdFolded({hole: hand}, 3, {hero: BB(20)});
+  assert.strictEqual(a.holdFolded({hole: []}, 4, {}), true, 'the board ran out: still held');
+  assert.strictEqual(a.holdFolded({hole: [hand[0]]}, 4, {}), false, 'a half-read hand is not a fold');
+  assert.strictEqual(a.holdFolded({hole: []}, 0, {}), false, 'board cleared: the hand is over');
+  assert.strictEqual(a.holdFolded({hole: []}, 3, {}), false, 'and the old hand is forgotten');
+  a.holdFolded({hole: hand}, 3, {hero: BB(0)});
+  assert.strictEqual(a.holdFolded({hole: []}, 3, {}), false, 'all-in: cards stay on screen, not a fold');
+  void flop;
+});
+
+test('Analyzer: a folded hand is re-estimated as the board runs out, and its equity is sane', () => {
+  const analyzer = new Analyzer({iterations: 1500});
+  const held = [card('A', 's'), card('A', 'h')];
+  const seats = [seat({hero: true}), seat({}), seat({})];
+  const read = (board) => ({cards: {hole: held, board}, amounts: {pot: BB(10), toCall: null, hero: null, others: []}, seats, folded: true});
+  analyzer.advance(read([])); const pre = analyzer.advance(read([]));
+  assert.strictEqual(pre.status, 'folded');
+  assert.ok(pre.equity > 0.55, `aces beat two top-20% ranges (${pre.equity})`);
+  assert.strictEqual(pre.share, +(pre.equity * 10).toFixed(2));
+  const board = [card('K', 'd'), card('K', 'c'), card('K', 'h')];
+  analyzer.advance(read(board)); const flop = analyzer.advance(read(board));
+  assert.match(flop.shown.board, /Kd Kc Kh/);
+  assert.notStrictEqual(flop.equity, pre.equity);
+});
+
+test('folded spot: no opponents left says so, and there is never an action', () => {
+  const seats = [seat({hero: true})];
+  const spot = buildFoldedSpot({hole: [card('7', 's'), card('2', 'd')], board: []}, {pot: BB(3)}, seats, {}, [null]);
+  assert.strictEqual(spot.status, 'folded');
+  assert.strictEqual(spot.inp, null);
+  const state = summarize(spot, null);
+  assert.match(state.message, /No opponents left/);
+  assert.strictEqual(state.action, undefined);
 });

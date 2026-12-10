@@ -5,7 +5,7 @@ const amountsReader = require('../../../src/amounts.js');
 const seatsReader = require('../../../src/seats.js');
 const {ActionTracker} = require('../../../src/actions.js');
 const hudReader = require('../../../src/hud.js');
-const {buildSpot, advise, summarize, POSITIONS, PROFILES} = require('./advice.js');
+const {buildSpot, buildFoldedSpot, foldedEquity, advise, summarize, POSITIONS, PROFILES} = require('./advice.js');
 const {diagnose} = require('./diagnose.js');
 const {isBlank} = require('./frame.js');
 const {readReveal} = require('./showdown.js');
@@ -47,6 +47,7 @@ class Analyzer {
     this.read = null;
     this.candidate = null;
     this.stableKey = null;
+    this.held = null; // the hero's last fully read hand {hole, key, boardCount}: kept to show a folded hand
     this.tracker = new ActionTracker();
     this.overrides = []; // [{x, y, action, amount}]: seats the person set by hand, found again by place (this hand only)
   }
@@ -69,15 +70,32 @@ class Analyzer {
     const seen = seatsReader.readSeats(img, raw, {chips: chipTable && Boolean(bb)});
     if (chipTable && bb) scaleSeats(seen, bb);
     const badge = hudReader.mergeHole(raw.hole, hudReader.readHandBadge(img), raw.board.filter((c) => c.rank && c.suit));
-    const cards = {...raw, hole: badge.hole};
+    let cards = {...raw, hole: badge.hole};
+    const boardCount = cards.board.filter((c) => c.rank || c.suit).length;
+    const folded = this.holdFolded(cards, boardCount, amounts);
+    if (folded) cards = {...cards, hole: this.held.hole};
     const bars = hudReader.readTimeBars(img, seen);
     const heroIndex = seen.findIndex((s) => s.hero);
     const heroTurn = heroIndex >= 0 ? bars[heroIndex] : hudReader.readHeroBarByCards(img, raw.hole);
     const before = this.tracker.hands;
-    const {seats, actions} = this.tracker.observe({seats: seen, boardCount: cards.board.filter((c) => c.rank || c.suit).length, handKey: handKey(cards.hole)});
+    const {seats, actions} = this.tracker.observe({seats: seen, boardCount, handKey: folded ? null : handKey(cards.hole)});
     if (this.tracker.hands !== before) this.overrides = []; // a new hand: hand-set seats no longer apply
     if (this.profiler) this.track(img, seats, actions, cards);
-    return this.advance({cards, amounts, seats, actions, heroTurn, notes: badge.notes, size: {width: img.width, height: img.height}});
+    return this.advance({cards, amounts, seats, actions, heroTurn, folded, notes: badge.notes, size: {width: img.width, height: img.height}});
+  }
+
+  /**
+   * Remembers the hero's hand while it is on screen. True when the hand is gone but its board is not: the hero
+   * folded (an all-in keeps the cards on screen), so the held hand is shown until new cards are dealt. A board
+   * that shrinks means the hand is over and nothing is held.
+   */
+  holdFolded(cards, boardCount, amounts) {
+    const key = handKey(cards.hole);
+    if (key) { this.held = {hole: cards.hole, key, boardCount, allIn: amounts.hero && amounts.hero.value === 0}; return false; }
+    if (cards.hole.length > 0 || !this.held) return false; // a partly read or covered hand is not a fold
+    if (boardCount < this.held.boardCount || this.held.allIn) { this.held = null; return false; }
+    this.held.boardCount = boardCount;
+    return true;
   }
 
   /** Feeds the opponent profiler this frame: what each seat did, and any hole cards turned face up. */
@@ -106,9 +124,10 @@ class Analyzer {
     return this.publish(spot);
   }
 
-  spotFor({cards, amounts, seats, actions, heroTurn, notes, size}) {
+  spotFor({cards, amounts, seats, actions, heroTurn, notes, size, folded}) {
     const acts = actions && this.applyOverrides(seats, actions);
     const {profile, notes: readNotes} = this.opponentRead(seats, acts);
+    if (folded) return buildFoldedSpot(cards, amounts, seats, {...this.settings, profile, profileNotes: readNotes}, acts, size);
     return buildSpot(cards, amounts, seats, {...this.settings, profile, profileNotes: readNotes, heroTurn, notes, handSet: this.overrides.length > 0}, acts, size);
   }
 
@@ -171,14 +190,14 @@ class Analyzer {
    * Returns the new state, or null when it is already showing that message.
    */
   pause(message) {
-    this.read = this.candidate = this.stableKey = null;
+    this.read = this.candidate = this.stableKey = this.held = null;
     this.tracker.reset(); this.overrides = [];
     if (this.state.status === 'waiting' && this.state.message === message) return null;
     return (this.state = {status: 'waiting', message, shown: null, problems: [], at: Date.now()});
   }
 
   publish(spot) {
-    const advice = spot.status === 'ready' ? advise(spot, this.settings) : null;
+    const advice = spot.status === 'ready' ? advise(spot, this.settings) : spot.status === 'folded' && spot.inp ? foldedEquity(spot.inp, this.settings) : null;
     this.state = {...summarize(spot, advice), profiling: this.profilingView(), problems: this.read ? diagnose(this.read) : [], at: Date.now()};
     return this.state;
   }
@@ -194,7 +213,7 @@ class Analyzer {
     for (const key of Object.keys(CHOICES)) if (key in patch) next[key] = checkSetting(key, patch[key]);
     const unitChanged = next.bb !== this.settings.bb;
     this.settings = next;
-    if (unitChanged) { this.read = this.candidate = this.stableKey = null; this.tracker.reset(); this.overrides = []; return this.state; } // the old reading is in other units: the next frame is read afresh
+    if (unitChanged) { this.read = this.candidate = this.stableKey = this.held = null; this.tracker.reset(); this.overrides = []; return this.state; } // the old reading is in other units: the next frame is read afresh
     return this.read ? this.publish(this.spotFor(this.read)) : this.state;
   }
 }
