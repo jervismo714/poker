@@ -39,9 +39,8 @@ def pooled(parts: list[tuple[float, float, int]]) -> tuple[float, float]:
 
 
 # -- the rules bot on the champion's tests ---------------------------------------------------------------------
-def rules_rows(rules: RulesBot, cfg: Config, hands: int, attack_iterations: int, equity_samples: int,
-               field_tables: tuple[str, ...]) -> list[dict]:
-    """Rows shaped like ``champion.measure``'s (roles field, attacker, offtree) for the stateless rules bot."""
+def rules_base_rows(rules: RulesBot, cfg: Config, hands: int, equity_samples: int, field_tables: tuple[str, ...]) -> list[dict]:
+    """Field and off-tree rows (fast), shaped like ``champion.measure``'s for the stateless rules bot."""
     from .evaluate import TABLES
 
     bots = standard_bots(random.Random(7))
@@ -49,18 +48,29 @@ def rules_rows(rules: RulesBot, cfg: Config, hands: int, attack_iterations: int,
     for table in field_tables:
         mean, se = match(rules.choose, [bots[k] for k in TABLES[table]], hands, cfg, seed=1, equity_samples=equity_samples)
         rows.append({"table": table, "role": "field", "mean": round(mean, 2), "se": round(se, 2), "hands": hands})
-    if attack_iterations > 0:
-        attacker = Attacker(cfg, rules.choose, seed=4)
-        attacker.train(attack_iterations)
-        agent = StrategyAgent(attacker.strategy(), seed=3)
-        others = cfg.players - 1
-        gain, se = match(agent.choose, [rules.choose] * others, hands, cfg, seed=2, equity_samples=equity_samples)
-        rows.append({"table": "vs best attacker", "role": "attacker", "mean": round(-gain / others, 2),
-                     "se": round(se / others, 2), "hands": hands, "attacker_gain": round(gain, 2),
-                     "attack_iterations": attack_iterations, "attacker_fallback": round(agent.fallback_rate, 3)})
     mean, se = match_offtree_policy(rules.choose, cfg, hands, seed=1, equity_samples=equity_samples)
-    rows.append({"table": "2 off-tree sizers", "role": "offtree", "mean": round(mean, 2), "se": round(se, 2),
-                 "hands": hands})
+    rows.append({"table": "2 off-tree sizers", "role": "offtree", "mean": round(mean, 2), "se": round(se, 2), "hands": hands})
+    return rows
+
+
+def rules_attacker_row(rules: RulesBot, cfg: Config, hands: int, attack_iterations: int, equity_samples: int) -> dict:
+    """The rules bot's own result against an attacker trained against it (slow: every attacker traversal asks the advisor)."""
+    attacker = Attacker(cfg, rules.choose, seed=4)
+    attacker.train(attack_iterations)
+    agent = StrategyAgent(attacker.strategy(), seed=3)
+    others = cfg.players - 1
+    gain, se = match(agent.choose, [rules.choose] * others, hands, cfg, seed=2, equity_samples=equity_samples)
+    return {"table": "vs best attacker", "role": "attacker", "mean": round(-gain / others, 2), "se": round(se / others, 2),
+            "hands": hands, "attacker_gain": round(gain, 2), "attack_iterations": attack_iterations,
+            "attacker_fallback": round(agent.fallback_rate, 3)}
+
+
+def rules_rows(rules: RulesBot, cfg: Config, hands: int, attack_iterations: int, equity_samples: int,
+               field_tables: tuple[str, ...]) -> list[dict]:
+    """All rows for the rules bot, as ``champion.measure`` gives them (so ``champion.composite_ev`` applies to both)."""
+    rows = rules_base_rows(rules, cfg, hands, equity_samples, field_tables)
+    if attack_iterations > 0:
+        rows.insert(len(field_tables), rules_attacker_row(rules, cfg, hands, attack_iterations, equity_samples))
     return rows
 
 

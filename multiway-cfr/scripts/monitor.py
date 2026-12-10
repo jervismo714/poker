@@ -542,6 +542,8 @@ def rulesets_tab(doc: dict | None, now: float) -> str:
     from multiway_cfr.cotrain.champion import COMPOSITE_WEIGHTS
     t, r, h, d, cfg = doc["trained"], doc["rules"], doc.get("head_to_head"), doc.get("disagreement"), doc.get("settings") or {}
     updated = datetime.fromisoformat(doc["updated"]).timestamp() if doc.get("updated") else 0
+    waiting = ('<p class="empty">The rules bot\'s best-attacker test is still running (it takes hours); until it is done both composites '
+               "leave that test out so they stay comparable.</p>") if r.get("partial") else ""
     tiles = [
         tile("Trained bot, composite", signed(t["composite_ev"], t["composite_se"]), f"bb/100 · v{doc['version']}, {doc['iterations']:,} iterations"),
         tile("Rules + EV, composite", signed(r["composite_ev"], r["composite_se"]), "bb/100 · the advisor's chart, equity and EV model"),
@@ -610,7 +612,7 @@ def rulesets_tab(doc: dict | None, now: float) -> str:
     intro = (f'<p>The shared champion (a trained CFR bot) against the advisor\'s hand-written rules + EV model, on the same tests{age}. '
              "The rules bot is the web advisor's headline (preflop chart with the EV override, postflop equity rules) turned into a bot, with no memory of "
              f"earlier streets beyond the spot in front of it; advisor code {html.escape(str(cfg.get('rules_code', '?')))}. Not a convergence claim: 3-player CFR has none.</p>")
-    return intro + f'<div class="tiles">{"".join(tiles)}</div>' + same + versus + split + timing
+    return intro + waiting + f'<div class="tiles">{"".join(tiles)}</div>' + same + versus + split + timing
 
 
 def render() -> None:

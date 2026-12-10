@@ -262,3 +262,21 @@ def test_snapshot_waits_while_a_promotion_is_half_done(tmp_path, monkeypatch):
     monkeypatch.setattr(rulesets.time, "sleep", finish)
     path, found = rulesets._snapshot_champion(tmp_path, out)
     assert found["version"] == 4 and path.read_bytes() == b"v4"
+
+
+def test_composites_leave_the_attacker_out_until_the_rules_bot_has_one():
+    base = [r for r in rows(-5.0) if r["role"] != "attacker"]
+    d = rulesets.build_doc({"version": 7, "iterations": 1}, rows(10.0), {"rows": base, "timing": {}}, [], {"hands": 2000})
+    assert d["rules"]["partial"] is True
+    same_tests = [r for r in rows(10.0) if r["role"] != "attacker"]
+    from multiway_cfr.cotrain import champion
+    assert d["trained"]["composite_ev"] == pytest.approx(round(champion.composite_ev(same_tests)[0], 2))
+    assert any(r["role"] == "attacker" for r in d["trained"]["rows"])  # still shown in the table
+    assert doc()["rules"]["partial"] is False
+
+
+def test_saved_rows_are_read_back_whether_list_or_object(tmp_path):
+    (tmp_path / "a.json").write_text(json.dumps([{"x": 1}]))
+    (tmp_path / "b.json").write_text(json.dumps({"x": 1}))
+    assert rulesets._load(tmp_path / "a.json") == [{"x": 1}] and rulesets._load(tmp_path / "b.json") == {"x": 1}
+    assert rulesets._load(tmp_path / "none.json") is None

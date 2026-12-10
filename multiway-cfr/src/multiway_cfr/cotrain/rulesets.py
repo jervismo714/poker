@@ -32,13 +32,13 @@ from .github import GitHubError, Release
 from .workflow import CoTrainError
 
 ASSET = "rulesets.json"
-STATE, CHUNKS, RULES_ROWS, SUBJECT = "state.json", "chunks.jsonl", "rules-rows.json", "subject.pkl"
+STATE, CHUNKS, RULES_ROWS, RULES_ATTACK, SUBJECT = "state.json", "chunks.jsonl", "rules-rows.json", "rules-attacker.json", "subject.pkl"
 HANDS = 2000  # deals per table, as the champion runner
 RULES_ITERATIONS = 1500  # Monte Carlo draws per equity estimate in the benchmark (the web page uses 6,000 to 10,000)
 CHUNK_HANDS = 2500  # deals per direction per head-to-head chunk
 TARGET_SE = 5.0  # standard error of the head-to-head edge, bb/100; the dashboard shows 95% (about 2x this)
 MAX_H2H_HANDS = 30_000
-PHASE_TIMEOUT = 6 * 3600
+PHASE_TIMEOUT = 24 * 3600  # the rules bot's attacker phase is hours on a shared 2-core VM
 REPO_ROOT = Path(__file__).resolve().parents[4]
 
 
@@ -56,17 +56,29 @@ def phase_trained(path: Path, hands: int, attack: int, equity: int) -> list[dict
     return champion.measure(path, None, hands, attack, equity)
 
 
-def phase_rules(hands: int, attack: int, equity: int, iterations: int) -> dict:
-    from ..compare import page_timing, rules_rows
+def phase_rules(hands: int, equity: int, iterations: int) -> dict:
+    from ..compare import page_timing, rules_base_rows
     from ..game import DEFAULT_CONFIG
     from ..rules_bot import RulesBot
 
     bot = RulesBot(iterations)
     try:
-        rows = rules_rows(bot, DEFAULT_CONFIG, hands, attack, equity, champion.FIELD)
+        rows = rules_base_rows(bot, DEFAULT_CONFIG, hands, equity, champion.FIELD)
     finally:
         bot.close()
     return {"rows": rows, "timing": page_timing(DEFAULT_CONFIG, page_iterations=8000)}
+
+
+def phase_attacker(hands: int, attack: int, equity: int, iterations: int) -> dict:
+    from ..compare import rules_attacker_row
+    from ..game import DEFAULT_CONFIG
+    from ..rules_bot import RulesBot
+
+    bot = RulesBot(iterations)
+    try:
+        return rules_attacker_row(bot, DEFAULT_CONFIG, hands, attack, equity)
+    finally:
+        bot.close()
 
 
 def phase_chunk(path: Path, hands: int, seed: int, equity: int, iterations: int) -> dict:
@@ -97,11 +109,26 @@ def _run_phase(*args: str, memory_path: Path | None = None) -> dict | list:
 
 
 # -- assembling the document -----------------------------------------------------------------------------------------
+def _load(path: Path) -> dict | list | None:
+    """JSON from ``path`` (an object or a list), or ``None`` when missing or unreadable."""
+    try:
+        return json.loads(path.read_text())
+    except (OSError, ValueError):
+        return None
+
+
 def _participant(label: str, rows: list[dict], ms: dict) -> dict:
     ev, ev_se = champion.composite_ev(rows)
     field, field_se = champion.field_ev(rows)
     return {"label": label, "rows": rows, "composite_ev": round(ev, 2), "composite_se": round(ev_se, 2),
             "field_ev": round(field, 2), "field_se": round(field_se, 2), **ms}
+
+
+def _with_attacker(cached: dict, attacker: dict | None, key: dict) -> dict:
+    """The rules bot's rows, with the attacker row once it has been computed for the same settings."""
+    if not attacker or attacker.get("key") != key:
+        return cached
+    return {**cached, "rows": [*cached["rows"], attacker["row"]]}
 
 
 def build_doc(info: dict, trained_rows: list[dict] | None, rules: dict | None, chunks: list[dict], settings: dict) -> dict:
@@ -118,10 +145,13 @@ def build_doc(info: dict, trained_rows: list[dict] | None, rules: dict | None, c
         rules_ms = round(sum(c["rules_worker_ms"] for c in chunks) / max(misses, 1), 2)
         doc["head_to_head"] = edge(chunks)
         doc["disagreement"] = Disagreement.merge([c["disagreement"] for c in chunks])
-    if trained_rows:
-        doc["trained"] = _participant(f"Trained bot v{info['version']}", trained_rows, {"ms_per_decision": trained_ms})
+    partial = bool(rules) and not any(r.get("role") == "attacker" for r in rules["rows"])
+    if trained_rows:  # until the rules bot's attacker row exists, both composites leave the attacker out so they stay comparable
+        scored = [r for r in trained_rows if r.get("role") != "attacker"] if partial else trained_rows
+        doc["trained"] = {**_participant(f"Trained bot v{info['version']}", scored, {"ms_per_decision": trained_ms}), "rows": trained_rows}
     if rules:
-        doc["rules"] = _participant("Rules + EV model", rules["rows"], {"ms_per_decision": rules_ms, "page_timing": rules["timing"]})
+        doc["rules"] = {**_participant("Rules + EV model", rules["rows"], {"ms_per_decision": rules_ms, "page_timing": rules["timing"]}),
+                        "partial": partial}
     return doc
 
 
@@ -217,17 +247,23 @@ def step(release: Release, workdir: Path, hands: int = HANDS, target_se: float =
             (out / STATE).write_text(json.dumps(state))
         chunks = [json.loads(x) for x in (out / CHUNKS).read_text().splitlines()] if (out / CHUNKS).exists() else []
 
-        trained_rows = stats._read_json(out / "trained-rows.json")
+        trained_rows = _load(out / "trained-rows.json")
         if trained_rows is None:
             trained_rows = _champion_rows(workdir, info["version"], hands, attack) or _run_phase(
                 "trained", str(path), str(hands), str(attack), str(equity), memory_path=path)
             (out / "trained-rows.json").write_text(json.dumps(trained_rows))
 
-        cached = stats._read_json(out / RULES_ROWS)
         key = {k: settings[k] for k in ("hands", "attack_iterations", "equity_samples", "rules_iterations", "rules_code")}
+        cached = _load(out / RULES_ROWS)
         if not cached or cached.get("key") != key:
-            cached = {"key": key, **_run_phase("rules", str(hands), str(attack), str(equity), str(RULES_ITERATIONS))}
+            cached = {"key": key, **_run_phase("rules", str(hands), str(equity), str(RULES_ITERATIONS))}
             (out / RULES_ROWS).write_text(json.dumps(cached))
+        attacker = _load(out / RULES_ATTACK)
+        publish(release, out, build_doc(info, trained_rows, _with_attacker(cached, attacker, key), chunks, settings))
+        if not attacker or attacker.get("key") != key:  # the slow part comes after the fast rows are already on the page
+            attacker = {"key": key, "row": _run_phase("attacker", str(hands), str(attack), str(equity), str(RULES_ITERATIONS))}
+            (out / RULES_ATTACK).write_text(json.dumps(attacker))
+        cached = _with_attacker(cached, attacker, key)
         publish(release, out, build_doc(info, trained_rows, cached, chunks, settings))
 
         from ..compare import edge
@@ -280,7 +316,9 @@ if __name__ == "__main__":
     if phase == "trained":
         result = phase_trained(Path(rest[0]), int(rest[1]), int(rest[2]), int(rest[3]))
     elif phase == "rules":
-        result = phase_rules(int(rest[0]), int(rest[1]), int(rest[2]), int(rest[3]))
+        result = phase_rules(int(rest[0]), int(rest[1]), int(rest[2]))
+    elif phase == "attacker":
+        result = phase_attacker(int(rest[0]), int(rest[1]), int(rest[2]), int(rest[3]))
     else:
         result = phase_chunk(Path(rest[0]), int(rest[1]), int(rest[2]), int(rest[3]), int(rest[4]))
     print(json.dumps(result))

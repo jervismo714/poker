@@ -8,4 +8,6 @@
 - **Disagreement**: at every decision of the subject both bots give a headline (trained: its most likely action; rules: the advisor's action); counted by type (fold/call/raise/all-in) and exact size, by street, with a confusion matrix and the trained bot's mixed probability on the rules action.
 - **Time per decision**: trained = wall time of `choose`; rules = advisor time per uncached decision, plus a benchmark-vs-page-iterations timing on the same spots.
 
+The rules bot's best-attacker test (hours on the shared VM) runs after its fast rows are published; until it exists both composites leave the attacker out.
+
 Changing `core.js`, the worker or `rules_bot.py` changes `rules_code` and recomputes the rules rows. Not a convergence claim.
