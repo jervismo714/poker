@@ -363,7 +363,7 @@ section{margin-bottom:16px}.score{font-size:48px;font-weight:600}.score small{fo
 polyline{fill:none;stroke:var(--line);stroke-width:2;stroke-linejoin:round}
 .end{fill:var(--line);stroke:var(--card);stroke-width:2}.hit{fill:transparent;r:10px}.hit:hover{fill:var(--line)}.end{r:6px;cursor:pointer}.end:hover{r:9px}
 #tip{position:fixed;display:none;pointer-events:none;background:var(--ink);color:var(--bg);padding:6px 9px;border-radius:6px;font-size:13px;max-width:320px;z-index:9}
-.grid{stroke:var(--grid)}.zero{stroke:var(--muted);stroke-dasharray:4 3}.err{stroke:var(--line);stroke-width:1.5;fill:none}text{fill:var(--muted);font-size:11px}
+.band{fill-opacity:.16}.grid{stroke:var(--grid)}.zero{stroke:var(--muted);stroke-dasharray:4 3}.err{stroke:var(--line);stroke-width:1.5;fill:none}text{fill:var(--muted);font-size:11px}
 nav{display:flex;gap:8px;margin:0 0 12px}nav a{padding:6px 14px;border-radius:8px;border:1px solid var(--grid);color:var(--ink);text-decoration:none;background:var(--card)}
 nav a.on{background:var(--ink);color:var(--bg)}.tab{display:none}.tab.on{display:block}
 table{width:100%;border-collapse:collapse;margin-top:6px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--grid);vertical-align:top}
@@ -551,6 +551,64 @@ def verdict(edge: dict) -> tuple[str, str]:
     return "Roughly level with the rules + EV bot (the gap is within the margin of error)", ""
 
 
+def edge_chart(history: list[dict]) -> str:
+    """Edge over the rules + EV bot per scored version: date on x, bb/100 on y, 95% band, 0 line, teal above 0 and orange below."""
+    title = "Gap to the rules + EV bot over time"
+    rows = sorted((h for h in history if "mean" in h and "at" in h), key=lambda h: h["at"])
+    if not rows:
+        return ""
+    w, h, left, bottom = 640, 220, 58, 26
+    lows = [r["mean"] - 1.96 * r["se"] for r in rows] + [0.0]
+    highs = [r["mean"] + 1.96 * r["se"] for r in rows] + [0.0]
+    pad = (max(highs) - min(lows)) * 0.1 or 1
+    y0, y1 = min(lows) - pad, max(highs) + pad
+    t0, t1 = rows[0]["at"], rows[-1]["at"]
+    span = max(t1 - t0, 3600.0)
+
+    def x(t: float) -> float:
+        return left + 8 + (t - t0) / span * (w - left - 26)
+
+    def y(v: float) -> float:
+        return 8 + (y1 - v) / (y1 - y0) * (h - bottom - 8)
+
+    zero, right = y(0), w - 10
+    grid = "".join(f'<line class="grid" x1="{left}" x2="{right}" y1="{y(v):.1f}" y2="{y(v):.1f}"/>'
+                   f'<text x="{left - 8}" y="{y(v) + 4:.1f}" text-anchor="end">{v:+.0f}</text>'
+                   for v in (y0 + pad, y1 - pad) if abs(y(v) - zero) > 14)
+    grid += (f'<line class="zero" x1="{left}" x2="{right}" y1="{zero:.1f}" y2="{zero:.1f}"/>'
+             f'<text x="{left - 8}" y="{zero + 4:.1f}" text-anchor="end">0</text>')
+    pts = [(x(r["at"]), y(r["mean"])) for r in rows]
+    line = " ".join(f"{px:.1f},{py:.1f}" for px, py in pts)
+    upper = [f"{x(r['at']):.1f},{y(r['mean'] + 1.96 * r['se']):.1f}" for r in rows]
+    lower = [f"{x(r['at']):.1f},{y(r['mean'] - 1.96 * r['se']):.1f}" for r in reversed(rows)]
+    band = f'<polygon points="{" ".join(upper + lower)}"/>' if len(rows) > 1 else ""
+    clips = (f'<clipPath id="above"><rect x="0" y="0" width="{w}" height="{zero:.1f}"/></clipPath>'
+             f'<clipPath id="below"><rect x="0" y="{zero:.1f}" width="{w}" height="{h}"/></clipPath>')
+
+    def painted(clip: str, color: str) -> str:
+        return (f'<g clip-path="url(#{clip})"><g class="band" style="fill:{color}">{band}</g>'
+                f'<polyline points="{line}" style="stroke:{color}"/></g>')
+
+    marks = ""
+    for r, (px, py) in zip(rows, pts):
+        color = "var(--c2)" if r["mean"] >= 0 else "var(--c1)"
+        tip = (f"v{r['version']}: {r['mean']:+.0f} ± {1.96 * r['se']:.0f} bb/100 (95% range), "
+               f"{r['hands']:,} deals each way, {both(r['at'], date=True)}")
+        marks += (f'<line class="err" style="stroke:{color}" x1="{px:.1f}" x2="{px:.1f}" y1="{y(r["mean"] - 1.96 * r["se"]):.1f}" '
+                  f'y2="{y(r["mean"] + 1.96 * r["se"]):.1f}"/>'
+                  f'<circle class="end" style="fill:{color}" cx="{px:.1f}" cy="{py:.1f}"><title>{tip}</title></circle>')
+    days = sorted({datetime.fromtimestamp(r["at"], PARIS).date() for r in rows})
+    axis = (f'<text x="{left}" y="{h - 6}">{datetime.fromtimestamp(t0, PARIS):%b %d}</text>'
+            + (f'<text x="{right}" y="{h - 6}" text-anchor="end">{datetime.fromtimestamp(t1, PARIS):%b %d}</text>' if len(days) > 1 else ""))
+    latest = rows[-1]
+    first = "" if len(rows) > 1 else " Only one version has been scored so far; the line grows as more are."
+    return (f'<section><h2>{title}</h2><p class="caption">Each dot is one version of the shared bot against the rules + EV bot. '
+            f'The shaded band is the 95% range. Above the dashed 0 line the bot is winning (teal); below it, losing (orange). '
+            f'Latest {latest["mean"]:+.0f} bb/100.{first}</p>'
+            f'<svg viewBox="0 0 {w} {h}" role="img" aria-label="{title}"><defs>{clips}</defs>{grid}'
+            f'{painted("above", "var(--c2)")}{painted("below", "var(--c1)")}{marks}{axis}</svg></section>')
+
+
 def headline_card(compare_doc: dict | None, workers: int | None = None) -> str:
     """The headline strength figure: the bot's edge over the rules + EV bot in bb/100 (rulesets.json)."""
     title = "Versus the rules + EV bot"
@@ -561,11 +619,7 @@ def headline_card(compare_doc: dict | None, workers: int | None = None) -> str:
                 "<code>python cotrain.py rulesets --every 60</code> is running on a training computer.</p></section>")
     edge = head["edge"]
     words, kind = verdict(edge)
-    history = [{**h, "table": "vs rules + EV"} for h in compare_doc.get("edge_history") or []]
-    chart = captioned(strength("vs rules + EV", history, "iterations in the shared bot",
-                               "Gap to the rules + EV bot over time"),
-                      "Each dot is one version of the shared bot. Higher is better: the line climbs as the bot closes the gap, "
-                      "and 0 means it ties.") if len(history) > 1 else ""
+    chart = edge_chart(compare_doc.get("edge_history") or [])
     note = f" · trained with {workers} workers" if workers else ""
     return (f'<section><h2>{title}</h2><div class="verdict {kind}">{words}</div>'
             f'<p class="plain">Smaller losses are better. 0 means a tie; above 0 means the bot is winning.</p>'

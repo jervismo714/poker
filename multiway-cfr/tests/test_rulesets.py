@@ -300,6 +300,15 @@ def test_overview_headline_is_edge_over_rules_and_older_rows_stay(monitor):
     assert "No comparison yet" in monitor.headline_card(None)
 
 
+def test_edge_chart_has_band_zero_line_and_both_colors_and_works_with_one_point(monitor):
+    rows = [{"version": v, "iterations": v, "at": 1.8e9 + v * 86400, "mean": m, "se": 8.0, "hands": 100} for v, m in ((1, -30.0), (2, 5.0))]
+    page = monitor.edge_chart(rows)
+    assert "<polygon" in page and 'class="zero"' in page and "var(--c2)" in page and "var(--c1)" in page
+    one = monitor.edge_chart(rows[:1])
+    assert "<circle" in one and "Only one version" in one and "<polygon" not in one
+    assert monitor.edge_chart([]) == ""
+
+
 def test_head_to_head_is_published_before_the_slow_attacker(tmp_path, monkeypatch):
     """On a shared VM the attacker takes hours: the headline edge must already be out when it starts."""
     calls, published = [], []
