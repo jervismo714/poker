@@ -127,15 +127,24 @@
    * The hero's position index in `C.positionNames(seats.length)` from the dealer button: seats are taken clockwise
    * around the table centre. Null when the hero or the button is not among the seats.
    */
-  function heroPositionIndex(seats, {width, height}) {
+  function heroPositionIndex(seats, size) {
+    const hero = seats.findIndex((s) => s.hero);
+    const positions = seatPositions(seats, size);
+    return positions && hero >= 0 ? positions[hero] : null;
+  }
+
+  /**
+   * Every seat's position index in `C.positionNames(seats.length)`, in the order of `seats`, from the dealer button
+   * (clockwise around the table centre). Null when the button is not among the seats.
+   */
+  function seatPositions(seats, {width, height}) {
     const n = seats.length;
-    const dealerSeat = seats.find((s) => s.dealer), hero = seats.find((s) => s.hero);
-    if (n < 2 || !dealerSeat || !hero) return null;
-    if (n === 2) return dealerSeat === hero ? 0 : 1;
+    const dealerSeat = seats.find((s) => s.dealer);
+    if (n < 2 || !dealerSeat) return null;
+    if (n === 2) return seats.map((s) => (s === dealerSeat ? 0 : 1));
     const angle = (s) => Math.atan2((s.y - TABLE_CENTRE_Y) * height, (s.x - 0.5) * width); // screen y points down: increasing = clockwise
     const ring = [...seats].sort((a, b) => angle(a) - angle(b));
-    const steps = (ring.indexOf(hero) - ring.indexOf(dealerSeat) + n) % n; // 0 = BTN, 1 = SB, 2 = BB, 3 = UTG ...
-    return (n - 3 + steps) % n;
+    return seats.map((s) => (n - 3 + (ring.indexOf(s) - ring.indexOf(dealerSeat) + n) % n) % n); // steps from the button: 0 = BTN, 1 = SB, 2 = BB, 3 = UTG ...
   }
 
   // --- Seats ---------------------------------------------------------------
@@ -199,5 +208,5 @@
     return seats;
   }
 
-  return {readSeats, chipLabels, readChipLabel, readDealerButton, heroPositionIndex};
+  return {readSeats, chipLabels, readChipLabel, readDealerButton, heroPositionIndex, seatPositions};
 });

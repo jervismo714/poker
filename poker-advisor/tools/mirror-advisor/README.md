@@ -44,6 +44,9 @@ It cannot read everything off the screen yet:
 - When the window disappears, capture fails, or the window is too small, the page says so and shows no advice rather than the last hand's.
 - It only works for the portrait ClubGG-style layout the scanner was built on.
 
+## Trained bot first, rules + EV as fallback
+Preflop, 3-handed, stacks about 70-140bb, with the dealer button read and every opponent's action read (not guessed), the headline is the trained bot's most likely action and the panel under it shows its full mix. The bot is read from `dist/blueprint.mwb.gz` (the launcher pulls the latest from `main`, which the blueprint workflow refreshes from the shared training pool). A raise seen on the table is read as the bot's nearest size when it is within about 35% of it. Otherwise (other player counts, off-tree raise sizes, a line the screen cannot show such as a 3-bet or anything after the flop) the overlay says "EV model — trained bot off-domain here: reason" and shows the rules + EV advice. The EV rows and "See more sizes" ladder are always shown. Without the blueprint file the helper prints a notice and runs on rules + EV alone. Logic and tests: `src/bot-adapter.js`, `tests/bot-adapter.test.js`.
+
 ## Options
 
 `--window TEXT`, `--list`, `--interval MS` (250, at least 100), `--trim-top PX` (cuts that many pixels off the top before the black bars are cropped; for a window title bar that is part of the capture, about 56 on a Retina Mac. Start with 0: if QuickTime draws its title bar over the picture, cutting would remove real table), `--position` (UTG, UTG+1, LJ, HJ, CO, BTN, SB, BB), `--profile` (tight, normal, loose), `--port`, `--open`, `--help`.

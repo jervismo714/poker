@@ -11,6 +11,7 @@ const {Analyzer, checkSetting} = require('./lib/analyzer.js');
 const {startServer} = require('./lib/server.js');
 const {runLoop} = require('./lib/loop.js');
 const windows = require('./lib/windows.js');
+const {loadBot} = require('./lib/bot.js');
 
 const HELP = `Usage: node tools/mirror-advisor/cli.js [options]
   --window TEXT     mirrored window to read: part of the app or window name (default: auto-detect QuickTime / AirPlay)
@@ -52,8 +53,20 @@ const describe = (s) => (s.status === 'ready'
 
 const savePng = (dir, img, n) => fs.writeFileSync(path.join(dir, `frame-${String(n).padStart(5, '0')}.png`), encodePng(img));
 
+/** The trained bot, or null with a printed reason: the advisor then runs on the rules + EV model alone. */
+function tryLoadBot() {
+  try {
+    const bot = loadBot();
+    console.log(`Trained bot loaded (${new Intl.NumberFormat('en').format(bot.iterations)} iterations).`);
+    return bot;
+  } catch (err) {
+    console.log(`Trained bot not loaded (${err.message}): using the rules + EV model only.`);
+    return null;
+  }
+}
+
 async function runOnce(file, opts) {
-  const analyzer = new Analyzer({position: opts.position, profile: opts.profile, bb: opts.bb});
+  const analyzer = new Analyzer({position: opts.position, profile: opts.profile, bb: opts.bb}, tryLoadBot());
   const img = prepareFrame(decodePngBuffer(fs.readFileSync(file)), {trimTop: opts.trimTop});
   analyzer.analyze(img);
   const state = analyzer.analyze(img) || analyzer.state; // a reading is confirmed on the second look
@@ -61,7 +74,7 @@ async function runOnce(file, opts) {
 }
 
 async function runLive(opts) {
-  const analyzer = new Analyzer({position: opts.position, profile: opts.profile, bb: opts.bb});
+  const analyzer = new Analyzer({position: opts.position, profile: opts.profile, bb: opts.bb}, tryLoadBot());
   const {broadcast, url} = await startServer(analyzer, opts.port).catch((err) => {
     throw new Error(err.code === 'EADDRINUSE' ? `Port ${opts.port} is busy (is another mirror-advisor running?). Use --port.` : err.message);
   });

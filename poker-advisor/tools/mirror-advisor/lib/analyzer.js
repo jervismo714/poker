@@ -37,7 +37,8 @@ const handKey = (hole) => (hole.length === 2 && hole.every((c) => c.rank && c.su
 
 class Analyzer {
   /** `settings`: {position, profile, players, iterations}; position and profile can change live via `configure`. */
-  constructor(settings = {}) {
+  constructor(settings = {}, bot = null) {
+    this.bot = bot; // {blueprint, abstraction} from bot.js, or null: rules + EV only
     this.settings = {iterations: 5000, position: 'BTN', profile: 'normal', ...settings};
     for (const key of Object.keys(CHOICES)) this.settings[key] = checkSetting(key, this.settings[key]);
     this.state = WAITING;
@@ -80,7 +81,7 @@ class Analyzer {
   advance(read) {
     this.read = read;
     const spot = this.spotFor(read);
-    const key = JSON.stringify([spot.status, spot.shown, spot.reason, spot.inp, spot.assumptions, spot.opponents, Boolean(spot.heroTurn)]); // all of it: any change in the spot (a raise arriving) is re-advised
+    const key = JSON.stringify([spot.status, spot.shown, spot.reason, spot.inp, spot.assumptions, spot.opponents, spot.bot, Boolean(spot.heroTurn)]); // all of it: any change in the spot (a raise arriving) is re-advised
     if (key !== this.candidate) { this.candidate = key; return null; } // wait for a second matching frame
     if (key === this.stableKey) return null;
     this.stableKey = key;
@@ -124,7 +125,7 @@ class Analyzer {
   }
 
   publish(spot) {
-    const advice = spot.status === 'ready' ? advise(spot, this.settings) : null;
+    const advice = spot.status === 'ready' ? advise(spot, {...this.settings, bot: this.bot}) : null;
     this.state = {...summarize(spot, advice), problems: this.read ? diagnose(this.read) : [], at: Date.now()};
     return this.state;
   }

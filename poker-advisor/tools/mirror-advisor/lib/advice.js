@@ -3,6 +3,7 @@
 const C = require('../../../src/core.js');
 const Table = require('../../../src/table.js');
 const Seats = require('../../../src/seats.js');
+const Bot = require('../../../src/bot-adapter.js');
 
 const POSITIONS = ['UTG', 'UTG+1', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB'];
 const PROFILES = Object.keys(C.PROFILES);
@@ -23,6 +24,8 @@ const UNEXPLAINED_POT_BB = 2.5;
 const clamp = (x, lo, hi) => Math.min(Math.max(x, lo), hi);
 
 /** Position names for `players`, with the requested one if it exists there (else the button). */
+const heroBetOf = (seats) => ((seats.find((s) => s.hero) || {}).bet) || 0;
+
 function pickPosition(players, wanted) {
   const names = C.positionNames(players);
   const index = names.indexOf(wanted);
@@ -42,6 +45,24 @@ function opponentList(seats, actions) {
   const out = [];
   seats.forEach((s, i) => { if (!s.hero && actions[i]) out.push({n: out.length + 1, action: actions[i].action, amount: actions[i].amount || 0, certainty: actions[i].certainty || 'read', checked: Boolean(actions[i].checked)}); });
   return out;
+}
+
+/**
+ * What the trained bot needs from a preflop table (see bot-adapter.js): hero's seat from the dealer button, each
+ * opponent's tracked action and position, and the stacks still in play in big blinds. Null when no button was read.
+ */
+function botTable(seats, actions, size, heroStack, heroBet) {
+  const positions = size ? Seats.seatPositions(seats, size) : null;
+  const heroIndex = seats.findIndex((s) => s.hero);
+  if (!positions || heroIndex < 0 || !actions) return null;
+  const opps = [], stacks = [heroStack + heroBet];
+  seats.forEach((s, i) => {
+    if (s.hero) return;
+    const a = actions[i];
+    opps.push({pos: positions[i], action: a.action, amount: a.amount || 0, certainty: a.certainty});
+    if (a.action !== 'fold') stacks.push(s.stack + (s.bet || 0)); // chips behind plus the bet in front
+  });
+  return {players: seats.length, posIndex: positions[heroIndex], fromButton: true, heroBet, stacks, opps};
 }
 
 /**
@@ -102,7 +123,9 @@ function buildSpot(scan, amounts, seats, opts = {}, actions, size = null) {
       return {status: 'partial', reason: `The pot is ${potBB} BB but only ${+inFront.toFixed(1)} BB of chips were read in front of players, so a bet or raise was missed and the advice would be a guess.${turn ? ' It is your turn.' : ''}`, shown, heroTurn: turn, opponents: oppList};
     }
     const {opps, ...facing} = derived || {facing: 'none'};
-    return {status: 'ready', kind: 'preflop', position: {name: pos.name, fromButton: seen !== null}, inp: {...common, players, posIndex: pos.index, bb: 1, stack, ...facing}, assumptions, shown, opponents: oppList, heroTurn: turn};
+    const heroBet = heroBetOf(seats);
+    const bot = seen !== null && heroStack !== null && actions ? botTable(seats, actions, size, heroStack, heroBet) : null;
+    return {status: 'ready', kind: 'preflop', position: {name: pos.name, fromButton: seen !== null}, inp: {...common, players, posIndex: pos.index, bb: 1, stack, ...facing}, assumptions, shown, opponents: oppList, heroTurn: turn, bot};
   }
 
   let pot = BB_ONLY(amounts.pot), toCallBB = toCall;
@@ -130,16 +153,26 @@ function buildSpot(scan, amounts, seats, opts = {}, actions, size = null) {
   return {status: 'ready', kind: 'postflop', inp, assumptions, shown, opponents: oppList, heroTurn: turn};
 }
 
-/** Runs the advisor's rules + Monte Carlo on a 'ready' spot. */
-function advise(spot, {iterations = 5000} = {}) {
+/** The bot's answer for a spot: in-domain advice or the reason it was not asked. `bot` is `{blueprint, abstraction}` (see bot.js). */
+function askBot(spot, bot) {
+  if (!bot) return {inDomain: false, reason: 'the trained bot file is not loaded.'};
+  if (spot.kind !== 'preflop') return {inDomain: false, reason: 'the mirror cannot see the betting before the flop, so the bot is only asked preflop here.'};
+  return Bot.adviseTable({...bot, hole: spot.inp.hole, board: [], table: spot.bot});
+}
+
+/** Runs the trained bot (when in its domain) or the advisor's rules, and the rules + EV model's numbers either way. */
+function advise(spot, {iterations = 5000, bot = null} = {}) {
   const inp = {...spot.inp, iterations};
+  const answer = askBot(spot, bot);
+  const botInfo = answer.inDomain ? {inDomain: true, mix: answer.mix, options: answer.options, line: answer.line} : {inDomain: false, reason: answer.reason};
   if (spot.kind === 'preflop') {
     const chart = C.preflopAdvice(inp);
-    const res = C.reconcilePreflop(inp, chart, C.preflopEVs(inp, chart)); // same headline as the web page
-    return {res, notes: C.preflopEquityNotes(inp), evs: C.preflopEVs(inp, res)};
+    const rules = C.reconcilePreflop(inp, chart, C.preflopEVs(inp, chart)); // same headline as the web page
+    const res = answer.inDomain ? Bot.asAdvice(answer, rules) : {...rules, source: 'rules'};
+    return {res, notes: C.preflopEquityNotes(inp), evs: C.preflopEVs(inp, res), bot: botInfo, rules: {headline: rules.headline, action: rules.action}};
   }
-  const res = C.postflopAdvice(inp);
-  return {res, notes: [], evs: C.postflopEVs(inp, res)};
+  const res = {...C.postflopAdvice(inp), source: 'rules'};
+  return {res, notes: [], evs: C.postflopEVs(inp, res), bot: botInfo, rules: {headline: res.headline, action: res.action}};
 }
 
 /** Plain summary for the overlay and the terminal. */
@@ -148,7 +181,7 @@ function summarize(spot, advice) {
   const {res, notes, evs} = advice;
   return {
     status: 'ready', street: spot.kind, shown: spot.shown, assumptions: spot.assumptions, position: spot.position || null,
-    action: res.action, headline: res.headline, opponents: spot.opponents || [], heroTurn: Boolean(spot.heroTurn),
+    action: res.action, headline: res.headline, source: res.source, bot: advice.bot, rules: advice.rules, opponents: spot.opponents || [], heroTurn: Boolean(spot.heroTurn),
     why: Array.isArray(res.why) ? res.why : [res.why].filter(Boolean),
     notes, ev: evs ? evs.rows.map((r) => ({label: r.label, bb: +(r.ev).toFixed(2), best: r.key === evs.baseline})) : [],
     sizes: evs && evs.sizes ? evs.sizes.map((r) => ({label: r.label, tag: r.tag, bb: +r.ev.toFixed(2), advised: !!r.advised})) : [],

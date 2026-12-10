@@ -37,6 +37,10 @@
   .ev[aria-expanded="true"] .more { display: block; }
   @keyframes pulse { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--c) 0%, transparent); } 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 28%, transparent); } }
   @media (prefers-reduced-motion: reduce) { .ev, .card { transition: none; animation: none !important; } }
+  #source { margin-top: 6px; font-size: 13px; font-weight: 700; color: var(--dim); } #source.bot { color: var(--good); }
+  #botmix .opt { display: grid; grid-template-columns: 1fr 44px; align-items: center; column-gap: 10px; margin-top: 6px; font-size: 13px; font-variant-numeric: tabular-nums; }
+  #botmix .opt.pick b { color: var(--good); } #botmix .bar { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: var(--card); overflow: hidden; }
+  #botmix .bar i { display: block; height: 100%; background: var(--dim); } #botmix .opt.pick .bar i { background: var(--good); } #botmix .opt span { text-align: right; }
   .row { display: flex; gap: 10px; margin-top: 14px; align-items: center; flex-wrap: wrap; }
   #seat { color: var(--dim); font-size: 13px; font-weight: 600; } #seat b { color: var(--text); }
   label { color: var(--dim); font-size: 13px; font-weight: 600; }
@@ -51,6 +55,8 @@
 <div id="cards" class="muted">—</div>
 <div id="turn">YOUR TURN</div>
 <div id="action"></div>
+<div id="source"></div>
+<div id="botmix"></div>
 <div id="msg" class="muted"></div>
 <ul id="why"></ul><div id="ev"></div><div id="sizes"></div>
 <div id="opps"></div>
@@ -99,9 +105,12 @@ function render({state: s, settings, frameAt: f, now}) {
   const ready = s.status === 'ready';
   $('turn').style.display = s.heroTurn ? 'block' : 'none';
   $('action').textContent = ready ? s.headline : ''; $('action').className = ready ? s.action.replace('-', '') : '';
+  const fromBot = ready && s.source === 'bot';
+  $('source').className = fromBot ? 'bot' : ''; $('source').textContent = !ready ? '' : fromBot ? 'Trained bot' : s.bot && s.bot.reason ? `EV model \u2014 trained bot off-domain here: ${s.bot.reason.replace(/\.$/, '')}` : 'EV model';
+  $('botmix').innerHTML = fromBot ? s.bot.options.map((o) => `<div class="opt${o.pick ? ' pick' : ''}"><b>${text(o.name)}${o.to ? ' ' + o.to + 'bb' : ''}</b><span>${Math.round(o.prob * 100)}%</span><div class="bar"><i style="width:${o.prob * 100}%"></i></div></div>`).join('') : '';
   $('msg').textContent = ready ? '' : s.message || '';
   $('why').innerHTML = ready ? [...s.why, ...s.notes].map((w) => `<li>${text(w)}</li>`).join('') : '';
-  const rec = ready ? (s.ev.find((r) => r.best) || {bb: 0}).bb : 0; // the advisor's pick (not always the top-EV row)
+  const rec = ready ? (s.ev.find((r) => r.best) || {bb: 0}).bb : 0; // the recommended play's EV (the bot's pick when it is in its domain) (not always the top-EV row)
   const open = new Set([...document.querySelectorAll('.ev[aria-expanded="true"]')].map((b) => b.dataset.label));
   $('ev').innerHTML = ready ? s.ev.map((r) => `<button type="button" class="ev ${actOf(r.label)} ${r.best ? 'best' : ''}" data-label="${text(r.label)}" aria-expanded="${open.has(r.label)}">` +
     `<b>${text(r.label)}</b><span class="val">${r.bb > 0 ? '+' : ''}${r.bb} BB</span>` +

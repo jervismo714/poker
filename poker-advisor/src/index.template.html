@@ -265,10 +265,11 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
 </script>
 <script>
 /*TRAINED*/
+/*BOT_ADAPTER*/
 </script>
 <script>
 (function () {
-  const C = PokerCore, T = PokerTrained;
+  const C = PokerCore, T = PokerTrained, A = PokerBotAdapter;
   /** "Dec 8, 22:07 CET": a moment in the reader's own time zone. */
   const localTime = (d) => d.toLocaleString([], {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short'});
   const stampEl = document.getElementById('tbStamp');
@@ -290,6 +291,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   const SEATS = ['BTN', 'SB', 'BB'];
   const bb = (chips, cfg) => +(chips / cfg.big_blind).toFixed(2);
   let blueprint = null, abstraction = null, loading = null, failed = null;
+  let primary = null, offReason = 'the trained bot is still loading'; // the bot's in-domain answer for the current spot, used by the advice below
   let line = '', last = null, lastPending = false, retried = false, seatKey = null;
 
   function load() {
@@ -299,7 +301,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       abstraction = T.makeAbstraction(bp.header, C.evaluate);
       $('tbMeta').textContent = bp.header.signed === false ? '(abstraction unverified)' : '';
     }).catch((e) => { failed = `Could not load the trained bot: ${e.message}.`; })
-      .then(() => { loading = null; if (last) refresh(last, lastPending); });
+      .then(() => { loading = null; if (last) refresh(last, lastPending); if (window.TrainedPanel.onReady) window.TrainedPanel.onReady(); });
   }
 
   function legal(game) { try { return T.describeActions(game); } catch (e) { return []; } }
@@ -322,30 +324,32 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     const hole = state.hole.filter((c) => c !== null);
     const board = state.board.filter((c) => c !== null);
     $('tbAdvice').innerHTML = '';
-    if (game.done) { $('tbTurn').textContent = 'Hand over.'; return; }
+    if (game.done) { $('tbTurn').textContent = 'Hand over.'; offReason = 'the hand is over in the bot\'s line'; return; }
     $('tbTurn').innerHTML = `Action on <b>${SEATS[game.toMove]}</b>${game.toMove === state.posIndex ? ' (you)' : ''}`;
-    if (game.toMove !== state.posIndex) return;
+    if (game.toMove !== state.posIndex) { offReason = 'it is not your turn in the line entered in the Trained bot box'; return; }
     if (hole.length < 2) { $('tbAdvice').innerHTML = '<div class="tbNote">Enter your cards to see the trained bot\'s mix.</div>'; return; }
-    const res = T.advise({ blueprint, abstraction, line, seat: state.posIndex, hole, board });
-    if (res.fallback) { $('tbAdvice').innerHTML = `<div class="tbNote">${res.fallback} Use the rules-based advice above.</div>`; return; }
+    const res = A.adviseLine({ blueprint, abstraction, line, seat: state.posIndex, hole, board, stacks: [state.stack / Math.max(state.bb, 1)] });
+    if (!res.inDomain) { offReason = res.reason.replace(/\.$/, ''); $('tbAdvice').innerHTML = `<div class="tbNote">${res.reason} Use the rules-based advice above.</div>`; return; }
+    primary = res;
     $('tbAdvice').innerHTML = res.options.map((o) => {
-      const size = o.to ? ` ${bb(o.to, cfg)}bb` : '';
-      return `<div class="tbOpt${o === res.pick ? ' pick' : ''}"><b>${o.name}${size}</b>` +
+      const size = o.to ? ` ${o.to}bb` : '';
+      return `<div class="tbOpt${o.pick ? ' pick' : ''}"><b>${o.name}${size}</b>` +
         `<div class="bar"><i style="width:${o.prob * 100}%"></i></div><span>${Math.round(o.prob * 100)}%</span></div>`;
-    }).join('') + '<div class="tbNote">The bot picks at random using these odds, so the highlighted action is only the most likely one.</div>';
+    }).join('') + '<div class="tbNote">The bot picks at random using these odds, so the highlighted action is only the most likely one. The advice above follows it while it applies.</div>';
   }
 
   /** `pending`: a scan waits for Apply, so the hand shown is not the one to advise on yet. */
   function refresh(state, pending = false) {
-    last = state; lastPending = pending;
+    last = state; lastPending = pending; primary = null; offReason = 'the trained bot is still loading';
     const key = `${state.players}:${state.posIndex}`;
     if (seatKey !== null && key !== seatKey) line = '';
     seatKey = key;
-    if (pending) { $('tbMsg').textContent = 'Press Apply to use the scanned cards.'; $('tbBody').classList.add('hidden'); return; }
+    if (pending) { offReason = 'a scan is waiting for Apply'; $('tbMsg').textContent = 'Press Apply to use the scanned cards.'; $('tbBody').classList.add('hidden'); return; }
     const why = T.applicability({ players: +state.players, bb: state.bb, stack: state.stack }, blueprint ? blueprint.header.cfg.players : 3);
     $('tbMsg').textContent = why || (failed || (blueprint ? '' : 'Loading the trained bot (3 MB)…'));
     $('tbBody').classList.toggle('hidden', !!why || !blueprint);
-    if (why) return;
+    if (why) { offReason = why.replace(/^The trained bot /, '').replace(/\.$/, ''); return; }
+    if (failed) offReason = 'the trained bot could not be loaded';
     if (failed) { if (retried) return; retried = true; failed = null; }
     if (!blueprint) return load();
     const cfg = blueprint.header.cfg;
@@ -355,16 +359,18 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       `<button data-a="${o.label}">${o.name}${o.to ? ' ' + bb(o.to, cfg) + 'bb' : ''}</button>`).join('');
   }
 
-  $('tbActions').onclick = (e) => { if (e.target.dataset.a) { line += e.target.dataset.a; refresh(last); } };
-  $('tbUndo').onclick = () => { line = line.slice(0, -1); refresh(last); };
-  $('tbClear').onclick = () => { line = ''; refresh(last); };
+  /** The entered line changed: redraw the panel and let the advice above follow it. */
+  const lineChanged = () => { refresh(last); if (window.TrainedPanel.onReady) window.TrainedPanel.onReady(); };
+  $('tbActions').onclick = (e) => { if (e.target.dataset.a) { line += e.target.dataset.a; lineChanged(); } };
+  $('tbUndo').onclick = () => { line = line.slice(0, -1); lineChanged(); };
+  $('tbClear').onclick = () => { line = ''; lineChanged(); };
   $('newHand').addEventListener('click', () => { line = ''; });
-  window.TrainedPanel = { refresh };
+  window.TrainedPanel = { refresh, answer: () => primary, reason: () => offReason, onReady: null };
 })();
 </script>
 <script>
 (function () {
-  const C = PokerCore;
+  const C = PokerCore, A = PokerBotAdapter;
   const $ = (id) => document.getElementById(id);
   const SUIT_SYM = { c: '♣', d: '♦', h: '♥', s: '♠' };
   // Amounts are counted in big blinds by default (bb = 1), the way most mobile tables show them.
@@ -519,6 +525,14 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   };
 
   // ---- advice
+  /** The trained bot's pick when it applies to this spot (see bot-adapter.js), else the rules' advice; the EV rows price whichever it is. */
+  function followBot(rules) {
+    const answer = window.TrainedPanel && TrainedPanel.answer();
+    return answer ? A.asAdvice(answer, rules) : { ...rules, source: 'rules' };
+  }
+
+  if (window.TrainedPanel) TrainedPanel.onReady = () => update(); // the bot finished loading: advise again with it
+
   function update() {
     syncInputs();
     if (seatOpen !== null && !seatSyncing) syncSeatAmount();
@@ -548,9 +562,10 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
         evs = C.preflopEVs(inp, res);
         const fixed = C.reconcilePreflop(inp, res, evs);
         if (fixed !== res) { res = fixed; evs = C.preflopEVs(inp, res); }
+        res = followBot(res); evs = C.preflopEVs(inp, res);
       } else {
         const inp = { ...common, board, opponents: clampInt(state.opps, 1, 9), pot: state.potIncl ? Math.max(state.pot, state.toCall, 0) : Math.max(state.pot, 0) + Math.max(state.toCall, 0), toCall: Math.max(state.toCall, 0), stack: Math.max(state.stack, 1), preflopRaised: state.raised };
-        res = C.postflopAdvice(inp);
+        res = followBot(C.postflopAdvice(inp));
         evs = C.postflopEVs(inp, res);
       }
       if (mine === token) show(res, notes, evs);
@@ -587,7 +602,9 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   function show(res, notes, evs) {
     renderEV(evs);
     $('headline').textContent = res.headline; $('headline').className = 'act-' + res.action; $('result').dataset.act = res.action;
-    $('sub').textContent = res.sizing || '';
+    const offBot = window.TrainedPanel && !TrainedPanel.answer() && !TrainedPanel.reason().includes('loading');
+    $('sub').textContent = res.source === 'bot' ? 'Trained bot' : offBot ? `EV model \u2014 trained bot off-domain here: ${TrainedPanel.reason()}` : res.sizing || '';
+    if (res.source !== 'bot' && offBot && res.sizing) $('sub').textContent += `. ${res.sizing}`;
     const stats = res.street === 'postflop'
       ? [[(res.equity * 100).toFixed(0) + '%', 'your equity'], [res.needed ? (res.needed * 100).toFixed(0) + '%' : '–', 'needed to call'], [res.hand.split(' + ')[0], 'hand']]
       : [[res.handClass, 'hand'], ['top ' + (res.pct < 10 ? res.pct.toFixed(1) : Math.round(res.pct)) + '%', 'of all hands'], [res.action, 'action']];

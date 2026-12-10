@@ -232,7 +232,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       <li>Stack depth changes open and re-raise sizes, calling ranges and the postflop jam threshold (stack-to-pot ratio). It ignores position postflop and player history. Treat it as a second opinion, not an oracle.</li>
     </ul>
   </details>
-<footer id="built" data-built="2026-12-09T21:32Z"></footer>
+<footer id="built" data-built="2026-12-09T22:50Z"></footer>
 <footer><a href="../../dashboard/">Training dashboard →</a></footer>
 </main>
 <div class="sheet hidden" id="cardSheet" role="dialog" aria-modal="true" aria-label="Pick a card"><div class="padCard cardCard">
@@ -2013,15 +2013,24 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
    * The hero's position index in `C.positionNames(seats.length)` from the dealer button: seats are taken clockwise
    * around the table centre. Null when the hero or the button is not among the seats.
    */
-  function heroPositionIndex(seats, {width, height}) {
+  function heroPositionIndex(seats, size) {
+    const hero = seats.findIndex((s) => s.hero);
+    const positions = seatPositions(seats, size);
+    return positions && hero >= 0 ? positions[hero] : null;
+  }
+
+  /**
+   * Every seat's position index in `C.positionNames(seats.length)`, in the order of `seats`, from the dealer button
+   * (clockwise around the table centre). Null when the button is not among the seats.
+   */
+  function seatPositions(seats, {width, height}) {
     const n = seats.length;
-    const dealerSeat = seats.find((s) => s.dealer), hero = seats.find((s) => s.hero);
-    if (n < 2 || !dealerSeat || !hero) return null;
-    if (n === 2) return dealerSeat === hero ? 0 : 1;
+    const dealerSeat = seats.find((s) => s.dealer);
+    if (n < 2 || !dealerSeat) return null;
+    if (n === 2) return seats.map((s) => (s === dealerSeat ? 0 : 1));
     const angle = (s) => Math.atan2((s.y - TABLE_CENTRE_Y) * height, (s.x - 0.5) * width); // screen y points down: increasing = clockwise
     const ring = [...seats].sort((a, b) => angle(a) - angle(b));
-    const steps = (ring.indexOf(hero) - ring.indexOf(dealerSeat) + n) % n; // 0 = BTN, 1 = SB, 2 = BB, 3 = UTG ...
-    return (n - 3 + steps) % n;
+    return seats.map((s) => (n - 3 + (ring.indexOf(s) - ring.indexOf(dealerSeat) + n) % n) % n); // steps from the button: 0 = BTN, 1 = SB, 2 = BB, 3 = UTG ...
   }
 
   // --- Seats ---------------------------------------------------------------
@@ -2085,7 +2094,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     return seats;
   }
 
-  return {readSeats, chipLabels, readChipLabel, readDealerButton, heroPositionIndex};
+  return {readSeats, chipLabels, readChipLabel, readDealerButton, heroPositionIndex, seatPositions};
 });
 
 /*
@@ -2502,10 +2511,169 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   };
 });
 
+/*
+ * Adapter between the advisor and the trained bot (src/trained.js): decides whether the bot's blueprint
+ * applies to a spot, turns what a table shows into the bot's betting line, and phrases its answer.
+ *
+ * The blueprint is a 3-handed, ~100bb game with a coarse action set (two raise sizes per street). It is
+ * only asked when the spot is inside that game: exactly 3 players, every live stack within STACK_BAND, and a
+ * betting line that maps onto the bot's tree. Anything else returns `{inDomain: false, reason}` so the caller
+ * can fall back to the rules + EV model and say why. Pure functions, no DOM, no Node-only modules.
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./trained.js'));
+  else root.PokerBotAdapter = factory(root.PokerTrained);
+})(typeof self !== 'undefined' ? self : this, function (T) {
+  'use strict';
+
+  const FOLD = 'f', CALL = 'c';
+  const RAISE_TOLERANCE = 1.35; // a seen raise maps onto the bot's nearest size only within this ratio either way
+  const BLIND_POSTED = [0, 0.5, 1]; // BTN, SB, BB in a 3-handed game, in big blinds
+  const STREETS = ['preflop', 'flop', 'turn', 'river'];
+
+  const off = (reason) => ({ inDomain: false, reason });
+  const toBB = (chips, cfg) => chips / cfg.big_blind;
+  const round1 = (x) => +x.toFixed(1);
+
+  /** Why the bot's game does not fit these stacks (big blinds, hero first), or null. */
+  function stackReason(stacksBB) {
+    if (stacksBB.some((s) => !Number.isFinite(s))) return 'a stack was not read';
+    const [lo, hi] = T.STACK_BAND;
+    const bad = stacksBB.find((s) => s < lo || s > hi);
+    return bad === undefined ? null : `stacks are about ${Math.round(bad)}bb, the bot plays ${lo}-${hi}bb`;
+  }
+
+  /** Bot raise label nearest (in ratio) to a raise to `toBBs` big blinds; `{label}` or `{reason}`. */
+  function mapRaise(game, toBBs) {
+    const targets = game.raiseTargets();
+    if (!targets.length) return { reason: 'a raise the bot would not allow here' };
+    const want = toBBs * game.cfg.big_blind;
+    const [label, target] = targets.reduce((best, t) => (Math.abs(Math.log(want / t[1])) < Math.abs(Math.log(want / best[1])) ? t : best));
+    const ratio = Math.max(want / target, target / want);
+    if (ratio > RAISE_TOLERANCE) {
+      return { reason: `a raise to ${round1(toBBs)}bb is not close to the bot's sizes (${targets.map((t) => round1(toBB(t[1], game.cfg)) + 'bb').join(', ')})` };
+    }
+    return { label, to: target };
+  }
+
+  /**
+   * The bot's preflop line from what the table shows, for hero's first decision.
+   * `{players, posIndex, heroBet, opps}`: `posIndex` is hero's seat (0 BTN, 1 SB, 2 BB); `opps` is
+   * `[{pos, action, amount, certainty}]` with the tracker's actions (fold, in, call, raise, allin) and bets in big blinds.
+   * Returns `{ok: true, line, game, mapped}` or `{ok: false, reason}`.
+   */
+  function preflopLine(cfg, { players, posIndex, heroBet = 0, opps }) {
+    const fail = (reason) => ({ ok: false, reason });
+    if (players !== cfg.players) return fail(`the bot only plays ${cfg.players}-handed`);
+    if (!(posIndex >= 0 && posIndex < players) || opps.length !== players - 1) return fail('the seats were not read');
+    if (heroBet > BLIND_POSTED[posIndex] + 0.01) return fail('you have already put chips in beyond your blind');
+    if (opps.some((o) => o.certainty !== 'read')) return fail('an opponent\'s action is a guess, not a reading');
+    const byPos = [...opps].sort((a, b) => a.pos - b.pos);
+    const behind = byPos.filter((o) => o.pos > posIndex);
+    if (behind.some((o) => o.action !== 'in')) return fail('someone behind you has already acted, so this is not your first decision');
+
+    let game = new T.Game(cfg), line = '';
+    const mapped = [];
+    for (const opp of byPos.filter((o) => o.pos < posIndex)) {
+      if (game.done || game.toMove !== opp.pos) return fail('the betting order does not fit the bot\'s game');
+      const raised = game.top > cfg.big_blind;
+      let label;
+      if (opp.action === 'fold') label = FOLD;
+      else if (opp.action === 'in' && !raised) label = CALL; // a limp: 1bb chips read as blinds
+      else if (opp.action === 'call' && raised) {
+        if (Math.max(opp.amount / toBB(game.top, cfg), toBB(game.top, cfg) / opp.amount) > RAISE_TOLERANCE) return fail('a call that does not match the raise');
+        label = CALL;
+      } else if (opp.action === 'raise' || opp.action === 'allin') {
+        const found = mapRaise(game, opp.amount);
+        if (found.reason) return fail(found.reason);
+        label = found.label;
+        mapped.push({ pos: opp.pos, observed: opp.amount, label, to: toBB(found.to, cfg) });
+      } else return fail('the order of the opponents\' actions cannot be read from the table');
+      if (!game.legalActions().includes(label)) return fail('an action the bot\'s game does not allow');
+      game = game.apply(label);
+      line += label;
+    }
+    if (game.done) return fail('everyone folded: there is no decision');
+    if (game.street !== 0 || game.toMove !== posIndex) return fail('the action is not on you after those moves');
+    return { ok: true, line, game, mapped };
+  }
+
+  /** Action class the advisor's EV model and page styling use. */
+  function actionClass(option, toCall) {
+    if (option.label === 'f') return 'FOLD';
+    if (option.label === 'c') return toCall > 0 ? 'CALL' : 'CHECK';
+    return option.label === 'a' ? 'ALL-IN' : 'RAISE';
+  }
+
+  /**
+   * The bot's mix for hero on an already-known `line`, as the advisor shows it:
+   * `{inDomain: true, line, options: [{label, name, to, prob, action, pick}], pick, action, amount, headline, mix}`
+   * (amounts in big blinds) or `{inDomain: false, reason}`. `stacks` are effective stacks in big blinds.
+   */
+  function adviseLine({ blueprint, abstraction, line, seat, hole, board, stacks }) {
+    const cfg = blueprint.header.cfg;
+    const why = stackReason(stacks);
+    if (why) return off(`${why}.`);
+    const res = T.advise({ blueprint, abstraction, line, seat, hole, board });
+    if (res.fallback) return off(res.fallback);
+    const toCall = res.game.top - res.game.bets[seat];
+    const fracs = new Map(res.game.street === 0 ? cfg.preflop_sizes : cfg.postflop_sizes);
+    const options = res.options.map((o) => ({
+      label: o.label, frac: fracs.get(o.label) ?? null, name: o.name, to: o.to === null || o.to === undefined ? null : round1(toBB(o.to, cfg)), prob: o.prob,
+      action: actionClass(o, toCall), pick: o === res.pick,
+    }));
+    const pick = options.find((o) => o.pick);
+    const mix = options.filter((o) => o.prob >= 0.05).sort((a, b) => b.prob - a.prob)
+      .map((o) => `${o.name}${o.to ? ` ${o.to}bb` : ''} ${Math.round(o.prob * 100)}%`).join(' · ');
+    const size = pick.to ? ` ${pick.to}bb` : '';
+    const headline = pick.prob >= 0.6 ? `${pick.name}${size}` : `${pick.name}${size} (mixed: ${Math.round(pick.prob * 100)}%)`;
+    return { inDomain: true, line, street: STREETS[res.game.street], facing: toCall > 0, options, pick, action: pick.action, amount: pick.to, headline, mix };
+  }
+
+  /**
+   * The bot's answer in the shape of the rules' result (`rules` is core's preflopAdvice / postflopAdvice answer for the
+   * same spot), so the EV model prices the bot's action and size and the page shows it like any other advice.
+   * The rules' own headline is kept in `why` when it names a different kind of action.
+   */
+  function asAdvice(answer, rules) {
+    const postflop = rules.street === 'postflop';
+    const { pick } = answer;
+    const why = [`Trained bot (3-handed, about 100bb): ${answer.mix}.`];
+    if (answer.mapped && answer.mapped.length) {
+      why.push(`Raise seen to ${answer.mapped.map((m) => `${m.observed}bb read as the bot's ${+m.to.toFixed(2)}bb size`).join(', ')}.`);
+    }
+    if (rules.action !== pick.action) why.push(`The rules + EV model would ${String(rules.headline).toLowerCase()}.`);
+    const { evOverride, ...base } = rules;
+    const bet = postflop && pick.action === 'RAISE' && !answer.facing;
+    return {
+      ...base, action: bet ? 'BET' : pick.action, amount: pick.to ?? undefined, headline: answer.headline, why, source: 'bot',
+      ...(postflop ? { sizing: '', betFrac: pick.frac || undefined } : {}),
+    };
+  }
+
+  /**
+   * The mirror's entry point: hero's first preflop decision read off the table.
+   * `table`: `{players, posIndex, fromButton, heroBet, stacks, opps}` (see preflopLine), `hole` card ints.
+   */
+  function adviseTable({ blueprint, abstraction, hole, board, table }) {
+    if (!blueprint || !abstraction) return off('the trained bot is not loaded.');
+    if (!table) return off('the table was not read.');
+    if (board.length) return off('the mirror cannot see the betting before the flop, so the bot is only asked preflop here.');
+    if (!table.fromButton) return off('your seat was not read from the dealer button.');
+    const cfg = blueprint.header.cfg;
+    const built = preflopLine(cfg, table);
+    if (!built.ok) return off(`${built.reason}.`);
+    const result = adviseLine({ blueprint, abstraction, line: built.line, seat: table.posIndex, hole, board, stacks: table.stacks });
+    return result.inDomain ? { ...result, mapped: built.mapped } : result;
+  }
+
+  return { preflopLine, adviseLine, adviseTable, asAdvice, mapRaise, stackReason, RAISE_TOLERANCE };
+});
+
 </script>
 <script>
 (function () {
-  const C = PokerCore, T = PokerTrained;
+  const C = PokerCore, T = PokerTrained, A = PokerBotAdapter;
   /** "Dec 8, 22:07 CET": a moment in the reader's own time zone. */
   const localTime = (d) => d.toLocaleString([], {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short'});
   const stampEl = document.getElementById('tbStamp');
@@ -2527,6 +2695,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   const SEATS = ['BTN', 'SB', 'BB'];
   const bb = (chips, cfg) => +(chips / cfg.big_blind).toFixed(2);
   let blueprint = null, abstraction = null, loading = null, failed = null;
+  let primary = null, offReason = 'the trained bot is still loading'; // the bot's in-domain answer for the current spot, used by the advice below
   let line = '', last = null, lastPending = false, retried = false, seatKey = null;
 
   function load() {
@@ -2536,7 +2705,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       abstraction = T.makeAbstraction(bp.header, C.evaluate);
       $('tbMeta').textContent = bp.header.signed === false ? '(abstraction unverified)' : '';
     }).catch((e) => { failed = `Could not load the trained bot: ${e.message}.`; })
-      .then(() => { loading = null; if (last) refresh(last, lastPending); });
+      .then(() => { loading = null; if (last) refresh(last, lastPending); if (window.TrainedPanel.onReady) window.TrainedPanel.onReady(); });
   }
 
   function legal(game) { try { return T.describeActions(game); } catch (e) { return []; } }
@@ -2559,30 +2728,32 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     const hole = state.hole.filter((c) => c !== null);
     const board = state.board.filter((c) => c !== null);
     $('tbAdvice').innerHTML = '';
-    if (game.done) { $('tbTurn').textContent = 'Hand over.'; return; }
+    if (game.done) { $('tbTurn').textContent = 'Hand over.'; offReason = 'the hand is over in the bot\'s line'; return; }
     $('tbTurn').innerHTML = `Action on <b>${SEATS[game.toMove]}</b>${game.toMove === state.posIndex ? ' (you)' : ''}`;
-    if (game.toMove !== state.posIndex) return;
+    if (game.toMove !== state.posIndex) { offReason = 'it is not your turn in the line entered in the Trained bot box'; return; }
     if (hole.length < 2) { $('tbAdvice').innerHTML = '<div class="tbNote">Enter your cards to see the trained bot\'s mix.</div>'; return; }
-    const res = T.advise({ blueprint, abstraction, line, seat: state.posIndex, hole, board });
-    if (res.fallback) { $('tbAdvice').innerHTML = `<div class="tbNote">${res.fallback} Use the rules-based advice above.</div>`; return; }
+    const res = A.adviseLine({ blueprint, abstraction, line, seat: state.posIndex, hole, board, stacks: [state.stack / Math.max(state.bb, 1)] });
+    if (!res.inDomain) { offReason = res.reason.replace(/\.$/, ''); $('tbAdvice').innerHTML = `<div class="tbNote">${res.reason} Use the rules-based advice above.</div>`; return; }
+    primary = res;
     $('tbAdvice').innerHTML = res.options.map((o) => {
-      const size = o.to ? ` ${bb(o.to, cfg)}bb` : '';
-      return `<div class="tbOpt${o === res.pick ? ' pick' : ''}"><b>${o.name}${size}</b>` +
+      const size = o.to ? ` ${o.to}bb` : '';
+      return `<div class="tbOpt${o.pick ? ' pick' : ''}"><b>${o.name}${size}</b>` +
         `<div class="bar"><i style="width:${o.prob * 100}%"></i></div><span>${Math.round(o.prob * 100)}%</span></div>`;
-    }).join('') + '<div class="tbNote">The bot picks at random using these odds, so the highlighted action is only the most likely one.</div>';
+    }).join('') + '<div class="tbNote">The bot picks at random using these odds, so the highlighted action is only the most likely one. The advice above follows it while it applies.</div>';
   }
 
   /** `pending`: a scan waits for Apply, so the hand shown is not the one to advise on yet. */
   function refresh(state, pending = false) {
-    last = state; lastPending = pending;
+    last = state; lastPending = pending; primary = null; offReason = 'the trained bot is still loading';
     const key = `${state.players}:${state.posIndex}`;
     if (seatKey !== null && key !== seatKey) line = '';
     seatKey = key;
-    if (pending) { $('tbMsg').textContent = 'Press Apply to use the scanned cards.'; $('tbBody').classList.add('hidden'); return; }
+    if (pending) { offReason = 'a scan is waiting for Apply'; $('tbMsg').textContent = 'Press Apply to use the scanned cards.'; $('tbBody').classList.add('hidden'); return; }
     const why = T.applicability({ players: +state.players, bb: state.bb, stack: state.stack }, blueprint ? blueprint.header.cfg.players : 3);
     $('tbMsg').textContent = why || (failed || (blueprint ? '' : 'Loading the trained bot (3 MB)…'));
     $('tbBody').classList.toggle('hidden', !!why || !blueprint);
-    if (why) return;
+    if (why) { offReason = why.replace(/^The trained bot /, '').replace(/\.$/, ''); return; }
+    if (failed) offReason = 'the trained bot could not be loaded';
     if (failed) { if (retried) return; retried = true; failed = null; }
     if (!blueprint) return load();
     const cfg = blueprint.header.cfg;
@@ -2592,16 +2763,18 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       `<button data-a="${o.label}">${o.name}${o.to ? ' ' + bb(o.to, cfg) + 'bb' : ''}</button>`).join('');
   }
 
-  $('tbActions').onclick = (e) => { if (e.target.dataset.a) { line += e.target.dataset.a; refresh(last); } };
-  $('tbUndo').onclick = () => { line = line.slice(0, -1); refresh(last); };
-  $('tbClear').onclick = () => { line = ''; refresh(last); };
+  /** The entered line changed: redraw the panel and let the advice above follow it. */
+  const lineChanged = () => { refresh(last); if (window.TrainedPanel.onReady) window.TrainedPanel.onReady(); };
+  $('tbActions').onclick = (e) => { if (e.target.dataset.a) { line += e.target.dataset.a; lineChanged(); } };
+  $('tbUndo').onclick = () => { line = line.slice(0, -1); lineChanged(); };
+  $('tbClear').onclick = () => { line = ''; lineChanged(); };
   $('newHand').addEventListener('click', () => { line = ''; });
-  window.TrainedPanel = { refresh };
+  window.TrainedPanel = { refresh, answer: () => primary, reason: () => offReason, onReady: null };
 })();
 </script>
 <script>
 (function () {
-  const C = PokerCore;
+  const C = PokerCore, A = PokerBotAdapter;
   const $ = (id) => document.getElementById(id);
   const SUIT_SYM = { c: '♣', d: '♦', h: '♥', s: '♠' };
   // Amounts are counted in big blinds by default (bb = 1), the way most mobile tables show them.
@@ -2756,6 +2929,14 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   };
 
   // ---- advice
+  /** The trained bot's pick when it applies to this spot (see bot-adapter.js), else the rules' advice; the EV rows price whichever it is. */
+  function followBot(rules) {
+    const answer = window.TrainedPanel && TrainedPanel.answer();
+    return answer ? A.asAdvice(answer, rules) : { ...rules, source: 'rules' };
+  }
+
+  if (window.TrainedPanel) TrainedPanel.onReady = () => update(); // the bot finished loading: advise again with it
+
   function update() {
     syncInputs();
     if (seatOpen !== null && !seatSyncing) syncSeatAmount();
@@ -2785,9 +2966,10 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
         evs = C.preflopEVs(inp, res);
         const fixed = C.reconcilePreflop(inp, res, evs);
         if (fixed !== res) { res = fixed; evs = C.preflopEVs(inp, res); }
+        res = followBot(res); evs = C.preflopEVs(inp, res);
       } else {
         const inp = { ...common, board, opponents: clampInt(state.opps, 1, 9), pot: state.potIncl ? Math.max(state.pot, state.toCall, 0) : Math.max(state.pot, 0) + Math.max(state.toCall, 0), toCall: Math.max(state.toCall, 0), stack: Math.max(state.stack, 1), preflopRaised: state.raised };
-        res = C.postflopAdvice(inp);
+        res = followBot(C.postflopAdvice(inp));
         evs = C.postflopEVs(inp, res);
       }
       if (mine === token) show(res, notes, evs);
@@ -2824,7 +3006,9 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   function show(res, notes, evs) {
     renderEV(evs);
     $('headline').textContent = res.headline; $('headline').className = 'act-' + res.action; $('result').dataset.act = res.action;
-    $('sub').textContent = res.sizing || '';
+    const offBot = window.TrainedPanel && !TrainedPanel.answer() && !TrainedPanel.reason().includes('loading');
+    $('sub').textContent = res.source === 'bot' ? 'Trained bot' : offBot ? `EV model \u2014 trained bot off-domain here: ${TrainedPanel.reason()}` : res.sizing || '';
+    if (res.source !== 'bot' && offBot && res.sizing) $('sub').textContent += `. ${res.sizing}`;
     const stats = res.street === 'postflop'
       ? [[(res.equity * 100).toFixed(0) + '%', 'your equity'], [res.needed ? (res.needed * 100).toFixed(0) + '%' : '–', 'needed to call'], [res.hand.split(' + ')[0], 'hand']]
       : [[res.handClass, 'hand'], ['top ' + (res.pct < 10 ? res.pct.toFixed(1) : Math.round(res.pct)) + '%', 'of all hands'], [res.action, 'action']];
