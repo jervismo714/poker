@@ -132,7 +132,7 @@ function buildSpot(scan, amounts, seats, opts = {}, actions, size = null) {
 
 /**
  * The hand after the hero folded: `scan.hole` is the last hand read before the cards went away. Not advice:
- * `{status: 'folded', inp}` for `foldedEquity`, or `{status: 'folded', inp: null}` when nobody is left to play against.
+ * `{status: 'folded', inp}` for `foldedEquity`, or a 'waiting' spot (no panel) when nobody is left to play against.
  */
 function buildFoldedSpot(scan, amounts, seats, opts = {}, actions, size = null) {
   const board = scan.board.filter((c) => c.rank || c.suit);
@@ -146,12 +146,13 @@ function buildFoldedSpot(scan, amounts, seats, opts = {}, actions, size = null) 
   const opponents = clamp(derived ? derived.opps : 0, 0, 9);
   if (!seats.length) assumptions.push('seats not read: nobody counted as still in');
   const pot = BB_ONLY(amounts.pot);
-  return {status: 'folded', shown, assumptions, opponents: seats.length && actions ? opponentList(seats, actions) : [], inp: opponents ? {hole: toInts(scan.hole), board: toInts(used), opponents, pot, profile: opts.profile || 'normal'} : null};
+  if (!opponents) return {status: 'waiting', reason: 'Hand over: nobody is left to play against (no folded-hand panel).', heroTurn: false};
+  return {status: 'folded', shown, assumptions, opponents: seats.length && actions ? opponentList(seats, actions) : [], inp: {hole: toInts(scan.hole), board: toInts(used), opponents, pot, profile: opts.profile || 'normal'}};
 }
 
 /** Equity of a folded hand against the opponents still in, each assumed to hold the profile's postflop range (bets are not used to narrow it). */
 function foldedEquity({hole, board, opponents, pot, profile}, {iterations = 5000, rng} = {}) {
-  const pct = C.PROFILES[profile].postflopRaised;
+  const pct = (typeof profile === 'object' ? profile : C.PROFILES[profile]).postflopRaised; // a name, or the profiler's read of the opponents
   const dead = C.deadMask([...hole, ...board]);
   const ranges = Array.from({length: opponents}, () => C.buildRange(pct, dead));
   const {equity, stderr} = C.equity({hole, board, ranges, iterations, rng});
@@ -176,7 +177,6 @@ function summarize(spot, advice) {
     const eq = advice;
     return {
       status: 'folded', shown: spot.shown, assumptions: spot.assumptions, opponents: spot.opponents || [], heroTurn: false,
-      message: 'No opponents left in the hand: nobody to compare your cards with.',
       ...(eq && {equity: +eq.equity.toFixed(3), margin: +(2 * eq.stderr).toFixed(3), rangePct: eq.pct, hand: eq.hand, players: spot.inp.opponents, pot: spot.inp.pot, share: eq.share === null ? null : +eq.share.toFixed(2)}),
     };
   }

@@ -380,12 +380,21 @@ test('Analyzer: a folded hand is re-estimated as the board runs out, and its equ
   assert.notStrictEqual(flop.equity, pre.equity);
 });
 
-test('folded spot: no opponents left says so, and there is never an action', () => {
+test('folded spot: no opponents left shows no panel, and never an action', () => {
   const seats = [seat({hero: true})];
   const spot = buildFoldedSpot({hole: [card('7', 's'), card('2', 'd')], board: []}, {pot: BB(3)}, seats, {}, [null]);
-  assert.strictEqual(spot.status, 'folded');
-  assert.strictEqual(spot.inp, null);
+  assert.strictEqual(spot.status, 'waiting');
   const state = summarize(spot, null);
-  assert.match(state.message, /No opponents left/);
+  assert.match(state.message, /nobody is left/);
   assert.strictEqual(state.action, undefined);
+});
+
+test('foldedEquity accepts a profile name or the profiler\'s profile object', () => {
+  const {foldedEquity} = require('../tools/mirror-advisor/lib/advice.js');
+  const C = require('../src/core.js');
+  const inp = {hole: [C.parseCard('As'), C.parseCard('Ah')], board: [], opponents: 2, pot: 6};
+  const byName = foldedEquity({...inp, profile: 'normal'}, {iterations: 300});
+  const byObject = foldedEquity({...inp, profile: {...C.PROFILES.tight}}, {iterations: 300});
+  assert.strictEqual(byName.pct, 20);
+  assert.strictEqual(byObject.pct, C.PROFILES.tight.postflopRaised);
 });
