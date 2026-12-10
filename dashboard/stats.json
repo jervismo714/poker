@@ -1,26 +1,14 @@
 {
  "host": {
-  "at": 1796926283.4498556,
+  "at": 1796926903.414869,
   "cores": 2,
-  "cpu_percent": 100.0,
+  "cpu_percent": 53.5,
   "memory_total_gb": 11.65,
-  "memory_used_gb": 1.68,
+  "memory_used_gb": 3.3,
   "swap_used_gb": 0.0,
-  "uptime_seconds": 148490
+  "uptime_seconds": 149110
  },
  "host_history": [
-  {
-   "at": 1796813260.0417097,
-   "cpu_percent": 50.25,
-   "memory_used_gb": 2.39,
-   "swap_used_gb": 0.0
-  },
-  {
-   "at": 1796813588.15693,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 4.9,
-   "swap_used_gb": 0.0
-  },
   {
    "at": 1796813897.0648844,
    "cpu_percent": 100.0,
@@ -1736,6 +1724,18 @@
    "cpu_percent": 100.0,
    "memory_used_gb": 1.68,
    "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796926593.619128,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 1.75,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796926903.414869,
+   "cpu_percent": 53.5,
+   "memory_used_gb": 3.3,
+   "swap_used_gb": 0.0
   }
  ],
  "now_running": [
@@ -1748,34 +1748,29 @@
    "phase": "Idle: no new shared bot to test yet",
    "service": "champion",
    "started_at": 1796922568.5071335,
-   "updated_at": 1796926230.6935997
+   "updated_at": 1796926892.495607
   },
   {
    "cores": 2,
-   "cpu_percent": 8,
+   "cpu_percent": 99,
    "detail": {
     "bot": 13
    },
    "phase": "Training an attacker to exploit the rules + EV bot: the slow part, can take hours",
    "service": "rulesets",
    "started_at": 1796918315.8423982,
-   "updated_at": 1796926241.6246004
+   "updated_at": 1796926843.9006078
   },
   {
    "cores": 2,
-   "cpu_percent": 191,
+   "cpu_percent": 69,
    "detail": {
-    "base_iterations": 12918100,
-    "minutes": 60.0,
-    "situations": 2745566,
-    "version": 28,
-    "warm_start": false,
-    "workers": 2
+    "version": 28
    },
-   "phase": "Training the 3-player bot: it plays practice hands against itself and improves (building on shared v28)",
+   "phase": "Merging everyone's contributions into the next shared bot",
    "service": "trainer",
-   "started_at": 1796923046.6467524,
-   "updated_at": 1796926230.4995968
+   "started_at": 1796926864.9736276,
+   "updated_at": 1796926891.296687
   }
  ],
  "pool": {
@@ -2178,5 +2173,5 @@
   ],
   "version": 28
  },
- "updated": "2026-12-10T18:11:23+00:00"
+ "updated": "2026-12-10T18:21:43+00:00"
 }
