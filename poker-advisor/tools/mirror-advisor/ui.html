@@ -69,7 +69,18 @@
   #frozen { color: var(--bad); font-weight: 600; margin-top: 8px; display: none; }
   #turn { display: none; margin: 8px 0 0; font-weight: 800; letter-spacing: .06em; font-size: 12px; color: #04130c; background: var(--good); border-radius: 999px; padding: 2px 12px; width: fit-content; }
   #stale { color: var(--warn); display: none; margin-top: 10px; font-weight: 600; }
+  #layout { display: block; }
+  #bot { margin-top: 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
+  #bot h2 { margin: 0; font-size: 15px; font-weight: 800; letter-spacing: -.01em; }
+  #bot .sub { color: var(--dim); font-size: 12.5px; margin: 2px 0 8px; }
+  #bot .opt { display: grid; grid-template-columns: 7.5em 1fr 3em; align-items: center; gap: 8px; margin: 5px 0; font-variant-numeric: tabular-nums; font-size: 14px; }
+  #bot .opt.pick b { color: var(--accent); }
+  #bot .bar { height: 8px; border-radius: 999px; background: #0e1a15; border: 1px solid var(--line); overflow: hidden; } #bot .bar i { display: block; height: 100%; background: var(--dim); } #bot .opt.pick .bar i { background: var(--accent); }
+  #bot .opt span { text-align: right; }
+  #bot p { margin: 8px 0 0; color: var(--dim); font-size: 13px; }
+  @media (min-width: 760px) { #layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 18px; align-items: start; } #bot { margin-top: 12px; position: sticky; top: 14px; } }
 </style></head><body>
+<div id="layout"><main id="main">
 <div id="cards" class="muted">—</div>
 <div id="turn">YOUR TURN</div>
 <div id="picker" role="dialog" aria-modal="true" aria-label="Pick a card"><div class="box"><div id="pickTitle" class="muted"></div><div class="grid" id="pickGrid"></div><div class="bar"><button type="button" id="pickUse">Use what was read</button><button type="button" id="pickCancel">Cancel</button></div></div></div>
@@ -88,6 +99,8 @@
   <label title="Only for tables that show chips instead of BB">1 BB = <input id="bb" type="number" min="1" step="any" placeholder="chips" style="width:4.5em"></label>
   <label>Opponents <select id="profile"><option>normal</option><option>tight</option><option>loose</option></select></label>
 </div>
+</main>
+<aside id="bot" hidden></aside></div>
 <div id="stale">Lost the helper connection. Is it still running?</div>
 <script>
 const $ = (id) => document.getElementById(id);
@@ -137,6 +150,15 @@ $('pickUse').onclick = () => sendCard(null);
 $('pickCancel').onclick = closePicker;
 $('picker').onclick = (e) => { if (e.target === $('picker')) closePicker(); };
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && picking) closePicker(); });
+/** The side panel: what the latest trained bot would do. Advisory; the rules + EV advice is the main answer. */
+function botHtml(b) {
+  const when = b.exportedAt ? new Date(b.exportedAt * 1000).toLocaleDateString([], {month: 'short', day: 'numeric'}) : '';
+  const its = b.iterations ? `${(b.iterations / 1e6).toFixed(1)}M iterations` : '';
+  const head = `<h2>Trained bot</h2><div class="sub">${text([its, when && 'updated ' + when, b.unverified && 'abstraction unverified'].filter(Boolean).join(' \u00b7 '))}<br>advisory \u2014 rules+EV is primary</div>`;
+  if (b.status !== 'pick') return `${head}<p>${text(b.message)}</p>`;
+  return head + b.options.map((o) => `<div class="opt${o.pick ? ' pick' : ''}"><b>${text(o.name)}${o.to ? ' ' + o.to + ' BB' : ''}</b><div class="bar"><i style="width:${Math.round(o.prob * 100)}%"></i></div><span>${Math.round(o.prob * 100)}%</span></div>`).join('') +
+    `<p>The bot picks at random using these odds, so the highlighted action is only the most likely one. 3-handed, ~100 BB, preflop only (as ${text(b.seat)}).</p>`;
+}
 function render({state: s, settings, frameAt: f, now}) {
   frameAt = f; skew = now ? Date.now() - now : 0;
   $('problems').innerHTML = (s.problems || []).map((p) => `<li>${text(p)}</li>`).join('');
@@ -172,6 +194,7 @@ function render({state: s, settings, frameAt: f, now}) {
     `<div class="size ${i === 0 ? 'top' : ''}"><span>${text(r.label)}<small>${text([r.tag, r.advised ? 'recommended' : i === 0 ? 'highest in this model' : ''].filter(Boolean).join(' \u00b7 '))}</small></span><b>${r.bb > 0 ? '+' : ''}${r.bb} BB</b></div>`).join('') + '</details>' : '';
   $('opps').innerHTML = ready || s.status === 'folded' ? oppsHtml(s.opponents || []) : '';
   if (!$('profiling').contains(document.activeElement)) $('profiling').innerHTML = profilingHtml(s.profiling, Array.isArray(s.profiling)); // not while a name is being typed
+  $('bot').hidden = !(ready && s.bot); $('bot').innerHTML = ready && s.bot ? botHtml(s.bot) : '';
   $('assume').textContent = ready && s.assumptions.length ? 'Assumed: ' + s.assumptions.join('; ') + '.' : '';
 }
 /** The panel for a hand the hero folded: clearly after the fact, never advice. */

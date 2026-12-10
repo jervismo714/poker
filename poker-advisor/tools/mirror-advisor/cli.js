@@ -15,6 +15,7 @@ const {OpponentProfiler} = require('./lib/profiler.js');
 const {ProfileStore} = require('./lib/profile-store.js');
 const {recognizeName} = require('./lib/ocr.js');
 const {onShutdown} = require('./lib/shutdown.js');
+const {loadBot} = require('./lib/bot.js');
 
 const HELP = `Usage: node tools/mirror-advisor/cli.js [options]
   --window TEXT     mirrored window to read: part of the app or window name (default: auto-detect QuickTime / AirPlay)
@@ -29,6 +30,7 @@ const HELP = `Usage: node tools/mirror-advisor/cli.js [options]
   --open            open the overlay page in an app-style window
   --save-frames DIR save every changed frame there as PNG (to turn a misread into a test fixture)
   --no-name-ocr     do not read opponents' names with macOS text recognition (the overlay then shows each name as a picture)
+  --no-bot          leave out the trained-bot side panel (it is loaded from dist/blueprint.mwb.gz)
   --no-profiling    do not track how each opponent plays (on by default; counts live only in memory and a temp file)
   --profile-hours N forget an opponent after N hours without seeing them (default 4)
   --keep-profiles   keep the opponent notes file when this program ends (default: deleted on exit)
@@ -37,7 +39,7 @@ const HELP = `Usage: node tools/mirror-advisor/cli.js [options]
 
 function parseArgs(argv) {
   const opts = {interval: 250, trimTop: 0, port: 8765, position: 'BTN', profile: 'normal'};
-  const flags = {'--list': 'list', '--open': 'open', '--no-profiling': 'noProfiling', '--no-name-ocr': 'noNameOcr', '--keep-profiles': 'keepProfiles', '--help': 'help', '-h': 'help'};
+  const flags = {'--list': 'list', '--open': 'open', '--no-profiling': 'noProfiling', '--no-bot': 'noBot', '--no-name-ocr': 'noNameOcr', '--keep-profiles': 'keepProfiles', '--help': 'help', '-h': 'help'};
   const values = {'--window': 'window', '--image': 'image', '--interval': 'interval', '--trim-top': 'trimTop',
     '--position': 'position', '--profile': 'profile', '--bb': 'bb', '--port': 'port', '--save-frames': 'saveFrames', '--profile-hours': 'profileHours', '--profile-file': 'profileFile'};
   for (let i = 0; i < argv.length; i++) {
@@ -65,11 +67,17 @@ const describe = (s) => (s.status === 'ready'
 const savePng = (dir, img, n) => fs.writeFileSync(path.join(dir, `frame-${String(n).padStart(5, '0')}.png`), encodePng(img));
 
 async function runOnce(file, opts) {
-  const analyzer = new Analyzer({position: opts.position, profile: opts.profile, bb: opts.bb});
+  const analyzer = new Analyzer({position: opts.position, profile: opts.profile, bb: opts.bb}, {bot: makeBot(opts)});
   const img = prepareFrame(decodePngBuffer(fs.readFileSync(file)), {trimTop: opts.trimTop});
   analyzer.analyze(img);
   const state = analyzer.analyze(img) || analyzer.state; // a reading is confirmed on the second look
   console.log(JSON.stringify(state, null, 2));
+}
+
+/** The trained bot for the side panel, or null when switched off or the blueprint cannot be read (the rest still works). */
+function makeBot(opts) {
+  if (opts.noBot) return null;
+  try { return loadBot(); } catch (err) { console.log(`Trained-bot panel off: ${err.message}`); return null; }
 }
 
 /** The opponent profiler for a live run (null when switched off): notes survive a crash within the time limit, not a clean exit. */
@@ -84,14 +92,14 @@ function makeProfiler(opts) {
 async function runLive(opts) {
   let broadcast = () => {};
   const analyzer = new Analyzer({position: opts.position, profile: opts.profile, bb: opts.bb},
-    {profiler: makeProfiler(opts), ocr: opts.noNameOcr ? null : recognizeName, onNames: () => broadcast(analyzer.refreshNames())});
+    {bot: makeBot(opts), profiler: makeProfiler(opts), ocr: opts.noNameOcr ? null : recognizeName, onNames: () => broadcast(analyzer.refreshNames())});
   const started = await startServer(analyzer, opts.port).catch((err) => {
     throw new Error(err.code === 'EADDRINUSE' ? `Port ${opts.port} is busy (is another mirror-advisor running?). Use --port.` : err.message);
   });
   const {url} = started;
   broadcast = started.broadcast;
   console.log(`Overlay: ${url}`);
-  if (opts.open) execFile('open', ['-na', 'Google Chrome', '--args', `--app=${url}`, '--window-size=380,520'], () => execFile('open', [url], () => {}));
+  if (opts.open) execFile('open', ['-na', 'Google Chrome', '--args', `--app=${url}`, '--window-size=780,560'], () => execFile('open', [url], () => {}));
   if (opts.saveFrames) fs.mkdirSync(opts.saveFrames, {recursive: true});
   let saved = 0;
   await runLoop({
