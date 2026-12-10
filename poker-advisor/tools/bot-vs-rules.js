@@ -4,7 +4,7 @@
 // the bot in each seat, the other two seats being the rules agent, then the reverse (rules agent in each seat
 // against two bots), so card luck cancels. Prints bb/100 for the bot with its standard error.
 //
-//   node tools/bot-vs-rules.js [--hands 2000] [--seed 1] [--bot dist/blueprint.mwb.gz] [--iterations 1200] [--json]
+//   node tools/bot-vs-rules.js [--hands 2000] [--seed 1] [--bot dist/blueprint.mwb.gz] [--iterations 1200] [--purify [0.1]] [--json]
 //
 // The rules agent maps the advisor's answer onto the nearest legal bot raise size, so both sides use the same tree.
 const path = require('path');
@@ -15,6 +15,9 @@ const {loadBot} = require('./mirror-advisor/lib/bot.js');
 const args = process.argv.slice(2);
 const opt = (name, fallback) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : fallback; };
 const HANDS = Number(opt('--hands', 2000)), SEED = Number(opt('--seed', 1));
+const purifyAt = args.indexOf('--purify');
+// Off unless asked; a bare `--purify` uses the default threshold. Off keeps old numbers comparable.
+const PURIFY = purifyAt < 0 ? 0 : (args[purifyAt + 1] && !args[purifyAt + 1].startsWith('--') ? Number(args[purifyAt + 1]) : T.DEFAULT_PURIFY);
 const bot = loadBot(opt('--bot', path.join(__dirname, '..', 'dist', 'blueprint.mwb.gz')));
 const cfg = bot.blueprint.header.cfg, BB = cfg.big_blind;
 const ITER = Number(opt('--iterations', 1200)), JSON_OUT = args.includes('--json');
@@ -29,7 +32,7 @@ const nearest = (game, wantChips) => {
 
 /** The bot's sampled action, or call/check when its blueprint has no row for the spot (counted). */
 function botAction(game, seat, hole, board, rand, stats) {
-  const res = T.advise({blueprint: bot.blueprint, abstraction: bot.abstraction, line: game.history, seat, hole, board});
+  const res = T.advise({blueprint: bot.blueprint, abstraction: bot.abstraction, line: game.history, seat, hole, board, purify: PURIFY});
   if (res.fallback) { stats.botMiss++; return 'c'; }
   let x = rand();
   for (const o of res.options) { x -= o.prob; if (x <= 0) return o.label; }
