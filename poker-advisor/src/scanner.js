@@ -118,11 +118,13 @@
       if (white(cx, y)) { top = y; gap = 0; } else gap++;
     }
     let left = run.x;
-    const probeY = Math.min(img.height - 1, top + Math.max(1, Math.round(run.w * 0.06)));
-    if (white(cx, probeY)) {
-      left = cx;
-      while (left - 1 > leftLimit && white(left - 1, probeY)) left--;
-      left = Math.min(left, run.x);
+    // Two probe rows: on a tilted card the lower one can hit the top of the rank glyph and stop short.
+    for (const f of [0.03, 0.06]) {
+      const probeY = Math.min(img.height - 1, top + Math.max(1, Math.round(run.w * f)));
+      if (!white(cx, probeY)) continue;
+      let x = cx;
+      while (x - 1 > leftLimit && white(x - 1, probeY)) x--;
+      left = Math.min(left, x);
     }
     return {x: left, y: top, w: run.x + run.w - left};
   }

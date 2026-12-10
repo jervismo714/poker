@@ -231,7 +231,8 @@
     const {width: w, height: h} = img;
     const box = clampBox(img, w * 0.34, h * 0.885, w * 0.64, h * 0.975);
     const {comps} = colourComponents(img, box, gold);
-    const anyGold = comps.some((c) => c.pixels.length >= 4);
+    // A sliver cut off by the box's left edge is the table rail, not a figure (a call amount is centred).
+    const anyGold = comps.some((c) => c.pixels.length >= 4 && c.x0 > 0);
     return {read: readRegion(img, box, gold), isCheck: !anyGold && readButtonWord(img, box) === 'Check'};
   }
 

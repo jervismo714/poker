@@ -107,3 +107,9 @@ test('hero position from the button: heads-up and clockwise rings', () => {
   assert.strictEqual(K.heroPositionIndex([{...hero, dealer: true}, left, right], size), 0); // hero on the button
   assert.strictEqual(K.heroPositionIndex([hero, left, right], size), null); // no button found
 });
+
+test('a sitting-out player (留座離桌 overlay) is out, not "card backs unclear"', () => {
+  const img = require('../src/png.js').decodePngBuffer(require('fs').readFileSync(require('path').join(__dirname, 'fixtures', 'mirror-clubgg-8-opponent-names.png')));
+  const seats = require('../src/seats.js').readSeats(img, require('../src/scanner.js').scan(img));
+  require('assert').deepStrictEqual(seats.filter((s) => s.backsUnclear), []);
+});
