@@ -367,10 +367,21 @@
   "cpu_seconds": 14726,
   "finished": "2026-12-10T20:08:28+00:00",
   "iterations": 390800,
-  "merged": null,
+  "merged": 31,
   "name": "contrib-v0029-mac-20261210T200727Z-60e5f1.ckpt.xz",
   "platform": "Darwin arm64, 8 cores",
   "train_seconds": 3682,
   "who": "mac"
+ },
+ {
+  "base_version": 30,
+  "cpu_seconds": 7504,
+  "finished": "2026-12-10T20:39:16+00:00",
+  "iterations": 352650,
+  "merged": 31,
+  "name": "contrib-v0030-oracle-20261210T203820Z-2e2fcb.ckpt.xz",
+  "platform": "Linux aarch64, 2 cores",
+  "train_seconds": 3752,
+  "who": "oracle"
  }
 ]
