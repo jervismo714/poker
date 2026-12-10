@@ -34,7 +34,7 @@ from .cards import parse_card
 from .game import ALL_IN, CALL, FOLD, Config, Deal, State
 from .translation import harmonic_weight_low
 
-PLAYERS = 6
+SUPPORTED_PLAYERS = (3, 6)  # three-max keeps the hands where only the button and blinds played
 POSITIONS = ("BTN", "SB", "BB", "UTG", "HJ", "CO")  # index = seat in game.py with six players
 STREETS = {"Flop": 1, "Turn": 2, "River": 3}
 _CARD = re.compile(r"^[2-9TJQKA][cdhs]$")
@@ -56,9 +56,9 @@ class Decision:
 class Shadow:
     """The real hand's chips in big blinds, kept beside the tree state so bet sizes translate as shares of the real pot."""
 
-    def __init__(self, stack_bb: float) -> None:
-        self.stack = stack_bb
-        self.bets = [0.0] * PLAYERS
+    def __init__(self, stack_bb: float, players: int) -> None:
+        self.stack, self.players = stack_bb, players
+        self.bets = [0.0] * players
         self.bets[1], self.bets[2] = 0.5, 1.0
         self.invested = list(self.bets)
 
@@ -86,7 +86,7 @@ class Shadow:
         self.put(seat, self.top)
 
     def next_street(self) -> None:
-        self.bets = [0.0] * PLAYERS
+        self.bets = [0.0] * self.players
 
 
 # -- action parsing -------------------------------------------------------------------------------------------------
@@ -99,7 +99,7 @@ def _preflop_action(token: str) -> tuple:
     raise Unusable("preflop token")
 
 
-def _preflop_line(line: str) -> list[tuple[int, tuple]]:
+def _preflop_line(line: str, players: int) -> list[tuple[int, tuple]]:
     tokens = [t for t in line.split("/") if t]
     if len(tokens) % 2:
         raise Unusable("preflop line")
@@ -107,7 +107,11 @@ def _preflop_line(line: str) -> list[tuple[int, tuple]]:
     for pos, act in zip(tokens[::2], tokens[1::2]):
         if pos not in POSITIONS:
             raise Unusable("preflop line")
-        out.append((POSITIONS.index(pos), _preflop_action(act)))
+        seat, action = POSITIONS.index(pos), _preflop_action(act)
+        if seat < players:
+            out.append((seat, action))
+        elif action != ("f",):  # a seat that is not at the table folding is the same hand
+            raise Unusable("outside the table size")
     return out
 
 
@@ -204,7 +208,7 @@ def _apply(state: State, shadow: Shadow, act: tuple, rng: random.Random | None) 
 def _start(cfg: Config, hero_seat: int, hole: tuple[int, int], board: tuple[int, ...]) -> tuple[State, Shadow]:
     holes = [(0, 1)] * cfg.players
     holes[hero_seat] = hole
-    return State(Deal(tuple(holes), board), cfg), Shadow(cfg.stack / cfg.big_blind)
+    return State(Deal(tuple(holes), board), cfg), Shadow(cfg.stack / cfg.big_blind, cfg.players)
 
 
 def _replay_preflop(state: State, shadow: Shadow, line: list[tuple[int, tuple]], rng, stop_at: int | None) -> State:
@@ -239,9 +243,11 @@ def _label(text: str) -> tuple:
 
 def preflop_decision(row: dict, cfg: Config, rng: random.Random) -> Decision:
     hero = POSITIONS.index(row["hero_pos"])
+    if hero >= cfg.players:
+        raise Unusable("outside the table size")
     holding = _cards(row["hero_holding"])
     state, shadow = _start(cfg, hero, (holding[0], holding[1]), ())
-    state = _replay_preflop(state, shadow, _preflop_line(row["prev_line"]), rng, hero)
+    state = _replay_preflop(state, shadow, _preflop_line(row["prev_line"], cfg.players), rng, hero)
     label = row["correct_decision"]
     act = ("f",) if label == "fold" else ("c",) if label == "call" else ("a",) if label == "allin" else _preflop_action(label)
     _, votes = _apply(state, shadow, act, None)
@@ -254,12 +260,12 @@ def postflop_decision(row: dict, cfg: Config, rng: random.Random, max_pot_drift:
     board = _cards(row["board_flop"]) + _cards(row["board_turn"]) + _cards(row["board_river"])
     if len(board) != 5:
         raise Unusable("board")
-    preflop = _preflop_line(row["preflop_action"])
+    preflop = _preflop_line(row["preflop_action"], cfg.players)
     state, shadow = _start(cfg, 0, (holding[0], holding[1]), board)  # hero seat is known only after the preflop replay
     state = _replay_preflop(state, shadow, preflop, rng, None)
     if state.street != 1 or len(state.active()) != 2:
         raise Unusable("not heads-up")
-    seats = sorted(state.active(), key=lambda s: (s - 1) % PLAYERS)  # postflop order: SB first, button last
+    seats = sorted(state.active(), key=lambda s: (s - 1) % cfg.players)  # postflop order: SB first, button last
     side_seat = {"OOP": seats[0], "IP": seats[1]}
     hero = side_seat[hero_side]
     state.deal.hole = tuple((holding[0], holding[1]) if s == hero else (0, 1) for s in range(cfg.players))
@@ -391,10 +397,13 @@ def main(argv: list[str] | None = None) -> None:
         p.add_argument("--max-pot-drift", type=float, default=2.0,
                        help="drop postflop rows whose translated pot is more than this factor above or below the real one")
         p.add_argument("--workers", type=int, default=4)
+    for p in sub.choices.values():
+        p.add_argument("--players", type=int, choices=SUPPORTED_PLAYERS, default=6,
+                       help="3 keeps only hands where UTG, HJ and CO all folded (the three-max game); default 6")
     sub.choices["build"].add_argument("--out", type=Path, default=Path("pokerbench-prior.json.gz"))
     sub.choices["check"].add_argument("--prior", type=Path, required=True)
     args = parser.parse_args(argv)
-    cfg = Config(players=PLAYERS)
+    cfg = Config(players=args.players)
     files = [(kind, _read(path, args.limit)) for kind, path in (("pre", args.preflop), ("post", args.postflop)) if path]
     if not files:
         parser.error("give --preflop and/or --postflop")
