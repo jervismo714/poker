@@ -79,3 +79,16 @@ def test_ps_cpu_time_formats_and_unavailable_wording():
     row = {"service": "trainer", "phase": "x", "detail": {}, "started_at": now, "updated_at": now, "cores": 8, "cpu_unavailable": True}
     assert "not measured" in monitor.now_running({"now_running": [row]}, now)
     assert status._tree_cpu_seconds_ps() is not None or True  # ps may be missing in a sandbox: only checks it does not raise
+
+
+def test_overview_leads_with_plain_verdict_and_hides_the_rest():
+    monitor = load_monitor()
+    now = time.time()
+    assert monitor.verdict({"mean": -33, "se": 12})[1] == "bad" and "Losing 33" in monitor.verdict({"mean": -33, "se": 12})[0]
+    assert monitor.verdict({"mean": 20, "se": 5})[1] == "good" and monitor.verdict({"mean": 3, "se": 12})[1] == ""
+    doc = {"updated": "2026-12-10T00:00:00+00:00", "pool": {"version": 7, "iterations": 7_000_000, "infosets": 2_000_000},
+           "strength": {}, "host": None, "host_history": [], "now_running": []}
+    compare = {"version": 7, "head_to_head": {"edge": {"mean": -33, "se": 12}, "hands": 6000}, "edge_history": []}
+    page = monitor.overview_tab(doc, now, compare)
+    order = [page.index(x) for x in ("How strong is the bot", "Losing 33 big blinds", "What is running now", "Behind the scenes")]
+    assert order == sorted(order) and '<details class="more">' in page and "<details class=\"more\" open" not in page
