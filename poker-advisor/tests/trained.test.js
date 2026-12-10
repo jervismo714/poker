@@ -106,3 +106,24 @@ test('purifyProbs drops tails, renormalises, and keeps the top action when the t
   assert.deepEqual(T.purifyProbs([0.2, 0.5, 0.3], 0), [0.2, 0.5, 0.3]);
   assert.deepEqual(T.purifyProbs([0.2, 0.5, 0.3], 0.9), [0, 1, 0]);
 });
+
+test('pseudo-harmonic weights: endpoints, and a bet midway in ratio is not a coin flip', () => {
+  assert.equal(T.harmonicWeightLow(0.5, 1, 0.5), 1);
+  assert.equal(T.harmonicWeightLow(0.5, 1, 1), 0);
+  const mid = T.harmonicWeightLow(0.5, 1, 0.75);
+  assert.ok(mid > 0.4 && mid < 0.5, `got ${mid}`); // (0.25*1.5)/(0.5*1.75) = 0.4286
+});
+
+test('translateRaise maps an off-tree raise onto the bracketing tree sizes only', () => {
+  const game = new T.Game(cfg).apply('c').apply('c'); // button and small blind limp; big blind to act, nothing to raise yet
+  const targets = game.raiseTargets();
+  assert.ok(targets.length >= 2);
+  const base = game.pot + game.top - game.bets[game.toMove];
+  const to = (f) => Math.round(game.top + f * base);
+  const labels = new Set(targets.map(([l]) => l));
+  const seen = new Set();
+  for (let i = 0; i < 200; i++) seen.add(T.translateRaise(game, to(0.9), () => i / 200));
+  assert.ok([...seen].every((l) => labels.has(l)));
+  assert.equal(T.translateRaise(game, 1, () => 0.5), targets[0][0], 'below the smallest size reads as the smallest');
+  assert.equal(T.translateRaise(game, 10 ** 9, () => 0.5), targets[targets.length - 1][0]);
+});

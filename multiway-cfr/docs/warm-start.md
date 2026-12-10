@@ -51,3 +51,9 @@ Score a blueprint with `node poker-advisor/tools/bot-vs-rules.js --purify [thres
 probabilities below the threshold are zeroed and the rest renormalised, which cuts the noise of CFR's tails. Off unless asked,
 so older numbers stay comparable; a bare `--purify` uses 0.2 (`DEFAULT_PURIFY`). In Python, `StrategyAgent(purify_below=T)`.
 Measured on the 144k-iteration warm-start blueprint with the low-variance harness, 8,000 deals, bb/100 bot minus rules + EV (±7): none -47.2, 0.1 -23.7, 0.15 -25.7, 0.2 -16.8, 0.3 -14.3. The rules agent is fixed, so larger thresholds (closer to always playing the top action) look better here than they would against an opponent that adapts; 0.2 is the default.
+
+## Off-tree bet sizes
+A bet the tree does not contain is read as one of the two bracketing tree sizes, picked at random with pseudo-harmonic weights
+(`multiway_cfr/translation.py`; JS port `trained.translateRaise`), instead of snapping to the nearest. `adversaries.match_offtree(..., translation="nearest")`
+gives the old reading. Against the scripted sizers (not adaptive) the two score alike: 144k-iteration blueprint, 16,000 hands each,
+nearest +13.1 ± 8.8, harmonic +15.1 ± 8.9 bb/100. The gain is protection against an opponent who tunes sizes to the snap points.

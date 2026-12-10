@@ -4,8 +4,8 @@
   plays the target strategy unchanged. The result is a lower bound on how exploitable the target is (more
   iterations can only find more), so a higher attacker score is a worse result for the target.
 * ``match_offtree`` plays the target against bots that raise to sizes outside the abstraction (a third of the
-  pot, two thirds, overbets). The target sees each such raise through the nearest size it knows, the same
-  translation a real table would force on it.
+  pot, two thirds, overbets). The target sees each such raise through pseudo-harmonic translation onto
+  the sizes it knows (``translation="nearest"`` gives the old snap-to-nearest reading).
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ import random
 from .agent import StrategyAgent, hand_equity, pot_odds_action
 from .bots import Policy
 from .evaluate import final_utilities, summarise
+from .translation import translate_size
 from .game import ALL_IN, CALL, FOLD, Config, Deal, State, initial_state
 from .table import NodeTable
 
@@ -117,13 +118,21 @@ def offtree_config(cfg: Config) -> Config:
                                postflop_sizes=cfg.postflop_sizes + OFF_POSTFLOP)
 
 
+# Fallback for callers that pass no rng: one shared stream, so a size is not read the same way every time.
+_TRANSLATION_RNG = random.Random()
+
+
 def _fraction(state: State, target: int) -> float:
     to_call = state.top - state.bets[state.to_move]
     return (target - state.top) / max(state.pot + to_call, 1)
 
 
-def translate(real: State, shadow: State, action: str) -> str:
-    """The action in the abstract game that stands for ``action`` in the real one (nearest size by ratio)."""
+def translate(real: State, shadow: State, action: str, mode: str = "harmonic",
+              rng: random.Random | None = None) -> str:
+    """The action in the abstract game that stands for ``action`` in the real one.
+
+    ``mode`` is ``"harmonic"`` (random pick between the two bracketing sizes, pseudo-harmonic weights) or
+    ``"nearest"`` (closest size by ratio)."""
     legal = shadow.legal_actions()
     if action in legal:
         return action
@@ -132,12 +141,15 @@ def translate(real: State, shadow: State, action: str) -> str:
         return CALL if CALL in legal else legal[0]
     if action == ALL_IN:
         return raises[-1]
+    frac = max(_fraction(real, dict(real.raise_targets())[action]), 1e-6)
+    if mode == "harmonic":
+        points = [(label, _fraction(shadow, target)) for label, target in shadow.raise_targets()]
+        return translate_size(points, frac, rng or _TRANSLATION_RNG)
     sizes = dict(shadow.cfg.preflop_sizes if shadow.street == 0 else shadow.cfg.postflop_sizes)
-    frac = _fraction(real, dict(real.raise_targets())[action])
     sized = [a for a in raises if a in sizes]
     if not sized:
         return raises[-1]
-    return min(sized, key=lambda a: abs(math.log(max(frac, 1e-6) / sizes[a])))
+    return min(sized, key=lambda a: abs(math.log(frac / sizes[a])))
 
 
 def nearest_legal(real: State, label: str, cfg: Config) -> str:
@@ -155,7 +167,8 @@ def nearest_legal(real: State, label: str, cfg: Config) -> str:
 
 
 def play_offtree(deal: Deal, seat: int, target: Policy, bots: Policy, cfg: Config, real_cfg: Config,
-                 rng: random.Random, equity_samples: int = 0) -> float:
+                 rng: random.Random, equity_samples: int = 0, translation: str = "harmonic",
+                 translation_rng: random.Random | None = None) -> float:
     """One hand: ``target`` in ``seat`` thinks in the abstract game, the other seats play the real, wider one."""
     real, shadow = State(deal, real_cfg), State(deal, cfg)
     while not real.is_terminal():
@@ -168,7 +181,7 @@ def play_offtree(deal: Deal, seat: int, target: Policy, bots: Policy, cfg: Confi
         else:
             action = bots(real, player)
         if synced:
-            shadow = shadow.apply(translate(real, shadow, action))
+            shadow = shadow.apply(translate(real, shadow, action, translation, translation_rng))
         else:
             shadow = None
         real = real.apply(action)
@@ -176,25 +189,27 @@ def play_offtree(deal: Deal, seat: int, target: Policy, bots: Policy, cfg: Confi
 
 
 def match_offtree_policy(target: Policy, cfg: Config, hands: int, seed: int = 1,
-                         equity_samples: int = 0) -> tuple[float, float]:
+                         equity_samples: int = 0, translation: str = "harmonic") -> tuple[float, float]:
     """bb/100 of the ``target`` policy against two sizers, every seat rotated."""
     real_cfg = offtree_config(cfg)
     bots = sizer(random.Random(7))
     rng, equity_rng = random.Random(seed), random.Random(seed ^ 0xE0017)
+    translation_rng = random.Random(seed ^ 0x7A11)
     results = []
     for _ in range(hands):
         deal = Deal.random(rng, cfg.players)
-        total = sum(play_offtree(deal, seat, target, bots, cfg, real_cfg, equity_rng, equity_samples)
+        total = sum(play_offtree(deal, seat, target, bots, cfg, real_cfg, equity_rng, equity_samples,
+                                translation, translation_rng)
                     for seat in range(cfg.players))
         results.append(total / cfg.players / cfg.big_blind)
     return summarise(results)
 
 
 def match_offtree(strategy: dict[str, list[float]], cfg: Config, hands: int, seed: int = 1,
-                  equity_samples: int = 0) -> tuple[float, float, float]:
+                  equity_samples: int = 0, translation: str = "harmonic") -> tuple[float, float, float]:
     """bb/100 of ``strategy`` against two sizers, every seat rotated; also its fallback rate."""
     agent = StrategyAgent(strategy, seed=5)
-    mean, se = match_offtree_policy(agent.choose, cfg, hands, seed, equity_samples)
+    mean, se = match_offtree_policy(agent.choose, cfg, hands, seed, equity_samples, translation)
     return mean, se, agent.fallback_rate
 
 

@@ -22,6 +22,7 @@ from pathlib import Path
 
 from . import abstraction, checkpoint, safe_pickle
 from .game import Config, initial_state
+from .league import POLICIES, League
 from .mccfr import MCCFR
 from .merge import table_fingerprint
 from .table import Changes
@@ -42,7 +43,8 @@ def _work(args: tuple[int, float]):
     while time.time() - start < seconds:
         solver.train(50)
         done += 50
-    return done, solver.changes.export(solver.nodes)
+    stats = solver.league.export_pending() if solver.league else {}
+    return done, solver.changes.export(solver.nodes), stats
 
 
 def _train_here(seed: int, seconds: float) -> int:
@@ -61,7 +63,7 @@ def _train_here(seed: int, seconds: float) -> int:
 def _merge(solver: MCCFR, results) -> None:
     table = solver.nodes
     touched: list[int] = []
-    for _, delta in results:
+    for _, delta, _ in results:
         touched += table.apply_delta(delta)
     table.floor_regrets(touched)  # only touched infosets can have gone negative
 
@@ -133,6 +135,18 @@ def main() -> None:
                         help="visits' worth of average-strategy weight given to the prior")
     parser.add_argument("--prior-fallback", type=float, default=FALLBACK_STRENGTH,
                         help="strength (0-1) of the equity rule for spots the EV prior lacks; 0 = those start uniform")
+    parser.add_argument("--league", type=int, default=0, metavar="K",
+                        help="rotating-opponent league: opponents are drawn from the rules + EV anchor (needs "
+                             "--warm-start) and the last K snapshots of this run instead of always being the "
+                             "learner; 0 = plain self-play (see docs/league.md)")
+    parser.add_argument("--league-policy", choices=POLICIES, default="round-robin",
+                        help="how a pool member is picked: cycle through the pool, or favour the member the "
+                             "learner does worst against")
+    parser.add_argument("--league-self-share", type=float, default=0.5,
+                        help="share of traversals that stay plain self-play (the average strategy only learns from those)")
+    parser.add_argument("--league-snapshot-rounds", type=int, default=5,
+                        help="take a snapshot of the table every this many merge rounds")
+    parser.add_argument("--league-no-anchor", action="store_true", help="snapshots only, no rules + EV anchor")
     parser.add_argument("--max-infosets", type=int, default=3_000_000)
     args = parser.parse_args()
 
@@ -152,6 +166,12 @@ def main() -> None:
                                     strategy_sum_scale=args.prior_strategy,
                                     fallback_strength=args.prior_fallback)
         print(f"warm start: prior for {len(solver.prior):,} infosets from {args.warm_start}")
+    if args.league > 0:
+        if solver.prior is None and not args.league_no_anchor:
+            raise SystemExit("--league needs --warm-start for the rules + EV anchor (or --league-no-anchor)")
+        solver.league = League(args.league, args.league_policy, args.league_self_share,
+                               None if args.league_no_anchor else solver.prior)
+        solver.big_blind = cfg.big_blind
     base_fp = None
     if ckpt.exists():
         head, solver.nodes = checkpoint.load_table(ckpt)
@@ -160,6 +180,8 @@ def main() -> None:
         base_fp = head.get("base_fp") or table_fingerprint(solver.iteration, solver.nodes)
         print(f"resumed from {ckpt}: {solver.iteration:,} iterations, {len(solver.nodes):,} infosets")
 
+    if solver.league is not None and len(solver.nodes):
+        solver.league.add_snapshot(solver.nodes, f"it{solver.iteration}")
     ctx = mp.get_context("fork") if forking else None
     start, total, rnd = time.time(), 0, 0
     while time.time() - start < args.minutes * 60:
@@ -168,15 +190,21 @@ def main() -> None:
                 for w in range(args.workers)]
         if ctx is None:  # single in-process worker: the tables are already updated
             done = _train_here(*jobs[0])
-            results = [(done, {})]
+            results = [(done, {}, solver.league.export_pending() if solver.league else {})]
         else:
             with ctx.Pool(args.workers) as pool:
                 results = pool.map(_work, jobs)
             _merge(solver, results)
-        solver.iteration += max(n for n, _ in results)
-        total += sum(n for n, _ in results)
+        if solver.league is not None:
+            solver.league.absorb([r[2] for r in results])
+        solver.iteration += max(r[0] for r in results)
+        total += sum(r[0] for r in results)
         print(f"{(time.time() - start) / 60:6.1f} min  {total:>10,} iters  "
               f"{len(solver.nodes):>10,} infosets", flush=True)
+        if solver.league is not None:
+            if rnd % args.league_snapshot_rounds == 0:
+                solver.league.add_snapshot(solver.nodes, f"it{solver.iteration}")
+            print("       " + solver.league.describe(), flush=True)
         if len(solver.nodes) > args.max_infosets:
             print("infoset limit reached; stopping to stay within memory")
             break
