@@ -111,11 +111,35 @@ def test_init_merge_and_stale_rebase(tmp_path):
     final = tmp_path / "final.ckpt"
     store.unpack(workflow._fetch(release, assets, store.base_name(3), work), final)
     state = merge_tool.load_raw(final)
-    expected = merge_tool.merge([paths["jervis"], paths["friend"], paths["late"]], base)
+    expected = merge_tool.merge([paths["jervis"], paths["friend"], paths["late"]], base, compact=False)
     assert state["iteration"] == 120  # two merge rounds of 40 iterations on top of the base's 40
     assert state["nodes"].keys() == expected["nodes"].keys()
     for key, (_, strat) in expected["nodes"].items():  # strategy sums add up however the merges are ordered
         assert state["nodes"][key][1] == pytest.approx(strat)
+
+
+def test_classic_and_compact_cotrain_merges_agree(tmp_path):
+    base = tmp_path / "base.ckpt"
+    trained_checkpoint(base, seed=1)
+    mine = tmp_path / "mine.ckpt"
+    trained_checkpoint(mine, 2, resume=base)
+    merged = {}
+    for classic in (False, True):
+        release = FakeRelease(tmp_path / f"release{classic}")
+        workflow.init(release, base, tmp_path / f"work{classic}")
+        workflow.submit(release, mine, tmp_path / f"work{classic}", "me", None)
+        workflow.merge(release, tmp_path / f"work{classic}", force=True, classic=classic)
+        assets = release.assets()
+        out = tmp_path / f"final{classic}.ckpt"
+        store.unpack(workflow._fetch(release, assets, store.base_name(2), tmp_path / f"work{classic}"), out)
+        merged[classic] = merge_tool.load_raw(out)
+    assert merged[False]["nodes"] == merged[True]["nodes"] and merged[False]["iteration"] == merged[True]["iteration"]
+
+
+def test_max_infosets_is_limited_by_the_merge_as_well_as_training():
+    assert machine.max_infosets(12, classic_merge=True) < machine.max_infosets(12) < int(12 * 0.8 / machine.GB_PER_MILLION_INFOSETS * 1e6) + 1
+    assert machine.max_infosets(12) > 4_000_000  # the compact merge lifts the old ~4M ceiling
+    assert machine.merge_ram_needed_gb(2_000_000) < machine.merge_ram_needed_gb(2_000_000, classic=True)
 
 
 def test_merge_with_nothing_pending(tmp_path, capsys):

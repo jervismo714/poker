@@ -25,13 +25,16 @@ def build_parser(default_workdir: Path) -> argparse.ArgumentParser:
 
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
+    classic_help = "merge with the old dict-based tables (about 2.5 GB per million situations) instead of the compact ones"
     run = sub.add_parser("run", parents=[common, name], help="train for a while and upload the result (default)")
     run.add_argument("--minutes", type=float, default=DEFAULT_MINUTES)
     run.add_argument("--workers", type=int, default=None, help="default: chosen from CPU and memory")
     run.add_argument("--round-seconds", type=float, default=120.0, help=argparse.SUPPRESS)
     run.add_argument("--fresh", action="store_true", help="throw away an unfinished round and start over")
     run.add_argument("--no-merge", action="store_true", help="do not try to merge afterwards")
+    run.add_argument("--classic-merge", action="store_true", help=classic_help)
     merge = sub.add_parser("merge", parents=[common], help="combine waiting contributions into the next shared checkpoint")
+    merge.add_argument("--classic-merge", action="store_true", help=classic_help)
     merge.add_argument("--force", action="store_true", help="ignore the memory check")
     merge.add_argument("--dry-run", action="store_true", help="show what would be merged or deleted, change nothing")
     sub.add_parser("status", parents=[common], help="show the shared checkpoint and who contributed")
@@ -82,9 +85,9 @@ def main(argv: list[str] | None = None, default_workdir: Path = Path(".cotrain")
         who = store.clean_name(nickname) if nickname else workflow.anonymous_id(args.workdir)
         if args.command == "run":
             workflow.contribute(release, args.workdir, who, args.minutes, args.workers, args.fresh,
-                                not args.no_merge, args.round_seconds)
+                                not args.no_merge, args.round_seconds, args.classic_merge)
         elif args.command == "merge":
-            workflow.merge(release, args.workdir, args.force, args.dry_run)
+            workflow.merge(release, args.workdir, args.force, args.dry_run, args.classic_merge)
         elif args.command == "status":
             workflow.status(release, args.workdir)
         elif args.command == "init":

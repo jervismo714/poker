@@ -74,11 +74,14 @@ def load_table(path: Path) -> tuple[dict, NodeTable]:
         data = recv.recv_bytes()
     except EOFError:
         child.join()
+        if child.exitcode is not None and child.exitcode < 0:  # killed (usually out of memory): not the file's fault
+            raise OSError(f"the checkpoint loader was killed by signal {-child.exitcode} reading {path}; out of memory?")
         raise ValueError(f"could not read checkpoint {path} (the loader exited with code {child.exitcode}; "
                          "out of memory, or the file is damaged)") from None
     child.join()
     head, packed = safe_pickle.loads(data)
-    return head, NodeTable.from_packed(packed)
+    del data
+    return head, NodeTable.from_packed(packed, consume=True)
 
 
 def read_state(path: Path) -> dict:

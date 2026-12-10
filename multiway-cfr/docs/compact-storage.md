@@ -43,10 +43,39 @@ Steady training memory is about 0.1 to 0.15 KB per infoset for the table plus sm
 
 Those figures are for training only. What still scales badly (step 2, not in this change):
 
-- `merge.py` and `cotrain` merges hold classic dicts: about 2.5 GB per million infosets, so the shared pool is still capped near 4M infosets by the merge, not by training.
+- (done in step 2, see below) `merge.py` and `cotrain` merges held classic dicts: about 2.5 GB per million infosets, so the shared pool was capped near 4M infosets by the merge, not by training.
 - Reading a classic checkpoint peaks at about 0.8 GB per million infosets in the loader child. Packed checkpoints avoid this.
 - `trained.js` / advisor export still builds the per-node dense rows from a full strategy dict.
 
-`machine.GB_PER_MILLION_INFOSETS` (the "is there enough RAM to train" gate) moved from 3.5 to 1.0 accordingly.
+`machine.GB_PER_MILLION_INFOSETS` (the "is there enough RAM to train" gate) moved from 3.5 to 1.0 in step 1 and to 0.6 in step 2 (0.55 measured with two workers).
 
 Not done on purpose: float32 regrets (would halve the data but break exact equality with the old code), interning histories to shrink the group names, and a shared-memory table for in-place multi-process updates (needs a fixed-capacity mmap layout).
+
+## Step 2: merge and export on compact tables
+
+`merge.py` and the cotrain merge now hold `NodeTable`s (base, merged result, and one input at a time) and add
+`input - base` node by node with the same float operations as before, so the result is **bit-for-bit identical** to the
+classic dict merge (same values, same infoset order; `tests/test_merge.py`, `tests/test_cotrain.py`). Groups are
+matched by name, so inputs with different group numbering merge correctly. Inputs may be classic or packed checkpoints;
+the output is classic unless `--packed` is given, so every older reader keeps working. Strategy files are streamed out.
+
+Opt out for one release with `python -m multiway_cfr.merge ... --classic` or `python cotrain.py merge|run --classic-merge`.
+
+Measured on a synthetic 3-player pool (2.09M infosets after merging two contributions onto a 1.98M base):
+
+| | classic merge | compact merge |
+|---|---|---|
+| merge process peak (merge + write checkpoint + write strategy) | 3550 MB | **800 MB** |
+| transient loader child while a classic contribution is read | none | about 1.6 GB (0.8 GB per million; exits right after) |
+
+Tables held in steady state are about 0.12 GB per million infosets each, three of them (base, merged, input), so
+about 0.37 GB per million. The transient child dominates the peak (about 1.1 GB per million for the whole machine), which is what
+`machine.COMPACT_MERGE_GB_PER_MILLION` plans for: 12 GB can merge about 6.9M infosets, up from about 3.8M.
+`machine.max_infosets` takes the smaller of the training and merge limits, so training no longer outgrows the merge.
+Packed contributions would remove the child; that needs everyone on this version, so uploads stay classic for now.
+
+`export.pack_table` / `export_checkpoint` build the advisor blueprint straight from a table, with no strategy dict
+(output identical to the strategy-pickle export apart from `signed`, which is true because a checkpoint carries its
+abstraction). `tools/sync_blueprint.py --from-checkpoint` uses it. With classic checkpoints the loader child makes this
+no better than the default strategy-pickle path (about 0.8 GB per million either way), so it stays opt-in until
+checkpoints are packed.

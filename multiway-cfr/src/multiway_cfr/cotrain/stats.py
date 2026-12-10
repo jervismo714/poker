@@ -225,7 +225,7 @@ def _anchor_from_oldest_base(release: Release, workdir: Path, target: Path) -> d
         return None
     with tempfile.TemporaryDirectory(dir=workdir) as tmp_name:
         tmp = Path(tmp_name)
-        state = workflow.merge_tool.load_raw(workflow._unpacked(release, assets, store.base_name(oldest), workdir, tmp))
+        state = workflow.merge_tool.load_raw(workflow._unpacked(release, assets, store.base_name(oldest), workdir, tmp), compact=True)
         workflow.merge_tool.write_strategy(state, target)
     return {"version": oldest, "source": "oldest shared version"}
 

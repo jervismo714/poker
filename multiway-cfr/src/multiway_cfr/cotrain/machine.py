@@ -9,8 +9,10 @@ import platform
 import subprocess
 import sys
 
-GB_PER_MILLION_INFOSETS = 1.0  # flat-array tables (docs/compact-storage.md): ~0.4 steady, ~0.8 while reading a classic checkpoint
-MERGE_GB_PER_MILLION = 2.5
+GB_PER_MILLION_INFOSETS = 0.6  # flat-array tables (docs/compact-storage.md): 0.55 measured with 2 workers; the 0.8 read peak is in a short-lived child
+MERGE_GB_PER_MILLION = 2.5  # classic dict-based merge
+COMPACT_MERGE_GB_PER_MILLION = 1.1  # compact tables: ~0.8 in the transient loader child reading a classic contribution, ~0.3 held
+MERGE_BASE_GB = 2.0
 
 
 def available_ram_gb() -> float:
@@ -55,8 +57,17 @@ def training_ram_needed_gb(infosets: int) -> float:
     return infosets / 1e6 * GB_PER_MILLION_INFOSETS / 0.8
 
 
-def merge_ram_needed_gb(infosets: int) -> float:
-    return infosets / 1e6 * MERGE_GB_PER_MILLION + 2.0
+def merge_ram_needed_gb(infosets: int, classic: bool = False) -> float:
+    per_million = MERGE_GB_PER_MILLION if classic else COMPACT_MERGE_GB_PER_MILLION
+    return infosets / 1e6 * per_million + MERGE_BASE_GB
+
+
+def max_infosets(ram_gb: float, classic_merge: bool = False) -> int:
+    """Most situations training may grow to: what fits in 80% of RAM for training and for merging the result."""
+    per_million = MERGE_GB_PER_MILLION if classic_merge else COMPACT_MERGE_GB_PER_MILLION
+    training = ram_gb * 0.8 / GB_PER_MILLION_INFOSETS
+    merging = (ram_gb * 0.8 - MERGE_BASE_GB) / per_million
+    return int(min(training, merging) * 1e6)
 
 
 @contextlib.contextmanager
