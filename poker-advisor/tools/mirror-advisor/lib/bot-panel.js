@@ -17,7 +17,11 @@ function preflopLine(inp, cfg) {
   if (inp.facing === 'none') return {line: 'f'};
   if (inp.facing === 'limp') return inp.limpers === 1 ? {line: 'c'} : {why: 'more limpers than the bot\'s table has'};
   if (inp.facing === 'raise' && !inp.callers) {
+    if (inp.heroBet > 0.75) return {why: 'you already have more than the blind in, so the raiser may be the big blind (the mirror does not track who acted)'};
     const game = new T.Game(cfg);
+    const sizes = game.raiseTargets().map(([, to]) => to);
+    const to = inp.raiseTo * cfg.big_blind;
+    if (to > Math.max(...sizes) * 1.25 || to < Math.min(...sizes) * 0.75) return {why: `a raise to ${inp.raiseTo} BB is outside the sizes the bot knows (${sizes.map((t) => t / cfg.big_blind).join(' / ')} BB)`};
     const label = T.translateRaise(game, Math.round(inp.raiseTo * cfg.big_blind), () => 0.5); // the nearest of the bot's sizes, no dice
     return label ? {line: label} : {why: 'the bot has no raise to match here'};
   }

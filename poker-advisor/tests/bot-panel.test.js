@@ -27,4 +27,11 @@ test('says why instead of guessing: postflop, big blind, wrong table size, wrong
   }
 });
 
+test('a jam or huge raise, or a raise after the hero already limped, is not mapped to a small size', () => {
+  for (const extra of [{raiseTo: 100}, {raiseTo: 20}, {raiseTo: 2.5, heroBet: 1}]) {
+    const v = botView(bot, preflop({posIndex: 1, facing: 'raise', callers: 0, ...extra}));
+    assert.equal(v.status, 'info', JSON.stringify(extra));
+  }
+});
+
 test('no bot loaded gives no panel', () => assert.equal(botView(null, preflop({posIndex: 0, facing: 'none'})), null));
