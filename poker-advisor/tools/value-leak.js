@@ -14,7 +14,10 @@ const C = require('../src/core.js');
 const T = require('../src/trained.js');
 const {loadBot} = require('./mirror-advisor/lib/bot.js');
 const {makeRulesAgent} = require('./lib/rules-agent.js');
+<<<<<<< HEAD
 const {handClass: classOf} = require('./lib/hand-class.js');
+=======
+>>>>>>> origin/main
 
 const args = process.argv.slice(2);
 const opt = (name, fallback) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : fallback; };
@@ -27,6 +30,25 @@ const SIZE = Object.fromEntries([...cfg.postflop_sizes]); // label -> pot fracti
 
 function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
+<<<<<<< HEAD
+=======
+/** Strength class for a postflop hand, or null for hands we do not track. */
+function classOf(hole, board) {
+  const name = C.describeHand(hole, board).split(' + ')[0];
+  if (/\(on the board\)/.test(name)) return null;
+  if (['Straight', 'Flush', 'Full house', 'Four of a kind', 'Straight flush'].includes(name)) return 'Straight or better';
+  if (name === 'Three of a kind') return 'Set or trips';
+  if (name === 'Two pair') return 'Two pair';
+  if (name === 'Overpair') return 'Overpair';
+  if (name === 'Top pair') {
+    const top = Math.max(...board.map((c) => c >> 2));
+    const kicker = (hole[0] >> 2) === top ? hole[1] >> 2 : hole[0] >> 2;
+    return kicker >= 9 ? 'Top pair, good kicker (J+)' : 'Top pair, weak kicker';
+  }
+  return null;
+}
+
+>>>>>>> origin/main
 const stats = new Map();
 const cell = (key) => { if (!stats.has(key)) stats.set(key, {n: 0, botRaise: 0, botArgmax: 0, rulesRaise: 0, botAllin: 0, rulesAllin: 0, sizeSum: 0, sizeW: 0, rulesSizeSum: 0, rulesSizeW: 0}); return stats.get(key); };
 const isRaise = (label) => label !== 'f' && label !== 'c';
