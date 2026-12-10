@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import threading
 import time
 from pathlib import Path
@@ -37,7 +38,9 @@ def _write(path: Path, doc: dict) -> None:
 
 
 def _tree_cpu_seconds() -> float | None:
-    """CPU seconds used so far by this process and everything it started (Linux /proc; ``None`` elsewhere)."""
+    """CPU seconds used so far by this process and everything it started (``None`` where it cannot be read)."""
+    if not Path("/proc/self/stat").exists():
+        return _tree_cpu_seconds_ps()
     try:
         children: dict[int, list[int]] = {}
         stats: dict[int, tuple[int, float]] = {}
@@ -62,10 +65,40 @@ def _tree_cpu_seconds() -> float | None:
         return None
 
 
+def _ps_seconds(text: str) -> float:
+    """``ps`` CPU time such as ``1:02:03``, ``12:34.56`` or ``1-02:03:04`` as seconds."""
+    days, _, clock = text.rpartition("-")
+    seconds = 0.0
+    for part in clock.split(":"):
+        seconds = seconds * 60 + float(part)
+    return seconds + (int(days) * 86400 if days else 0)
+
+
+def _tree_cpu_seconds_ps() -> float | None:
+    """The same figure from ``ps`` (macOS has no /proc); children that already ended are not included."""
+    try:
+        out = subprocess.run(["ps", "-A", "-o", "pid=,ppid=,time="], capture_output=True, text=True, timeout=10, check=True).stdout
+        children: dict[int, list[int]] = {}
+        used: dict[int, float] = {}
+        for line in out.splitlines():
+            pid, parent, cpu = line.split()
+            children.setdefault(int(parent), []).append(int(pid))
+            used[int(pid)] = _ps_seconds(cpu)
+        todo, total = [os.getpid()], 0.0
+        while todo:
+            pid = todo.pop()
+            total += used.get(pid, 0.0)
+            todo += children.get(pid, [])
+        return total
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
 def _with_cpu(doc: dict, previous: tuple[float, float] | None) -> tuple[dict, tuple[float, float] | None]:
     """``doc`` with ``cpu_percent`` (of one core, so 200 = two cores busy) since the previous reading."""
     used, now = _tree_cpu_seconds(), time.time()
     if used is None:
+        doc["cpu_unavailable"] = True
         return doc, None
     if previous and now > previous[0] and used >= previous[1]:
         doc["cpu_percent"] = round((used - previous[1]) / (now - previous[0]) * 100)
@@ -94,7 +127,7 @@ def set_phase(service: str, phase: str, **detail) -> None:
         old = _current.get(path)
         started = old["started_at"] if old and old["phase"] == phase else now
         doc = {"service": service, "phase": phase, "detail": detail, "started_at": started, "updated_at": now,
-               **{k: old[k] for k in ("cpu_percent", "cores") if old and k in old}}  # keep the last CPU reading
+               **{k: old[k] for k in ("cpu_percent", "cores", "cpu_unavailable") if old and k in old}}  # keep the last CPU reading
         _current[path] = doc
         try:
             _write(path, doc)

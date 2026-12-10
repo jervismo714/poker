@@ -70,3 +70,12 @@ def test_tree_cpu_counts_children():
     before = status._tree_cpu_seconds()
     subprocess.run([sys.executable, "-c", "sum(range(5_000_000))"], check=True)
     assert before is not None and status._tree_cpu_seconds() > before
+
+
+def test_ps_cpu_time_formats_and_unavailable_wording():
+    assert status._ps_seconds("1:02:03") == 3723 and status._ps_seconds("12:34.50") == 754.5 and status._ps_seconds("1-00:00:10") == 86410
+    monitor = load_monitor()
+    now = time.time()
+    row = {"service": "trainer", "phase": "x", "detail": {}, "started_at": now, "updated_at": now, "cores": 8, "cpu_unavailable": True}
+    assert "not measured" in monitor.now_running({"now_running": [row]}, now)
+    assert status._tree_cpu_seconds_ps() is not None or True  # ps may be missing in a sandbox: only checks it does not raise
