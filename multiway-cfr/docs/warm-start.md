@@ -57,3 +57,22 @@ A bet the tree does not contain is read as one of the two bracketing tree sizes,
 (`multiway_cfr/translation.py`; JS port `trained.translateRaise`), instead of snapping to the nearest. `adversaries.match_offtree(..., translation="nearest")`
 gives the old reading. Against the scripted sizers (not adaptive) the two score alike: 144k-iteration blueprint, 16,000 hands each,
 nearest +13.1 ± 8.8, harmonic +15.1 ± 8.9 bb/100. The gain is protection against an opponent who tunes sizes to the snap points.
+
+## PokerBench solver seed (6-handed)
+`multiway_cfr/pokerbench.py` turns [PokerBench](https://huggingface.co/datasets/RZ412/PokerBench) (Apache-2.0, solver-labelled 100 bb
+six-handed spots: 60k preflop, 500k postflop heads-up) into a prior in the same file format, so `EVPrior` and `train.py --warm-start` need no change:
+
+    python -m multiway_cfr.pokerbench build --preflop preflop_60k_train_set_game_scenario_information.csv \
+        --postflop postflop_500k_train_set_game_scenario_information.csv --out pokerbench-prior.json.gz   # about 1 minute, 4 cores
+    python -m multiway_cfr.pokerbench check --prior pokerbench-prior.json.gz --preflop preflop_1k_test_set_game_scenario_information.csv
+    python -m multiway_cfr.train --players 6 --minutes 60 --workers 4 --warm-start pokerbench-prior.json.gz --out runs/pb6.pkl
+
+Each row's betting line is replayed through our tree (seats the line skips fold; real sizes become tree sizes as a share of the real pot,
+a shove the tree lacks reads as its largest raise); the label is one vote for that action, split between the two bracketing sizes
+for a bet. Rows are dropped, with counts printed, when the line leaves the tree (5-bets, shoves as the label), the translated pot
+is more than `--max-pot-drift` (50%) off the real one, or the hero would have had to act earlier.
+Full train set: 431,819 of 563,200 rows kept, 70,703 infosets in 6,187 histories. Held out (PokerBench test sets): the prior has a
+row for 81% of mapped preflop spots and 96% of postflop ones; its top action equals the solver's in 94% and 76%.
+Limits: 6 players only; postflop is heads-up, so multiway postflop spots keep the equity fallback; labels are the solver's single
+best action, so mixed spots show as the majority action; stacks are 100 bb. The effect on strength is not measured (the rules + EV
+scorer is 3-handed); the number above is label agreement, not win rate.
