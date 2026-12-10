@@ -93,3 +93,11 @@ test('a card region with no corner glyph reads as unknown instead of guessing', 
   const img = {width: 60, height: 90, data: new Uint8ClampedArray(60 * 90 * 4).fill(245)};
   assert.deepStrictEqual(readCard(img, {x: 5, y: 5, w: 50}), {box: {x: 5, y: 5, w: 50}, rank: null, suit: null});
 });
+
+test('shaky flag marks weak reads only: ClubGG slanted 10 is shaky, clean reads are not', () => {
+  const {hole} = scan(load('clubgg-QsTd-preflop.png'));
+  assert.strictEqual(hole[0].shaky, false);
+  assert.strictEqual(hole[1].shaky, true);
+  const {board} = scan(TABLE);
+  assert.ok(board.every((c) => !c.shaky));
+});

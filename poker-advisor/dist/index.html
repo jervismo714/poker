@@ -73,6 +73,9 @@ details{font-size:16px;color:var(--dim)}summary{cursor:pointer;color:var(--dim);
 .scanSuits button{min-height:56px;border-radius:10px;border:2px solid var(--line);background:transparent;font-size:28px;font-weight:700;padding:0}
 .scanSuits button.on{background:var(--accent);border-color:var(--accent)}
 .scanCard.needsReview{outline:3px solid var(--suit-red)}
+.scanCard.shaky{outline:3px dashed #d99a00}
+b.shaky{border-bottom:3px dashed #d99a00}
+.scanLow{font-size:16px;margin:6px 0}
 .linkBtn{background:var(--field);border:2px solid var(--accent);border-radius:12px;min-height:52px;padding:0 18px;color:var(--accent);font:inherit;font-weight:700;cursor:pointer;margin-top:8px}
 .scanSuits button.suit-c,.scanSuits button.suit-s{color:var(--text)}
 .scanSuits button.suit-d,.scanSuits button.suit-h{color:var(--suit-red)}
@@ -153,6 +156,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     <div class="slots" id="boardSlots"></div>
     <input type="file" id="scanFile" accept="image/*" style="display:none">
     <div class="row"><button class="big" id="scanBtn">Scan screenshot</button><button class="reset" id="newHand">New hand</button></div>
+    <div class="row"><button class="reset" id="manualBtn">Pick cards manually</button></div>
     <div id="scanUI" class="hidden"></div>
   </section>
 
@@ -232,7 +236,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       <li>Stack depth changes open and re-raise sizes, calling ranges and the postflop jam threshold (stack-to-pot ratio). It ignores position postflop and player history. Treat it as a second opinion, not an oracle.</li>
     </ul>
   </details>
-<footer id="built" data-built="2026-12-10T11:31Z"></footer>
+<footer id="built" data-built="2026-12-10T12:51Z"></footer>
 <footer><a href="../../dashboard/">Training dashboard →</a></footer>
 </main>
 <div class="sheet hidden" id="cardSheet" role="dialog" aria-modal="true" aria-label="Pick a card"><div class="padCard cardCard">
@@ -1265,6 +1269,9 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   ];
   const SUIT_MIN_SCORE = 0.75;
   const SUIT_MIN_MARGIN = 0.06;
+  // A read that passed the gates above but not these is "shaky": kept, and shown amber so it gets a glance.
+  const SOLID_RANK = {score: 0.85, margin: 0.1};
+  const SOLID_SUIT = {score: 0.85, margin: 0.07};
   // Suits each ink colour can be. Shape must agree, so a skin with navy spades or teal clubs reads
   // as unknown rather than as the wrong suit.
   const COLOUR_SUITS = {green: ['c'], blue: ['d'], red: ['h', 'd'], black: ['s', 'c']};
@@ -1501,7 +1508,8 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     const fill = glyph.pixels.length / (height * width);
     const ok = (t) => score >= t.score && score - second >= t.margin &&
       height >= t.minPx && width >= t.minAspect * height && fill >= t.minFill;
-    return RANK_ACCEPT.some(ok) ? label : null;
+    if (!RANK_ACCEPT.some(ok)) return null;
+    return {label, shaky: score < SOLID_RANK.score || score - second < SOLID_RANK.margin};
   }
 
   /** Dominant ink colour of the corner glyphs: 'green' | 'blue' | 'red' | 'black'. */
@@ -1530,7 +1538,8 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     const allowed = COLOUR_SUITS[colour];
     if (!allowed.includes(best) || score < SUIT_MIN_SCORE) return null;
     const rival = ranked.find(([label]) => label !== best && allowed.includes(label));
-    return rival && score - rival[1] < SUIT_MIN_MARGIN ? null : best;
+    if (rival && score - rival[1] < SUIT_MIN_MARGIN) return null;
+    return {label: best, shaky: score < SOLID_SUIT.score || (rival && score - rival[1] < SOLID_SUIT.margin)};
   }
 
   function readCard(img, box) {
@@ -1542,7 +1551,8 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     const glyphs = cornerGlyphs(comps, box.w);
     if (!glyphs) return {box, rank: null, suit: null};
     const colour = inkColour(img, x0, y0, cw, [glyphs.rank, glyphs.pip].filter(Boolean));
-    return {box, rank: readRank(glyphs.rank, cw), suit: readSuit(colour, glyphs.pip, cw)};
+    const rank = readRank(glyphs.rank, cw), suit = readSuit(colour, glyphs.pip, cw);
+    return {box, rank: rank && rank.label, suit: suit && suit.label, shaky: Boolean((rank && rank.shaky) || (suit && suit.shaky))};
   }
 
   // --- Entry point ---------------------------------------------------------
@@ -2792,7 +2802,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   $('newHand').onclick = () => {
     const seats = C.positionNames(clampInt(state.players, 2, 10)).length;
     state.posIndex = (state.posIndex + seats - 1) % seats;
-    state.facing = 'none'; state.toCall = 0; state.seatUnsure = false; edit = null; $('cardSheet').classList.add('hidden'); scan = null; seatState = null; renderSeats(); save();
+    state.facing = 'none'; state.toCall = 0; state.seatUnsure = false; edit = null; $('cardSheet').classList.add('hidden'); scan = null; seatState = null; undoSnap = null; renderSeats(); save();
     state.hole = [null, null]; state.board = [null, null, null, null, null];
     $('scanUI').classList.add('hidden');
     renderSlots(); syncInputs(); update();
@@ -2883,12 +2893,16 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   const scanCtx = scanCvs.getContext('2d', {willReadFrequently: true});
 
   $('scanBtn').onclick = () => $('scanFile').click();
+  // The 52-card grid, without a screenshot: opens the first empty hole card (or the first one when both are set).
+  $('manualBtn').onclick = () => { const i = state.hole.indexOf(null); editCard('hole', i < 0 ? 0 : i); };
+  const MIN_SCAN_WIDTH = 700; // below this the card corners are too small to read reliably
   $('scanFile').onchange = (e) => { if (e.target.files[0]) loadScan(e.target.files[0]); e.target.value = ''; };
   document.addEventListener('paste', (e) => {
     const item = [...(e.clipboardData?.items || [])].find(i => i.type.startsWith('image/'));
     if (item) { e.preventDefault(); loadScan(item.getAsFile()); }
   });
 
+  let scanWidth = Infinity;
   function loadScan(file) {
     const img = new Image();
     img.onload = () => {
@@ -2896,9 +2910,15 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       scanCtx.drawImage(img, 0, 0);
       URL.revokeObjectURL(img.src);
       const pixels = scanCtx.getImageData(0, 0, img.width, img.height);
+      scanWidth = img.width;
       const {hole, board} = PokerScanner.scan(pixels);
       if (board.length >= 3 || hole.length === 2) { const plan = planAmounts(PokerAmounts.read(pixels, {hole, board}), board.length > 0); showScan(hole, board, plan, readSeatsFrom(pixels, {hole, board}, plan)); }
-      else { $('hint').textContent = 'Could not find cards. Try a clearer screenshot with your hand and the board visible.'; $('hint').classList.remove('hidden'); }
+      else {
+        $('hint').textContent = img.width < MIN_SCAN_WIDTH
+          ? `That image is only ${img.width}px wide, too small to read the cards. Retake it with the phone's screenshot (not a photo of the screen) or use "Pick cards manually".`
+          : 'Could not find cards. Try a clearer screenshot with your hand and the board visible, or use "Pick cards manually".';
+        $('hint').classList.remove('hidden');
+      }
     };
     img.src = URL.createObjectURL(file);
   }
@@ -2924,9 +2944,10 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     const holeFound = hole.length === 2;
     const blank = () => ({rank: null, suit: null});
     scan = {
-      cards: [...(holeFound ? hole : [blank(), blank()]), ...board].map(({rank, suit, duplicate}) => ({rank, suit, duplicate})),
+      cards: [...(holeFound ? hole : [blank(), blank()]), ...board].map(({rank, suit, duplicate, shaky}) => ({rank, suit, duplicate, shaky})),
       nHole: 2,
       holeFound,
+      small: scanWidth < MIN_SCAN_WIDTH ? scanWidth : 0,
       applied: false,
       read,
       seats,
@@ -2981,15 +3002,17 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   const amountsLine = () => (!scan.amounts ? '' : `<div class="scanAmounts">${scan.skipped ? '' : `${scan.read ? 'Will fill when you press Apply' : 'Read from the table'}: `}${scan.amounts}</div>`);
 
   function scanSummary() {
-    const label = (c) => `<b class="suit-${c.suit}">${rankLabel(c.rank)}${SUIT_SYM[c.suit]}</b>`;
+    const label = (c) => `<b class="suit-${c.suit}${c.shaky ? ' shaky' : ''}">${rankLabel(c.rank)}${SUIT_SYM[c.suit]}</b>`;
     const board = scan.cards.slice(scan.nHole);
     const ui = $('scanUI');
     ui.classList.remove('hidden');
     ui.innerHTML = `<div class="scanTitle">Scanned ${scan.cards.slice(0, scan.nHole).map(label).join(' ')}` +
       (board.length ? ` · board ${board.map(label).join(' ')} (${board.length} cards)` : ' · no board') +
       `.</div>` + amountsLine() +
-      `<button class="linkBtn" id="scanFix">Fix a card</button>`;
-    ui.onclick = (e) => { if (e.target.id === 'scanFix') { scan.applied = false; renderSlots(); renderScanPicker(); update(); } };
+      (scan.cards.some((c) => c.shaky) ? `<div class="scanLow">Dashed underline: a less sure read. Check it against your screen.</div>` : '') +
+      (scan.small ? `<div class="scanLow">The screenshot is small (${scan.small}px wide), so reads are less reliable.</div>` : '') +
+      `<button class="linkBtn" id="scanFix">Fix a card</button>` + (undoSnap ? ` <button class="linkBtn" id="scanUndo">Undo scan</button>` : '');
+    ui.onclick = (e) => { if (e.target.id === 'scanUndo') { undoScan(); return; } if (e.target.id === 'scanFix') { scan.applied = false; renderSlots(); renderScanPicker(); update(); } };
   }
 
   function renderScanPicker() {
@@ -2997,7 +3020,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     ui.classList.remove('hidden');
     const review = new Set(cardsToReview());
     const picker = (c, i) =>
-      `<div class="scanCard${review.has(i) ? ' needsReview' : ''}" data-i="${i}">` +
+      `<div class="scanCard${review.has(i) ? ' needsReview' : c.shaky ? ' shaky' : ''}" data-i="${i}">` +
       `<div class="scanSuits">${['c', 'd', 'h', 's'].map((s) =>
         `<button class="suit-${s}${c.suit === s ? ' on' : ''}" data-s="${s}" data-ci="${i}" aria-label="${SUIT_WORD[s]}" aria-pressed="${c.suit === s}">${SUIT_SYM[s]}</button>`).join('')}</div>` +
       `<div class="scanRanks">${SCAN_RANKS.map((r) =>
@@ -3021,7 +3044,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       if (t.dataset.ci === undefined) return;
       const card = scan.cards[+t.dataset.ci];
       if (t.dataset.s) card.suit = t.dataset.s; else card.rank = t.dataset.r;
-      card.duplicate = false;
+      card.duplicate = false; card.shaky = false;
       renderSlots();
       t.parentElement.querySelectorAll('button').forEach((b) => { b.classList.toggle('on', b === t); b.setAttribute('aria-pressed', b === t); });
       const left = new Set(cardsToReview());
@@ -3033,7 +3056,18 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     };
   }
 
+  let undoSnap = null; // what the page held before the last Apply
+  function undoScan() {
+    if (!undoSnap) return;
+    Object.assign(state, undoSnap.state);
+    seatState = undoSnap.seatState;
+    undoSnap = null; scan = null; edit = null;
+    $('scanUI').classList.add('hidden');
+    renderSeats(); renderSlots(); syncInputs(); save(); update();
+  }
+
   function applyScan() {
+    undoSnap = {state: structuredClone(state), seatState};
     edit = null; $('cardSheet').classList.add('hidden'); scan.applied = true;
     const toCard = (c) => RANK_INDEX[c.rank] * 4 + SUIT_INDEX[c.suit];
     state.hole = scan.cards.slice(0, scan.nHole).map(toCard);

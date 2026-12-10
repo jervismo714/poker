@@ -35,6 +35,8 @@ Needs Node 18+ (`node -v`; `brew install node` if missing). No packages to insta
 
 Your hand and board as read, then the advisor's action, why, rough EV per action, and the assumptions it had to make. A reading must repeat on two frames before it is advised on (the second look is taken about 0.1 s after the first, and a picture that has stopped moving is still re-checked every 2 s), so card flips and chip animations do not flicker the advice.
 
+**Wrong or unread card?** Tap it in the overlay: a 52-card grid opens (cards already on the table are greyed out). Tap the right card and the advice is redone at once. A hand-picked card has a green outline; "Use what was read" in the grid drops the pick, and a new hand clears all picks. The "+" after the board adds a card the reader missed.
+
 It cannot read everything off the screen yet:
 - **Your seat** is read from the dealer button (the round "D" disc): the seat nearest it is the dealer and positions follow clockwise around the table. If the button is not on screen, the overlay falls back to the "You are" choice (default BTN) and says so.
 - **Chip tables:** amounts shown in chips ("196" rather than "98 BB") are converted when you give the chips in one big blind (`--bb 2`, or the "1 BB =" box on the page). Without it the overlay asks for it, or for BB display.
