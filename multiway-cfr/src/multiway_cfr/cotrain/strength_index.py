@@ -1,4 +1,8 @@
-"""The 0-100 strength index of the shared 3-player bot, and the separate heads-up index for Slumbot.
+"""Strength figures of the shared 3-player bot: the headline bb/100 against the rules + EV bot (see ``HEADLINE``), the older
+0-100 composite index, and the separate heads-up index for Slumbot.
+
+The headline is not an index: it is the bot's head-to-head edge, in bb/100, over the advisor's rules + EV model
+(``cotrain/rulesets.py``). Everything below describes the older composite, now a secondary row.
 
 Both are plain monotone piecewise-linear maps of bb/100, chosen so that today's bot sits in the middle of the
 scale rather than against its top end.
@@ -16,6 +20,7 @@ It is shown beside the 3-player index and never mixed into it.
 
 from __future__ import annotations
 
+HEADLINE = "vs rules + EV bot"
 TAG_WEIGHT = 0.4
 TAG_LOW, TAG_HIGH = -150.0, 150.0
 ANCHOR_SPAN = 40.0
@@ -56,3 +61,10 @@ def explain() -> str:
             f"+{TAG_HIGH:.0f} scores 100) plus {1 - TAG_WEIGHT:.0%} against 2 copies of an older, fixed version of "
             f"itself, the anchor (−{ANCHOR_SPAN:.0f} scores 0, break-even 50, +{ANCHOR_SPAN:.0f} scores 100). "
             "50 means break-even against both.")
+
+
+def explain_headline() -> str:
+    return ("Big blinds the shared bot wins per 100 hands, per seat, over the advisor's rules + EV model: one bot against two "
+            "copies of the other at a 3-player table, same deals, both ways round. 0 means as good as rules + EV; above 0 means "
+            "better. Only compare numbers from bots trained with the same number of workers: parallel workers seed new "
+            "situations from the EV prior more than once, so a run with more workers starts from a stronger prior.")

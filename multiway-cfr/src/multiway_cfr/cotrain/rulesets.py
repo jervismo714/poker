@@ -32,6 +32,7 @@ from .github import GitHubError, Release
 from .workflow import CoTrainError
 
 ASSET = "rulesets.json"
+HISTORY, HISTORY_KEEP = "edge-history.json", 200
 STATE, CHUNKS, RULES_ROWS, RULES_ATTACK, SUBJECT = "state.json", "chunks.jsonl", "rules-rows.json", "rules-attacker.json", "subject.pkl"
 HANDS = 2000  # deals per table, as the champion runner
 RULES_ITERATIONS = 1500  # Monte Carlo draws per equity estimate in the benchmark (the web page uses 6,000 to 10,000)
@@ -131,12 +132,25 @@ def _with_attacker(cached: dict, attacker: dict | None, key: dict) -> dict:
     return {**cached, "rows": [*cached["rows"], attacker["row"]]}
 
 
-def build_doc(info: dict, trained_rows: list[dict] | None, rules: dict | None, chunks: list[dict], settings: dict) -> dict:
+def update_history(path: Path, info: dict, head: dict | None) -> list[dict]:
+    """Per-version head-to-head edge (bb/100 vs the rules + EV bot), kept beside the run so the dashboard can chart it."""
+    history = _load(path) or []
+    if head:
+        entry = {"version": info["version"], "iterations": info["iterations"], "at": time.time(),
+                 "mean": head["edge"]["mean"], "se": head["edge"]["se"], "hands": head["hands"]}
+        history = [h for h in history if h["version"] != info["version"]] + [entry]
+        history = history[-HISTORY_KEEP:]
+        path.write_text(json.dumps(history))
+    return history
+
+
+def build_doc(info: dict, trained_rows: list[dict] | None, rules: dict | None, chunks: list[dict], settings: dict,
+              history: list[dict] | None = None) -> dict:
     from ..compare import Disagreement, edge
 
     doc = {"updated": datetime.now(timezone.utc).isoformat(timespec="seconds"), "version": info["version"],
            "iterations": info["iterations"], "settings": settings, "trained": None, "rules": None,
-           "head_to_head": None, "disagreement": None}
+           "head_to_head": None, "disagreement": None, "edge_history": history or []}
     trained_ms = rules_ms = None
     if chunks:
         seconds, decisions = sum(c["trained_seconds"] for c in chunks), sum(c["trained_decisions"] for c in chunks)
@@ -232,6 +246,8 @@ def _subject(release: Release, workdir: Path, out: Path) -> tuple[Path, dict, bo
 
 def step(release: Release, workdir: Path, hands: int = HANDS, target_se: float = TARGET_SE,
          max_hands: int = MAX_H2H_HANDS) -> dict:
+    from ..compare import edge
+
     out = workdir / "rulesets"
     out.mkdir(parents=True, exist_ok=True)
     attack, equity = stats.ATTACK_ITERATIONS, stats.EQUITY_SAMPLES
@@ -261,15 +277,18 @@ def step(release: Release, workdir: Path, hands: int = HANDS, target_se: float =
             cached = {"key": key, **_run_phase("rules", str(hands), str(equity), str(RULES_ITERATIONS))}
             (out / RULES_ROWS).write_text(json.dumps(cached))
         attacker = _load(out / RULES_ATTACK)
-        publish(release, out, build_doc(info, trained_rows, _with_attacker(cached, attacker, key), chunks, settings))
+        def make(rows: dict, done: list[dict]) -> dict:
+            history = update_history(out / HISTORY, info, edge(done) if done else None)
+            return build_doc(info, trained_rows, rows, done, settings, history)
+
+        publish(release, out, make(_with_attacker(cached, attacker, key), chunks))
         if not attacker or attacker.get("key") != key:  # the slow part comes after the fast rows are already on the page
             status.set_phase("rulesets", "rules bot: slow best-attacker", bot=info["version"])
             attacker = {"key": key, "row": _run_phase("attacker", str(hands), str(attack), str(equity), str(RULES_ITERATIONS))}
             (out / RULES_ATTACK).write_text(json.dumps(attacker))
         cached = _with_attacker(cached, attacker, key)
-        publish(release, out, build_doc(info, trained_rows, cached, chunks, settings))
+        publish(release, out, make(cached, chunks))
 
-        from ..compare import edge
         while sum(c["hands"] for c in chunks) < max_hands:
             if chunks and edge(chunks)["edge"]["se"] <= target_se:
                 break
@@ -280,14 +299,14 @@ def step(release: Release, workdir: Path, hands: int = HANDS, target_se: float =
             chunks.append(chunk)
             with (out / CHUNKS).open("a") as f:
                 f.write(json.dumps(chunk) + "\n")
-            doc = build_doc(info, trained_rows, cached, chunks, settings)
+            doc = make(cached, chunks)
             publish(release, out, doc)
             h = doc["head_to_head"]
             print(f"{time.strftime('%H:%M')} v{info['version']}: edge {h['edge']['mean']:+.1f} ± {h['edge']['se']:.1f} bb/100 "
                   f"after {h['hands']:,} deals", flush=True)
         (out / STATE).write_text(json.dumps({**state, "done_hands": sum(c["hands"] for c in chunks)}))
         status.set_phase("rulesets", "waiting for a new champion", bot=info["version"])
-        return build_doc(info, trained_rows, cached, chunks, settings)
+        return make(cached, chunks)
     finally:
         if temporary:
             path.unlink(missing_ok=True)
