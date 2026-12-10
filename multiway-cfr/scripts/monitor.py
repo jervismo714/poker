@@ -416,6 +416,48 @@ def shared_bot_age(pool: dict, now: float) -> str:
     return f" · updated {both(created)} ({ago((now - created.timestamp()) / 60)} ago)"
 
 
+SERVICE_NAMES = {"trainer": "Trainer", "champion": "Champion runner", "rulesets": "Rulesets scorer"}
+SERVICE_STALE_MINUTES = 15  # services refresh their status every minute while alive
+
+
+def _detail(d: dict) -> str:
+    parts = []
+    if d.get("version") is not None:
+        parts.append(f"shared v{d['version']}")
+    if d.get("base_iterations") is not None:
+        parts.append(f"{d['base_iterations']:,} iterations")
+    if d.get("situations"):
+        parts.append(f"{d['situations']:,} situations")
+    if d.get("workers"):
+        parts.append(f"{d['workers']} workers")
+    if d.get("challenger") is not None:
+        parts.append(f"challenger v{d['challenger']} vs " + (f"champion v{d['champion']}" if d.get("champion") is not None else "no champion yet"))
+    if d.get("bot") is not None:
+        parts.append(f"bot v{d['bot']}")
+    if d.get("deals"):
+        parts.append(f"{d['deals']:,} deals so far")
+    return " · ".join(parts)
+
+
+def now_running(doc: dict, now: float) -> str:
+    """What each service on the training computer is doing, from the status files it writes (stats.json `now_running`)."""
+    rows = ""
+    # Silence is measured up to when stats.json was written, not page-build time: a stats publish that is busy
+    # scoring a new version must not make every service look stopped (its own staleness has the banner above).
+    snapshot = datetime.fromisoformat(doc["updated"]).timestamp() if doc.get("updated") else now
+    for s in sorted(doc.get("now_running") or [], key=lambda x: x.get("service", "")):
+        seen = (snapshot - s["updated_at"]) / 60
+        dead = seen > SERVICE_STALE_MINUTES
+        state = (f'<span class="empty">⚠ no sign of life for {ago(seen)}, it may have stopped</span>' if dead
+                 else f"in this phase {duration((now - s.get('started_at', s['updated_at'])) / 60)}")
+        name = html.escape(SERVICE_NAMES.get(s["service"], str(s["service"])))
+        rows += (f"<tr><td>{name}</td><td>{html.escape(str(s['phase']))}<br><small>{html.escape(_detail(s.get('detail') or {}))}</small></td>"
+                 f"<td>{state}</td></tr>")
+    if not rows:
+        return ""
+    return f"<section><h2>Now running</h2><table><tr><th>Service</th><th>Doing</th><th>Since</th></tr>{rows}</table></section>"
+
+
 def overview_tab(doc: dict | None, now: float) -> str:
     """Strength and host figures of the shared bot from stats.json (published by `cotrain.py stats`)."""
     if not doc:
@@ -486,7 +528,7 @@ def overview_tab(doc: dict | None, now: float) -> str:
                 f"{breakdown}<p>{heads_up}</p></section>" if rows else "")
     unit = "iterations in the shared bot"
     window = "of readings (last 24 h at most)"
-    return (stale + score_card(history, unit, anchor_version) + f'<div class="tiles">{tiles}</div>' + strength("2 TAG", history, unit) + by_table
+    return (stale + now_running(doc, now) + score_card(history, unit, anchor_version) + f'<div class="tiles">{tiles}</div>' + strength("2 TAG", history, unit) + by_table
             + chart("CPU used on the training computer (%)", series("cpu_percent"), lambda v: f"{v:.0f}%", window, 100)
             + chart("Memory used (GB)", series("memory_used_gb"), lambda v: f"{v:.1f} GB", window)
             + chart("Swap used (GB)", series("swap_used_gb"), lambda v: f"{v:.1f} GB", window))
