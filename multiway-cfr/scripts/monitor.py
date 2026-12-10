@@ -439,12 +439,17 @@ def overview_tab(doc: dict | None, now: float) -> str:
     anchor_version = (strength_doc.get("anchor") or {}).get("version")
     shown, low, high = score_range(tag, anchor_version) if tag else (None, None, None)
     slumbot_old = slumbot_age is not None and slumbot_age > SLUMBOT_STALE_DAYS * 1440
+    hard = {r["role"]: r for r in (strength_doc.get("tables") or []) if r.get("role") in ("attacker", "offtree") and "mean" in r}
     tiles = "".join([
         tile("Strength index", f"{shown:.0f}" if tag else "–", f"range {low:.0f} to {high:.0f}" if tag else "not scored yet"),
         tile("Against 2 tight players", f"{tag['mean']:+.0f}" if tag else "Not run yet",
              f"± {1.96 * tag['se']:.0f} bb/100" if tag else ""),
         tile("Against Slumbot (heads-up)", f"{slumbot['bb100']:+.0f}" if slumbot else "Not run yet",
              f"± {1.96 * slumbot['se']:.0f} bb/100 · {ago(slumbot_age)} ago" + (" · OLD" if slumbot_old else "") if slumbot else "needs the Mac benchmark"),
+        tile("Against its best attacker", f"{hard['attacker']['mean']:+.0f}" if "attacker" in hard else "Not run yet",
+             f"± {1.96 * hard['attacker']['se']:.0f} bb/100 · a trained exploiter" if "attacker" in hard else ""),
+        tile("Against odd bet sizes", f"{hard['offtree']['mean']:+.0f}" if "offtree" in hard else "Not run yet",
+             f"± {1.96 * hard['offtree']['se']:.0f} bb/100 · 1/3 pot to 2x pot" if "offtree" in hard else ""),
         tile("Shared bot", f"v{int(pool['version'])}" if pool.get("version") is not None else "–", f"{pool.get('iterations', 0):,} iterations" + shared_bot_age(pool, now)),
         tile("Situations learned", f"{pool.get('infosets', 0) / 1e6:.2f} M", f"cap {CAP / 1e6:.1f} M"),
         tile("CPU", f"{host['cpu_percent']:.0f} %" if host else "–", f"{host.get('cores', '?')} cores" if host else ""),
@@ -472,7 +477,11 @@ def overview_tab(doc: dict | None, now: float) -> str:
     heads_up = (f"Slumbot plays heads-up, so it tests the separate heads-up Hold'em bot, not this 3-player bot: "
                 f"{strength_index.SLUMBOT_LOW:.0f} bb/100 scores 0 and +{strength_index.SLUMBOT_HIGH:.0f} scores 100"
                 + (f" (now {strength_index.slumbot_points(slumbot['bb100']):.0f})." if slumbot else "."))
-    by_table = (f"<section><h2>Strength by opponent</h2><p>Latest shared version against each fixed opponent.{note}</p>"
+    harder = (" The best attacker is a bot trained for a few minutes only to beat this version, so the score is a "
+              "lower bound on how exploitable it is (negative is expected). The odd-size bots raise to sizes the bot never "
+              "trained on. Both are shown apart from the index. All-in hands are scored by equity, not by the cards that fell."
+              if hard else "")
+    by_table = (f"<section><h2>Strength by opponent</h2><p>Latest shared version against each fixed opponent.{note}{harder}</p>"
                 f"{breakdown}<p>{heads_up}</p></section>" if rows else "")
     unit = "iterations in the shared bot"
     window = "of readings (last 24 h at most)"

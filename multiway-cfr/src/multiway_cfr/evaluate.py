@@ -9,11 +9,13 @@ the average must be zero.
 from __future__ import annotations
 
 import argparse
+import itertools
 import math
 import random
 from pathlib import Path
 
 from .agent import StrategyAgent
+from .cards import evaluate
 from .bots import Policy, standard_bots
 from .game import Config, Deal, State
 from .train import load_strategy
@@ -28,18 +30,62 @@ TABLES = {
 }
 
 
-def play(deal: Deal, policies: list[Policy], cfg: Config) -> list[float]:
+def runouts(known: tuple[int, ...], dead: set[int], rng: random.Random, samples: int) -> list[tuple[int, ...]]:
+    """Completions of a board of ``known`` cards to five: all of them when there are at most ``samples``, else a sample."""
+    missing = 5 - len(known)
+    deck = [c for c in range(52) if c not in dead]
+    if missing == 0:
+        return [known]
+    if missing == 1 or math.comb(len(deck), missing) <= samples:
+        return [known + extra for extra in itertools.combinations(deck, missing)]
+    return [known + tuple(rng.sample(deck, missing)) for _ in range(samples)]
+
+
+def final_utilities(state: State, rng: random.Random | None = None, samples: int = 0) -> list[float]:
+    """Net chips per seat. With ``samples`` > 0 a hand that ended all-in before the river is settled by the
+    average share of the pot over unseen board completions instead of by the board that happened to fall
+    (all-in equity), which removes the luck of the last cards from the benchmark."""
+    n = state.cfg.players
+    contenders = state.active()
+    if samples <= 0 or len(contenders) < 2 or state.street == 3:
+        return [state.utility(p) for p in range(n)]
+    deal = state.deal
+    known = deal.board[: (0, 3, 4, 5)[state.street]]
+    dead = set(known) | {c for p in contenders for c in deal.hole[p]}
+    share = dict.fromkeys(contenders, 0.0)
+    boards = runouts(known, dead, rng or random.Random(0), samples)
+    for board in boards:
+        scores = {p: evaluate(deal.hole[p] + board) for p in contenders}
+        best = max(scores.values())
+        winners = [p for p, s in scores.items() if s == best]
+        for p in winners:
+            share[p] += 1 / len(winners)
+    pot = state.pot
+    return [(share[p] / len(boards) * pot if p in share else 0.0) - state.invested[p] for p in range(n)]
+
+
+def play(deal: Deal, policies: list[Policy], cfg: Config, rng: random.Random | None = None,
+         equity_samples: int = 0) -> list[float]:
     state = State(deal, cfg)
     while not state.is_terminal():
         p = state.to_move
         state = state.apply(policies[p](state, p))
-    return [state.utility(p) for p in range(cfg.players)]
+    return final_utilities(state, rng, equity_samples)
+
+
+def summarise(results: list[float]) -> tuple[float, float]:
+    mean = sum(results) / len(results)
+    var = sum((r - mean) ** 2 for r in results) / (len(results) - 1)
+    return mean * 100, math.sqrt(var / len(results)) * 100
 
 
 def match(agent: Policy, opponents: list[Policy], hands: int, cfg: Config,
-          seed: int = 1) -> tuple[float, float]:
-    """Mean and standard error (bb/100) of the agent, averaged over all seats per deal."""
+          seed: int = 1, equity_samples: int = 0) -> tuple[float, float]:
+    """Mean and standard error (bb/100) of the agent, averaged over all seats per deal.
+
+    ``equity_samples`` > 0 scores all-in hands by equity (see ``final_utilities``)."""
     rng = random.Random(seed)
+    equity_rng = random.Random(seed ^ 0xE0017)
     n = cfg.players
     results = []
     for _ in range(hands):
@@ -48,11 +94,9 @@ def match(agent: Policy, opponents: list[Policy], hands: int, cfg: Config,
         for seat in range(n):
             others = iter(opponents[(seat + k) % len(opponents)] for k in range(n - 1))
             policies = [agent if p == seat else next(others) for p in range(n)]
-            total += play(deal, policies, cfg)[seat]
+            total += play(deal, policies, cfg, equity_rng, equity_samples)[seat]
         results.append(total / n / cfg.big_blind)
-    mean = sum(results) / len(results)
-    var = sum((r - mean) ** 2 for r in results) / (len(results) - 1)
-    return mean * 100, math.sqrt(var / len(results)) * 100
+    return summarise(results)
 
 
 def main() -> None:
@@ -60,6 +104,8 @@ def main() -> None:
     parser.add_argument("strategy", type=Path)
     parser.add_argument("--hands", type=int, default=2000, help="deals per table (each played from every seat)")
     parser.add_argument("--seed", type=int, default=1)
+    parser.add_argument("--equity-samples", type=int, default=0,
+                        help="score all-in hands by equity over this many sampled board completions (0 = actual board)")
     args = parser.parse_args()
 
     strategy, cfg = load_strategy(args.strategy)
@@ -67,11 +113,11 @@ def main() -> None:
     print(f"{len(strategy):,} infosets, {cfg.players} players")
 
     agent = StrategyAgent(strategy, seed=5)
-    mean, se = match(agent.choose, [agent.choose], args.hands // 4, cfg, args.seed)
+    mean, se = match(agent.choose, [agent.choose], args.hands // 4, cfg, args.seed, args.equity_samples)
     print(f"{'self-play':<16} {mean:+8.1f} ± {se:5.1f} bb/100  (should be ~0)")
     for name, kinds in TABLES.items():
         agent = StrategyAgent(strategy, seed=5)
-        mean, se = match(agent.choose, [bots[k] for k in kinds], args.hands, cfg, args.seed)
+        mean, se = match(agent.choose, [bots[k] for k in kinds], args.hands, cfg, args.seed, args.equity_samples)
         print(f"vs {name:<13} {mean:+8.1f} ± {se:5.1f} bb/100  (fallback {agent.fallback_rate:.0%})")
 
 

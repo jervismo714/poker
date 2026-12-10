@@ -1,0 +1,214 @@
+"""Opponents that are harder on a strategy than the fixed rule-based tables.
+
+* ``train_attacker`` approximates a best response: one learner runs external-sampling CFR while every other seat
+  plays the target strategy unchanged. The result is a lower bound on how exploitable the target is (more
+  iterations can only find more), so a higher attacker score is a worse result for the target.
+* ``match_offtree`` plays the target against bots that raise to sizes outside the abstraction (a third of the
+  pot, two thirds, overbets). The target sees each such raise through the nearest size it knows, the same
+  translation a real table would force on it.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import math
+import random
+
+from .agent import StrategyAgent, hand_equity, pot_odds_action
+from .bots import Policy
+from .evaluate import final_utilities, summarise
+from .game import ALL_IN, CALL, FOLD, Config, Deal, State, initial_state
+from .table import NodeTable
+
+OFF_PREFLOP = (("x", 0.3), ("m", 1.0), ("b", 3.0))
+OFF_POSTFLOP = (("t", 1 / 3), ("w", 2 / 3), ("o", 1.5), ("d", 2.0))
+OFF_LABELS = tuple(label for label, _ in OFF_PREFLOP + OFF_POSTFLOP)
+
+
+# -- best attacker ------------------------------------------------------------------------------------------
+class Attacker:
+    """External-sampling CFR for one seat against fixed opponents."""
+
+    def __init__(self, cfg: Config, target: Policy, seed: int = 0) -> None:
+        self.cfg, self.target = cfg, target
+        self.rng = random.Random(seed)
+        self.nodes = NodeTable()
+        self.iteration = 0
+
+    def train(self, iterations: int) -> None:
+        for _ in range(iterations):
+            self.iteration += 1
+            seat = self.iteration % self.cfg.players
+            self._traverse(initial_state(self.rng, self.cfg), seat, 1.0)
+
+    def _traverse(self, state: State, seat: int, reach: float) -> float:
+        if state.is_terminal():
+            return state.utility(seat)
+        player = state.to_move
+        if player != seat:
+            return self._traverse(state.apply(self.target(state, player)), seat, reach)
+        actions = state.legal_actions()
+        n = len(actions)
+        group, bucket = state.infoset_parts(player)
+        _, off = self.nodes.locate(group, bucket, n)
+        regret, strat_sum = self.nodes.regret, self.nodes.strat
+        positive = [max(r, 0.0) for r in regret[off:off + n]]
+        total = sum(positive)
+        strategy = [r / total for r in positive] if total > 0.0 else [1.0 / n] * n
+        utils = [self._traverse(state.apply(a), seat, reach * p) for a, p in zip(actions, strategy)]
+        value = sum(p * u for p, u in zip(strategy, utils))
+        for i in range(n):
+            strat_sum[off + i] += self.iteration * reach * strategy[i]
+            regret[off + i] = max(regret[off + i] + utils[i] - value, 0.0)
+        return value
+
+    def strategy(self) -> dict[str, list[float]]:
+        """Greedy play: the action with the largest regret at each infoset (uniform where none is positive).
+
+        Against a fixed opponent this is a pure best-response estimate. The CFR average, which suits equilibrium
+        play, still carries the near-uniform early iterations and lost to its own target at 30k traversals."""
+        out = {}
+        for name, (regret, _) in self.nodes.pairs():
+            best = max(regret)
+            n = len(regret)
+            out[name] = ([1.0 if r == best else 0.0 for r in regret] if best > 0.0 else [1.0 / n] * n)
+        return out
+
+
+def train_attacker(cfg: Config, target: Policy, iterations: int, seed: int = 0) -> dict[str, list[float]]:
+    attacker = Attacker(cfg, target, seed)
+    attacker.train(iterations)
+    return attacker.strategy()
+
+
+def match_attacker(strategy: dict[str, list[float]], attacker_strategy: dict[str, list[float]], hands: int,
+                   cfg: Config, seed: int = 2, equity_samples: int = 0) -> tuple[float, float, float]:
+    """The attacker's bb/100 against ``players - 1`` copies of ``strategy`` and its fallback rate.
+
+    The champion's own result against the attacker is minus this figure divided by ``players - 1``."""
+    from .evaluate import match
+
+    attacker = StrategyAgent(attacker_strategy, seed=3)
+    target = StrategyAgent(strategy, seed=9)
+    mean, se = match(attacker.choose, [target.choose] * (cfg.players - 1), hands, cfg, seed, equity_samples)
+    return mean, se, attacker.fallback_rate
+
+
+# -- off-tree sizes -------------------------------------------------------------------------------------------
+def sizer(rng: random.Random) -> Policy:
+    """Value-bets big, probes small, and always raises to a size the abstraction does not contain."""
+    def policy(state: State, player: int) -> str:
+        off = [a for a in state.legal_actions() if a in OFF_LABELS]
+        facing_bet = state.top > state.bets[player]
+        equity = hand_equity(state, player)
+        if off:
+            if equity > 0.7:
+                return off[-1] if rng.random() < 0.6 else off[len(off) // 2]
+            if equity > 0.45 and not facing_bet and rng.random() < 0.4:
+                return off[0]
+            if facing_bet and equity > 0.55 and rng.random() < 0.25:
+                return off[len(off) // 2]
+        return pot_odds_action(state, player)
+    return policy
+
+
+def offtree_config(cfg: Config) -> Config:
+    return dataclasses.replace(cfg, preflop_sizes=cfg.preflop_sizes + OFF_PREFLOP,
+                               postflop_sizes=cfg.postflop_sizes + OFF_POSTFLOP)
+
+
+def _fraction(state: State, target: int) -> float:
+    to_call = state.top - state.bets[state.to_move]
+    return (target - state.top) / max(state.pot + to_call, 1)
+
+
+def translate(real: State, shadow: State, action: str) -> str:
+    """The action in the abstract game that stands for ``action`` in the real one (nearest size by ratio)."""
+    legal = shadow.legal_actions()
+    if action in legal:
+        return action
+    raises = [a for a in legal if a not in (FOLD, CALL)]
+    if action in (FOLD, CALL) or not raises:
+        return CALL if CALL in legal else legal[0]
+    if action == ALL_IN:
+        return raises[-1]
+    sizes = dict(shadow.cfg.preflop_sizes if shadow.street == 0 else shadow.cfg.postflop_sizes)
+    frac = _fraction(real, dict(real.raise_targets())[action])
+    sized = [a for a in raises if a in sizes]
+    if not sized:
+        return raises[-1]
+    return min(sized, key=lambda a: abs(math.log(max(frac, 1e-6) / sizes[a])))
+
+
+def nearest_legal(real: State, label: str, cfg: Config) -> str:
+    """A legal real action standing for an abstract ``label`` the real game does not offer (nearest size, else all-in)."""
+    legal = real.legal_actions()
+    raises = [a for a in legal if a not in (FOLD, CALL)]
+    if label in (FOLD, CALL) or not raises:
+        return CALL
+    wanted = dict(cfg.preflop_sizes if real.street == 0 else cfg.postflop_sizes).get(label)
+    real_sizes = dict(real.cfg.preflop_sizes if real.street == 0 else real.cfg.postflop_sizes)
+    sized = [a for a in raises if a in real_sizes]
+    if label == ALL_IN or wanted is None or not sized:
+        return raises[-1]
+    return min(sized, key=lambda a: abs(math.log(real_sizes[a] / wanted)))
+
+
+def play_offtree(deal: Deal, seat: int, target: Policy, bots: Policy, cfg: Config, real_cfg: Config,
+                 rng: random.Random, equity_samples: int = 0) -> float:
+    """One hand: ``target`` in ``seat`` thinks in the abstract game, the other seats play the real, wider one."""
+    real, shadow = State(deal, real_cfg), State(deal, cfg)
+    while not real.is_terminal():
+        player = real.to_move
+        synced = shadow is not None and not shadow.is_terminal() and shadow.to_move == player and shadow.street == real.street
+        if player == seat:
+            action = target(shadow, player) if synced else pot_odds_action(real, player)
+            if action not in real.legal_actions():
+                action = nearest_legal(real, action, cfg)
+        else:
+            action = bots(real, player)
+        if synced:
+            shadow = shadow.apply(translate(real, shadow, action))
+        else:
+            shadow = None
+        real = real.apply(action)
+    return final_utilities(real, rng, equity_samples)[seat]
+
+
+def match_offtree(strategy: dict[str, list[float]], cfg: Config, hands: int, seed: int = 1,
+                  equity_samples: int = 0) -> tuple[float, float, float]:
+    """bb/100 of ``strategy`` against two sizers, every seat rotated; also its fallback rate."""
+    real_cfg = offtree_config(cfg)
+    agent = StrategyAgent(strategy, seed=5)
+    bots = sizer(random.Random(7))
+    rng, equity_rng = random.Random(seed), random.Random(seed ^ 0xE0017)
+    results = []
+    for _ in range(hands):
+        deal = Deal.random(rng, cfg.players)
+        total = sum(play_offtree(deal, seat, agent.choose, bots, cfg, real_cfg, equity_rng, equity_samples)
+                    for seat in range(cfg.players))
+        results.append(total / cfg.players / cfg.big_blind)
+    mean, se = summarise(results)
+    return mean, se, agent.fallback_rate
+
+
+# -- scoring rows -------------------------------------------------------------------------------------------
+def hard_rows(strategy: dict[str, list[float]], cfg: Config, hands: int, attack_iterations: int,
+              equity_samples: int = 0) -> list[dict]:
+    """Result rows for the two harder tests (roles ``attacker`` and ``offtree``), as bb/100 of ``strategy``.
+
+    The attacker row is the strategy's own result against its attacker, so it is normally negative; the
+    attacker's gain is kept beside it. The attacker is trained on other deals than the ones it is scored on."""
+    rows = []
+    if attack_iterations > 0:
+        attacker = train_attacker(cfg, StrategyAgent(strategy, seed=11).choose, attack_iterations, seed=4)
+        gain, se, fallback = match_attacker(strategy, attacker, hands, cfg, equity_samples=equity_samples)
+        others = cfg.players - 1
+        rows.append({"table": "vs best attacker", "role": "attacker", "mean": round(-gain / others, 2),
+                     "se": round(se / others, 2), "hands": hands, "attacker_gain": round(gain, 2),
+                     "attack_iterations": attack_iterations, "attacker_fallback": round(fallback, 3)})
+        del attacker
+    mean, se, fallback = match_offtree(strategy, cfg, hands, equity_samples=equity_samples)
+    rows.append({"table": "2 off-tree sizers", "role": "offtree", "mean": round(mean, 2), "se": round(se, 2),
+                 "hands": hands, "fallback": round(fallback, 3)})
+    return rows
