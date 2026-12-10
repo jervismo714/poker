@@ -101,3 +101,10 @@ test('shaky flag marks weak reads only: ClubGG slanted 10 is shaky, clean reads 
   const {board} = scan(TABLE);
   assert.ok(board.every((c) => !c.shaky));
 });
+
+test('ClubGG in Chinese: tilted "10" hole card and the 讓牌 (check) button', () => {
+  const img = require('../src/png.js').decodePngBuffer(require('fs').readFileSync(require('path').join(__dirname, 'fixtures', 'mirror-clubgg-zh-JsTs-check.png')));
+  const {hole} = require('../src/scanner.js').scan(img);
+  require('assert').deepStrictEqual(hole.map((c) => c.rank + c.suit), ['Js', 'Ts']);
+  require('assert').strictEqual(require('../src/amounts.js').read(img, {hole}).toCall.value, 0);
+});

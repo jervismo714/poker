@@ -19,25 +19,28 @@
   const MIN_RANK_SCORE = 0.75, MIN_RANK_MARGIN = 0.08, MIN_SUIT_SCORE = 0.75, MIN_SUIT_MARGIN = 0.06;
   const MIN_GLYPH_PX = 8;
 
-  const isGreen = (d, i) => d[i + 1] > d[i] + 18 && d[i + 1] > d[i + 2] + 12 && d[i + 1] > 30 && d[i + 1] < 200;
+  // The pill is bright green on your turn and a dim teal (green barely above blue) otherwise.
+  const isGreen = (d, i, overBlue) => d[i + 1] > d[i] + 18 && d[i + 1] > d[i + 2] + overBlue && d[i + 1] > 30 && d[i + 1] < 200;
   const isBright = (d, i) => Math.min(d[i], d[i + 1], d[i + 2]) > 120 && Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]) < 60;
 
   /** Bounding box of the biggest block of pill-green pixels in the area, or null. */
-  function findPill(img) {
+  function findPill(img, {overBlue, gap}) {
     const {width: w, height: h, data} = img;
     const x1 = Math.floor(w * BADGE_AREA.x1), y0 = Math.floor(h * BADGE_AREA.y0), y1 = Math.floor(h * BADGE_AREA.y1);
     const rowCount = new Int32Array(y1 - y0), colCount = new Int32Array(x1);
-    for (let y = y0; y < y1; y++) for (let x = 0; x < x1; x++) if (isGreen(data, (y * w + x) * 4)) { rowCount[y - y0]++; colCount[x]++; }
-    const span = (counts, offset, min) => {
-      let best = null, start = -1;
-      for (let i = 0; i <= counts.length; i++) {
-        const on = i < counts.length && counts[i] >= min;
-        if (on && start < 0) start = i;
-        if (!on && start >= 0) { if (!best || i - start > best[1] - best[0]) best = [start, i]; start = -1; }
+    for (let y = y0; y < y1; y++) for (let x = 0; x < x1; x++) if (isGreen(data, (y * w + x) * 4, overBlue)) { rowCount[y - y0]++; colCount[x]++; }
+    // `gap`: breaks this narrow are bridged (the white pips and letters leave little green in their columns).
+    const span = (counts, offset, min, gap = 0) => {
+      const runs = [];
+      for (let i = 0; i < counts.length; i++) {
+        if (counts[i] < min) continue;
+        const last = runs[runs.length - 1];
+        if (last && i - last[1] <= gap) last[1] = i + 1; else runs.push([i, i + 1]);
       }
+      const best = runs.sort((a, b) => b[1] - b[0] - (a[1] - a[0]))[0];
       return best && [best[0] + offset, best[1] + offset];
     };
-    const cols = span(colCount, 0, h * 0.01);
+    const cols = span(colCount, 0, h * 0.01, w * gap);
     const rows = cols && span(rowCount, y0, (cols[1] - cols[0]) * 0.25);
     if (!rows) return null;
     const box = {x0: cols[0], x1: cols[1], y0: rows[0], y1: rows[1]};
@@ -81,7 +84,14 @@
    * no badge. A badge with a card per column (a pip above a letter) is read; any other shape is null.
    */
   function readHandBadge(img) {
-    const box = findPill(img);
+    const bright = readPill(img, {overBlue: 12, gap: 0});
+    if (bright && bright.every((c) => c.rank && c.suit)) return bright;
+    const dim = readPill(img, {overBlue: 2, gap: 0.035});
+    return dim && dim.every((c) => c.rank && c.suit) ? dim : bright || dim;
+  }
+
+  function readPill(img, tune) {
+    const box = findPill(img, tune);
     if (!box) return null;
     const {comps, cw} = brightComponents(img, box);
     const bh = box.y1 - box.y0;

@@ -158,3 +158,10 @@ test('a win-streak badge ("31") painted over the first hole card\'s pip or corne
     }
   }
 });
+
+test('a hole-card suit hidden by the avatar badge is filled in from the dim top-left badge', () => {
+  const img = require('../src/png.js').decodePngBuffer(require('fs').readFileSync(require('path').join(__dirname, 'fixtures', 'mirror-clubgg-JhJc-covered-pip.png')));
+  const Hud = require('../src/hud.js');
+  const {hole} = Hud.mergeHole(require('../src/scanner.js').scan(img).hole, Hud.readHandBadge(img), []);
+  require('assert').deepStrictEqual(hole.map((c) => c.rank + c.suit), ['Jh', 'Jc']);
+});

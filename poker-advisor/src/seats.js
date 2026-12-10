@@ -25,7 +25,9 @@
   const SOFT_MIN_HEIGHT = 14;
   const CARD_BACK_MIN_SHARE = 0.25;
   const HERO_BAND_TOP = 0.75; // the hero's plate sits low on every phone layout seen (0.82); opponents at 0.64
-  const BACKS_GONE_BELOW = 0.03;
+  // A player still in always has cards in front of the avatar. On real frames a seat without them reaches 0.13
+  // grey (ClubGG's "sitting out" overlay) and one with them is at least 0.30.
+  const BACKS_GONE_BELOW = 0.2;
   const SEAT_SEARCH_TOP = 0.08; // seats of a full ring sit well above the 25% line the amounts reader uses
   const BET_MAX_DISTANCE = 0.28; // of the image width: farther chips are the pot pile, not a bet
 
