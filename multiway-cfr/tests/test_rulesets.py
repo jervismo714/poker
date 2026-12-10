@@ -206,7 +206,7 @@ def test_snapshot_is_a_private_copy_that_survives_a_promotion(tmp_path):
     held = tmp_path / "champion"
     held.mkdir()
     (held / "champion.pkl").write_bytes(b"v3")
-    (held / "champion.json").write_text(json.dumps({"version": 3, "iterations": 10}))
+    (held / "champion.json").write_text(json.dumps({"version": 3, "iterations": 10}))  # written after the file, as the runner does
     out = tmp_path / "rulesets"
     out.mkdir()
     path, info = rulesets._snapshot_champion(tmp_path, out)
@@ -243,3 +243,22 @@ def test_rules_bot_refuses_more_than_three_players():
     state = State(Deal.random(random.Random(1), 4), replace(DEFAULT_CONFIG, players=4))
     with pytest.raises(ValueError):
         advisor_spot(state, state.to_move)
+
+
+def test_snapshot_waits_while_a_promotion_is_half_done(tmp_path, monkeypatch):
+    import os
+    held = tmp_path / "champion"
+    held.mkdir()
+    pkl, info = held / "champion.pkl", held / "champion.json"
+    info.write_text(json.dumps({"version": 3, "iterations": 10}))
+    pkl.write_bytes(b"v4")  # the new file landed, the version file still says 3
+    os.utime(info, ns=(1, 1))
+    out = tmp_path / "rulesets"
+    out.mkdir()
+
+    def finish(_seconds):
+        info.write_text(json.dumps({"version": 4, "iterations": 20}))
+
+    monkeypatch.setattr(rulesets.time, "sleep", finish)
+    path, found = rulesets._snapshot_champion(tmp_path, out)
+    assert found["version"] == 4 and path.read_bytes() == b"v4"

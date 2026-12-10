@@ -171,9 +171,13 @@ def _snapshot_champion(workdir: Path, out: Path) -> tuple[Path, dict]:
         before = stats._read_json(info_path)
         if not before or not source.exists():
             raise CoTrainError("no champion yet")
+        if source.stat().st_mtime_ns > info_path.stat().st_mtime_ns:  # promotion half done: file written, version not yet
+            time.sleep(1)
+            continue
         tmp = out / "subject.tmp"
         shutil.copyfile(source, tmp)
-        if (stats._read_json(info_path) or {}).get("version") == before["version"]:
+        if (stats._read_json(info_path) or {}).get("version") == before["version"] \
+                and source.stat().st_mtime_ns <= info_path.stat().st_mtime_ns:
             tmp.replace(out / SUBJECT)
             return out / SUBJECT, {"version": before["version"], "iterations": before["iterations"]}
     raise CoTrainError("the champion kept changing while it was copied")
