@@ -14,21 +14,21 @@ def load_monitor():
     return module
 
 
-def test_started_at_only_moves_with_the_phase(tmp_path):
-    status.set_phase(tmp_path, "trainer", "training", version=3)
-    first = status.read_all(tmp_path)[0]
-    status.set_phase(tmp_path, "trainer", "training", version=3, workers=1)
-    assert status.read_all(tmp_path)[0]["started_at"] == first["started_at"]
+def test_started_at_only_moves_with_the_phase():
+    status.set_phase("trainer", "training", version=3)
+    first = status.read_all()[0]
+    status.set_phase("trainer", "training", version=3, workers=1)
+    assert status.read_all()[0]["started_at"] == first["started_at"]
     time.sleep(0.01)
-    status.set_phase(tmp_path, "trainer", "merging")
-    assert status.read_all(tmp_path)[0]["started_at"] > first["started_at"]
+    status.set_phase("trainer", "merging")
+    assert status.read_all()[0]["started_at"] > first["started_at"]
 
 
-def test_unreadable_status_files_are_skipped(tmp_path):
-    (tmp_path / "status").mkdir()
-    (tmp_path / "status" / "bad.json").write_text("{nope")
-    (tmp_path / "status" / "other.json").write_text('{"x": 1}')
-    assert status.read_all(tmp_path) == []
+def test_unreadable_status_files_are_skipped(tmp_path, monkeypatch):
+    monkeypatch.setenv("COTRAIN_STATUS_DIR", str(tmp_path))
+    (tmp_path / "bad.json").write_text("{nope")
+    (tmp_path / "other.json").write_text('{"x": 1}')
+    assert status.read_all() == []
 
 
 def test_panel_shows_phase_and_flags_a_silent_service():
