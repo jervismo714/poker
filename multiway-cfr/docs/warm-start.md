@@ -12,7 +12,7 @@ replaces the shared champion, and nothing here touches the Oracle pool.
 - `multiway_cfr/warm_start.py` (`EVPrior`) writes a prior into each infoset when the solver creates it:
   `regret = scale * p`, `strategy_sum = k * iteration * p`. Spots the table has no row for get a smooth equity-versus-pot-odds
   rule (`equity_policy`) at half strength. The prior refuses a file built under another abstraction or game.
-- `train.py --warm-start ev-prior.json.gz [--prior-regret 10000] [--prior-strategy 30]`. Parallel workers that create the
+- `train.py --warm-start ev-prior.json.gz [--prior-regret 30000] [--prior-strategy 150]`. Parallel workers that create the
   same infoset in one round each seed it and the merge adds them, so such a node's prior is up to `workers` times stronger.
 - `scripts/warm_curve.py` trains a warm and a cold stream in steps, scores each against the rules + EV model with
   `tools/bot-vs-rules.js`, and writes `curve.json` (`--publish dashboard/warm-curve.json` feeds the dashboard tile).
@@ -39,3 +39,6 @@ Bot minus rules + EV model, bb/100, 95% range about ±65. The prior is 30k hands
 | same, no equity fallback (`--prior-fallback 0`) | -99 (67k) | -86 | -80 |
 
 A stronger, longer-lived seed helps (-40 vs -172 cold) but no stream is above the EV model yet. The equity fallback helps rather than hurts (-40 vs -80). Blueprint misses (spots with no trained move, played as check/call) stay under 90 per point.
+
+## Defaults and worker count
+The defaults are the strongest setting tried (regret 30,000, strategy 150). A node that several parallel workers create in the same round is seeded by each and the merge adds the seeds, so the effective prior on such nodes grows with `--workers` and runs are not comparable across worker counts. Compare runs only at the same `--workers` (the experiments above used 4).
