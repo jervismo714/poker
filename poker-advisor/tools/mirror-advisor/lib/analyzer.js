@@ -12,6 +12,7 @@ const {readReveal} = require('./showdown.js');
 const {readName} = require('./names.js');
 const {encodePng} = require('./pngenc.js');
 const {profileForSpot} = require('./villain.js');
+const {botView} = require('./bot-panel.js');
 
 const WAITING = {status: 'waiting', message: 'Looking for the table…'};
 const MIN_WIDTH = 850; // below this the scanner stops reading hole cards (SCANNER.md probes)
@@ -41,7 +42,8 @@ const handKey = (hole) => (hole.length === 2 && hole.every((c) => c.rank && c.su
 
 class Analyzer {
   /** `settings`: {position, profile, players, iterations}; position and profile can change live via `configure`. */
-  constructor(settings = {}, {profiler = null, ocr = null, onNames = null} = {}) {
+  constructor(settings = {}, {profiler = null, ocr = null, onNames = null, bot = null} = {}) {
+    this.bot = bot;           // {blueprint, abstraction, ...} from lib/bot.js, or null: no trained-bot side panel
     this.profiler = profiler; // an OpponentProfiler, or null for no opponent tracking
     this.ocr = ocr;           // async (name picture) -> the name's letters or null; null = show the picture only
     this.onNames = onNames;   // called after OCR learned a name, so the overlay can be refreshed
@@ -264,7 +266,7 @@ class Analyzer {
 
   publish(spot) {
     const advice = spot.status === 'ready' ? advise(spot, this.settings) : spot.status === 'folded' && spot.inp ? foldedEquity(spot.inp, this.settings) : null;
-    this.state = {...summarize(spot, advice), profiling: this.profilingView(), canPick: Boolean(this.read), picked: {hole: [0, 1].map((i) => Boolean(this.cardEdits.hole[i])), board: [0, 1, 2, 3, 4].map((i) => Boolean(this.cardEdits.board[i]))}, problems: this.read ? diagnose(this.read) : [], at: Date.now()};
+    this.state = {...summarize(spot, advice), bot: spot.status === 'ready' ? botView(this.bot, spot) : null, profiling: this.profilingView(), canPick: Boolean(this.read), picked: {hole: [0, 1].map((i) => Boolean(this.cardEdits.hole[i])), board: [0, 1, 2, 3, 4].map((i) => Boolean(this.cardEdits.board[i]))}, problems: this.read ? diagnose(this.read) : [], at: Date.now()};
     return this.state;
   }
 

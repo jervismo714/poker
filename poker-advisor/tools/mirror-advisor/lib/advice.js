@@ -102,7 +102,7 @@ function buildSpot(scan, amounts, seats, opts = {}, actions, size = null) {
       return {status: 'partial', reason: `The pot is ${potBB} BB but only ${+inFront.toFixed(1)} BB of chips were read in front of players, so a bet or raise was missed and the advice would be a guess.${turn ? ' It is your turn.' : ''}`, shown, heroTurn: turn, opponents: oppList};
     }
     const {opps, ...facing} = derived || {facing: 'none'};
-    return {status: 'ready', kind: 'preflop', position: {name: pos.name, fromButton: seen !== null}, inp: {...common, players, posIndex: pos.index, bb: 1, stack, ...facing}, assumptions, shown, opponents: oppList, heroTurn: turn};
+    return {status: 'ready', kind: 'preflop', position: {name: pos.name, fromButton: seen !== null}, inp: {...common, players, posIndex: pos.index, bb: 1, stack, heroBet: (seats.find((s) => s.hero) || {}).bet || 0, ...facing}, assumptions, shown, opponents: oppList, heroTurn: turn};
   }
 
   let pot = BB_ONLY(amounts.pot), toCallBB = toCall;
