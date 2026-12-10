@@ -24,6 +24,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Sequence
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -185,8 +186,19 @@ def _upload_finished(release: Release, work: Path, info: dict) -> None:
     _say(f"done: your {info['iterations_added']:,} new iterations are uploaded. Thank you!")
 
 
+def _resolve_prior(release: Release, assets: dict, spec: str, workdir: Path) -> Path:
+    """A warm-start prior is a local file, or the name of an asset on the shared release."""
+    local = Path(spec).expanduser()
+    if local.is_file():
+        return local
+    if spec not in assets:
+        raise CoTrainError(f"warm-start prior '{spec}' is neither a file here nor an asset of the shared release")
+    return _fetch(release, assets, spec, workdir)
+
+
 def contribute(release: Release, workdir: Path, who: str, minutes: float, workers: int | None,
-               fresh: bool, merge_after: bool, round_seconds: float = 120.0) -> None:
+               fresh: bool, merge_after: bool, round_seconds: float = 120.0, warm_start: str | None = None,
+               train_args: Sequence[str] = ()) -> None:
     assets = release.assets()
     latest = _latest(assets)
     work = workdir / "round"
@@ -237,6 +249,9 @@ def contribute(release: Release, workdir: Path, who: str, minutes: float, worker
     cmd = [sys.executable, "-u", "-m", "multiway_cfr.train", "--players", "3", "--minutes", str(minutes),
            "--workers", str(workers), "--round-seconds", str(round_seconds), "--max-infosets", str(max_infosets),
            "--out", str(work / "mine.pkl"), "--checkpoint", str(mine)]
+    if warm_start:  # seeds only infosets this round creates; existing ones keep what they learned
+        cmd += ["--warm-start", str(_resolve_prior(release, assets, warm_start, workdir))]
+    cmd += list(train_args)
     env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(SRC_DIR), os.environ.get("PYTHONPATH", "")])}
     began = time.monotonic()
     live_status.set_phase("trainer", f"Training the 3-player bot: it plays practice hands against itself and improves (building on shared v{version})",

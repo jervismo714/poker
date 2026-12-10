@@ -517,3 +517,26 @@ def test_by_machine_totals():
     assert [(r["who"], r["batches"], r["iterations"], r["cpu_seconds"], r["waiting"]) for r in rows] == [
         ("b", 1, 99, None, 0), ("a", 2, 15, 3600, 1)]
     assert rows[1]["last"].hour == 3
+
+
+def test_warm_start_prior_reaches_the_trainer_from_a_release_asset(tmp_path, monkeypatch):
+    release, _ = _start(tmp_path)
+    (tmp_path / "prior.json.gz").write_bytes(b"prior")
+    release.upload(tmp_path / "prior.json.gz", "prior.json.gz")
+    seen = []
+
+    def fake_run(cmd, env=None):
+        seen.append(cmd)
+        trained_checkpoint(Path(cmd[cmd.index("--checkpoint") + 1]), 10, resume=Path(cmd[cmd.index("--checkpoint") + 1]))
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(workflow.subprocess, "run", fake_run)
+    workflow.contribute(release, tmp_path / "work", "me", 1, 1, False, False,
+                        warm_start="prior.json.gz", train_args=["--league=3"])
+    cmd = seen[0]
+    assert Path(cmd[cmd.index("--warm-start") + 1]).read_bytes() == b"prior"
+    assert "--league=3" in cmd
+    workflow.contribute(release, tmp_path / "work", "me", 1, 1, False, False)
+    assert "--warm-start" not in seen[1]  # plain runs are unchanged
+    with pytest.raises(workflow.CoTrainError):
+        workflow.contribute(release, tmp_path / "work", "me", 1, 1, True, False, warm_start="missing.json.gz")

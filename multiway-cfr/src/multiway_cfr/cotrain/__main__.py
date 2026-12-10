@@ -31,6 +31,13 @@ def build_parser(default_workdir: Path) -> argparse.ArgumentParser:
     run.add_argument("--round-seconds", type=float, default=120.0, help=argparse.SUPPRESS)
     run.add_argument("--fresh", action="store_true", help="throw away an unfinished round and start over")
     run.add_argument("--no-merge", action="store_true", help="do not try to merge afterwards")
+    run.add_argument("--warm-start", default=None, metavar="PRIOR",
+                     help="prior file (or name of an asset on the shared release, e.g. pokerbench3.json.gz): infosets "
+                          "created this round start from it; existing ones are untouched")
+    run.add_argument("--prior-regret", type=float, default=None, help="see train.py (needs --warm-start)")
+    run.add_argument("--prior-strategy", type=float, default=None, help="see train.py (needs --warm-start)")
+    run.add_argument("--prior-fallback", type=float, default=None, help="see train.py (needs --warm-start)")
+    run.add_argument("--league", type=int, default=0, metavar="K", help="rotating-opponent league (see train.py, docs/league.md)")
     merge = sub.add_parser("merge", parents=[common], help="combine waiting contributions into the next shared checkpoint")
     merge.add_argument("--force", action="store_true", help="ignore the memory check")
     merge.add_argument("--dry-run", action="store_true", help="show what would be merged or deleted, change nothing")
@@ -73,6 +80,14 @@ def with_default_command(argv: list[str]) -> list[str]:
     return argv if argv and argv[0] in COMMANDS else ["run", *argv]
 
 
+def train_args(args: argparse.Namespace) -> list[str]:
+    """Extra ``train.py`` flags from the ``run`` options (none by default, so plain runs are unchanged)."""
+    priors = [f"--prior-{k}={v}" for k in ("regret", "strategy", "fallback") if (v := getattr(args, f"prior_{k}")) is not None]
+    if priors and args.warm_start is None:
+        raise SystemExit("--prior-regret/--prior-strategy/--prior-fallback need --warm-start")
+    return priors + ([f"--league={args.league}"] if args.league else [])
+
+
 def main(argv: list[str] | None = None, default_workdir: Path = Path(".cotrain")) -> None:
     args = build_parser(default_workdir).parse_args(with_default_command(list(argv or [])))
     try:
@@ -82,7 +97,7 @@ def main(argv: list[str] | None = None, default_workdir: Path = Path(".cotrain")
         who = store.clean_name(nickname) if nickname else workflow.anonymous_id(args.workdir)
         if args.command == "run":
             workflow.contribute(release, args.workdir, who, args.minutes, args.workers, args.fresh,
-                                not args.no_merge, args.round_seconds)
+                                not args.no_merge, args.round_seconds, args.warm_start, train_args(args))
         elif args.command == "merge":
             workflow.merge(release, args.workdir, args.force, args.dry_run)
         elif args.command == "status":

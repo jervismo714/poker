@@ -77,7 +77,28 @@ row for 81% of mapped preflop spots and 96% of postflop ones; its top action equ
 Three-max (`--players 3`, the game the shared pool trains): keeps the hands where UTG, HJ and CO folded and BTN/SB/BB played, with the same
 seats (button 0, small blind 1, big blind 2). Full train set: 191,231 rows kept, 21,478 infosets in 1,533 histories (held-out: row for 87% of
 mapped preflop and 97% of postflop spots; top action equals the solver's in 95% and 79%). `train.py --players 3 --warm-start prior3.json.gz`
-accepts it; `cotrain` does not pass `--warm-start` yet, so the shared pool does not use it until that is wired.
+accepts it; `python cotrain.py run --warm-start pokerbench3.json.gz` passes it on (see "Shared pool" below).
 Limits: 3 or 6 players; postflop is heads-up, so multiway postflop spots keep the equity fallback; labels are the solver's single
 best action, so mixed spots show as the majority action; stacks are 100 bb. The effect on strength is not measured (the rules + EV
 scorer is 3-handed); the number above is label agreement, not win rate.
+
+## Shared pool (`cotrain run`)
+`python cotrain.py run --warm-start PRIOR [--prior-regret N --prior-strategy N --prior-fallback S] [--league K]` hands the same flags to
+`train.py` for the round. `PRIOR` is a local file or the name of an asset on the `cotrain-data` release (downloaded and cached). All
+flags are off by default, so a plain `python cotrain.py` is unchanged.
+A prior only seeds infosets a round creates. On the mature pool (millions of infosets, all already trained) that is a small share of
+the nodes, so the effect is small; the seed matters most for a pool started fresh (`cotrain init` from a prior-seeded checkpoint).
+Several machines that create the same new infoset in one round each add the prior, and the merge sums them.
+
+## PokerBench vs EV seed (2026-12-10, sandbox, 3-max, 4 min per step, 4,000 deals per point, ±~12 at 95%)
+Bot minus rules + EV model, bb/100. EV prior: 30k hands (28.4k infosets); PokerBench prior: `--players 3` (21.5k infosets); both at default strength.
+
+| step | EV prior | PokerBench prior | cold |
+|---|---|---|---|
+| 1 (~20-27k iters) | -49 | -126 | -269 |
+| 2 (~53-76k) | -59 | -92 | -189 |
+| 3 (~98-129k) | -23 | -109 | -145 |
+| 4 (~142-182k) | -41 | -65 | -127 |
+
+The PokerBench seed beats cold at every step but stays behind the EV seed on this scorer. That scorer is the EV model itself, which the EV prior copies, so the
+comparison favours it; PokerBench's value is solver-quality play the EV scorer cannot reward (label agreement above). Blueprint misses are far lower than cold (12 vs 143 at step 4).
