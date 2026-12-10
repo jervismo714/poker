@@ -282,13 +282,6 @@ def step(release: Release, workdir: Path, hands: int = HANDS, target_se: float =
             return build_doc(info, trained_rows, rows, done, settings, history)
 
         publish(release, out, make(_with_attacker(cached, attacker, key), chunks))
-        if not attacker or attacker.get("key") != key:  # the slow part comes after the fast rows are already on the page
-            status.set_phase("rulesets", "Training an attacker to exploit the rules + EV bot: the slow part, can take hours", bot=info["version"])
-            attacker = {"key": key, "row": _run_phase("attacker", str(hands), str(attack), str(equity), str(RULES_ITERATIONS))}
-            (out / RULES_ATTACK).write_text(json.dumps(attacker))
-        cached = _with_attacker(cached, attacker, key)
-        publish(release, out, make(cached, chunks))
-
         while sum(c["hands"] for c in chunks) < max_hands:
             if chunks and edge(chunks)["edge"]["se"] <= target_se:
                 break
@@ -299,11 +292,18 @@ def step(release: Release, workdir: Path, hands: int = HANDS, target_se: float =
             chunks.append(chunk)
             with (out / CHUNKS).open("a") as f:
                 f.write(json.dumps(chunk) + "\n")
-            doc = make(cached, chunks)
+            doc = make(_with_attacker(cached, attacker, key), chunks)
             publish(release, out, doc)
             h = doc["head_to_head"]
             print(f"{time.strftime('%H:%M')} v{info['version']}: edge {h['edge']['mean']:+.1f} ± {h['edge']['se']:.1f} bb/100 "
                   f"after {h['hands']:,} deals", flush=True)
+        # The slow part goes last: the head-to-head headline must not wait hours for it on a shared VM.
+        if not attacker or attacker.get("key") != key:
+            status.set_phase("rulesets", "Training an attacker to exploit the rules + EV bot: the slow part, can take hours", bot=info["version"])
+            attacker = {"key": key, "row": _run_phase("attacker", str(hands), str(attack), str(equity), str(RULES_ITERATIONS))}
+            (out / RULES_ATTACK).write_text(json.dumps(attacker))
+        cached = _with_attacker(cached, attacker, key)
+        publish(release, out, make(cached, chunks))
         (out / STATE).write_text(json.dumps({**state, "done_hands": sum(c["hands"] for c in chunks)}))
         status.set_phase("rulesets", "Idle: waiting for a new champion to compare", bot=info["version"])
         return make(cached, chunks)

@@ -298,3 +298,26 @@ def test_overview_headline_is_edge_over_rules_and_older_rows_stay(monitor):
     assert "Versus the rules + EV bot" in page and "bb/100 (95% range)" in page and "2 workers" in page and "same number of workers" in page
     assert "<svg" in page
     assert "No comparison yet" in monitor.headline_card(None)
+
+
+def test_head_to_head_is_published_before_the_slow_attacker(tmp_path, monkeypatch):
+    """On a shared VM the attacker takes hours: the headline edge must already be out when it starts."""
+    calls, published = [], []
+    subject = tmp_path / "s.pkl"
+    subject.write_text("x")
+    monkeypatch.setattr(rulesets, "_subject", lambda release, workdir, out: (subject, {"version": 7, "iterations": 1}, False))
+    monkeypatch.setattr(rulesets, "rules_code_hash", lambda: "abc")
+    monkeypatch.setattr(rulesets.stats, "_low_memory", lambda path: None)
+    monkeypatch.setattr(rulesets, "publish", lambda release, out, doc: published.append((len(calls), doc["head_to_head"] is not None)))
+
+    def phase(name, *args, memory_path=None):
+        calls.append(name)
+        return {"trained": rows(10.0), "rules": {"rows": [r for r in rows(-5.0) if r["role"] != "attacker"], "timing": {}},
+                "attacker": rows(-5.0)[-1], "chunk": chunk(20.0, -10.0, hands=5000)}[name]
+
+    monkeypatch.setattr(rulesets, "_run_phase", phase)
+    monkeypatch.setattr(rulesets, "_champion_rows", lambda *a: None)
+    rulesets.step(None, tmp_path, hands=2000, target_se=1000.0, max_hands=5000)
+    assert calls == ["trained", "rules", "chunk", "attacker"]
+    assert (3, True) in published  # an edge was published when only trained, rules and chunk had run
+    assert published[-1][1] is True
