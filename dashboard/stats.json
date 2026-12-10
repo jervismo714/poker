@@ -1,12 +1,12 @@
 {
  "host": {
-  "at": 1796880712.9508576,
+  "at": 1796883327.770853,
   "cores": 2,
   "cpu_percent": 100.0,
   "memory_total_gb": 11.65,
-  "memory_used_gb": 1.77,
+  "memory_used_gb": 1.79,
   "swap_used_gb": 0.0,
-  "uptime_seconds": 102919
+  "uptime_seconds": 105534
  },
  "host_history": [
   {
@@ -1220,14 +1220,32 @@
    "cpu_percent": 100.0,
    "memory_used_gb": 1.77,
    "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796882708.6978645,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 2.47,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796883018.6608453,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 3.4,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796883327.770853,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 1.79,
+   "swap_used_gb": 0.0
   }
  ],
  "pool": {
   "contributors": 2,
-  "created": "2026-12-10T04:28:17+00:00",
-  "infosets": 2700907,
-  "iterations": 9767600,
-  "version": 20
+  "created": "2026-12-10T05:35:02+00:00",
+  "infosets": 2706972,
+  "iterations": 10127100,
+  "version": 21
  },
  "slumbot": null,
  "strength": {
@@ -1236,7 +1254,7 @@
    "source": "first version scored",
    "version": 5
   },
-  "at": 1796878850.493722,
+  "at": 1796882706.5297365,
   "history": [
    {
     "at": 1796813259.0341277,
@@ -1438,69 +1456,84 @@
     "offtree_se": 28.92,
     "se": 22.91,
     "version": 20
+   },
+   {
+    "anchor_mean": 25.93,
+    "anchor_se": 18.22,
+    "anchor_version": 5,
+    "at": 1796882706.5296798,
+    "attack_mean": 23.36,
+    "attack_se": 13.87,
+    "hands": 1000,
+    "iterations": 10127100,
+    "mean": 20.88,
+    "offtree_mean": 25.33,
+    "offtree_se": 28.51,
+    "se": 23.75,
+    "version": 21
    }
   ],
   "tables": [
    {
     "fallback": 0.0,
     "hands": 1000,
-    "mean": 23.57,
+    "mean": 20.88,
     "role": "rule",
-    "se": 22.91,
+    "se": 23.75,
     "table": "2 TAG"
    },
    {
-    "fallback": 0.001,
+    "fallback": 0.002,
     "hands": 1000,
-    "mean": 381.38,
+    "mean": 305.33,
     "role": "rule",
-    "se": 44.79,
+    "se": 44.66,
     "table": "2 stations"
    },
    {
     "fallback": 0.0,
     "hands": 1000,
-    "mean": 287.89,
+    "mean": 278.75,
     "role": "rule",
-    "se": 39.95,
+    "se": 42.37,
     "table": "2 random"
    },
    {
     "fallback": 0.0,
     "hands": 1000,
-    "mean": 21.45,
+    "mean": 25.93,
     "role": "anchor",
-    "se": 19.96,
+    "se": 18.22,
     "table": "vs anchor (v5)"
    },
    {
     "fallback": 0.0,
     "hands": 1000,
-    "mean": 11.8,
+    "mean": -5.25,
     "role": "previous",
-    "se": 17.77,
-    "table": "vs previous (v19)"
+    "se": 18.8,
+    "table": "vs previous (v20)"
    },
    {
     "attack_iterations": 30000,
-    "attacker_fallback": 0.058,
-    "attacker_gain": -34.59,
+    "attacker_fallback": 0.062,
+    "attacker_gain": -46.73,
     "hands": 1000,
-    "mean": 17.29,
+    "mean": 23.36,
     "role": "attacker",
-    "se": 13.35,
+    "se": 13.87,
     "table": "vs best attacker"
    },
    {
     "fallback": 0.0,
     "hands": 1000,
-    "mean": 27.52,
+    "mean": 25.33,
     "role": "offtree",
-    "se": 28.92,
+    "se": 28.51,
     "table": "2 off-tree sizers"
    }
   ],
-  "version": 20
+  "version": 21
  },
- "updated": "2026-12-10T05:31:52+00:00"
+ "updated": "2026-12-10T06:15:27+00:00"
 }
