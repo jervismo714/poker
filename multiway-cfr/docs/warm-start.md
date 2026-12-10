@@ -63,7 +63,7 @@ nearest +13.1 ± 8.8, harmonic +15.1 ± 8.9 bb/100. The gain is protection again
 six-handed spots: 60k preflop, 500k postflop heads-up) into a prior in the same file format, so `EVPrior` and `train.py --warm-start` need no change:
 
     python -m multiway_cfr.pokerbench build --preflop preflop_60k_train_set_game_scenario_information.csv \
-        --postflop postflop_500k_train_set_game_scenario_information.csv --out pokerbench-prior.json.gz   # about 1 minute, 4 cores
+        --postflop postflop_500k_train_set_game_scenario_information.csv --out pokerbench-prior.json.gz   # about 1 minute, 4 cores (add --players 3 for the three-max subset)
     python -m multiway_cfr.pokerbench check --prior pokerbench-prior.json.gz --preflop preflop_1k_test_set_game_scenario_information.csv
     python -m multiway_cfr.train --players 6 --minutes 60 --workers 4 --warm-start pokerbench-prior.json.gz --out runs/pb6.pkl
 
@@ -74,6 +74,10 @@ the history leaves the tree (5-bets), the translated pot is more than `--max-pot
 have had to act earlier. Both drop rules are decided without looking at the label, so they do not tilt the action mix.
 Full train set: 507,044 of 563,200 rows kept, 78,331 infosets in 6,809 histories. Held out (PokerBench test sets): the prior has a
 row for 81% of mapped preflop spots and 96% of postflop ones; its top action equals the solver's in 94% and 77%.
-Limits: 6 players only; postflop is heads-up, so multiway postflop spots keep the equity fallback; labels are the solver's single
+Three-max (`--players 3`, the game the shared pool trains): keeps the hands where UTG, HJ and CO folded and BTN/SB/BB played, with the same
+seats (button 0, small blind 1, big blind 2). Full train set: 191,231 rows kept, 21,478 infosets in 1,533 histories (held-out: row for 87% of
+mapped preflop and 97% of postflop spots; top action equals the solver's in 95% and 79%). `train.py --players 3 --warm-start prior3.json.gz`
+accepts it; `cotrain` does not pass `--warm-start` yet, so the shared pool does not use it until that is wired.
+Limits: 3 or 6 players; postflop is heads-up, so multiway postflop spots keep the equity fallback; labels are the solver's single
 best action, so mixed spots show as the majority action; stacks are 100 bb. The effect on strength is not measured (the rules + EV
 scorer is 3-handed); the number above is label agreement, not win rate.

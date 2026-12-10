@@ -9,6 +9,7 @@ from multiway_cfr.game import Config
 from multiway_cfr.warm_start import EVPrior
 
 CFG = Config(players=6)
+CFG3 = Config(players=3)
 
 
 def preflop(prev_line, hero_pos, holding, decision):
@@ -66,3 +67,29 @@ def test_prior_file_loads_through_evprior_and_check_reports_agreement(tmp_path):
     row = {"prev_line": "", "hero_pos": "UTG", "hero_holding": "AhAs", "correct_decision": "2.5bb"}
     stats = pb.agreement(pb._load_nodes(path), [("pre", [row])], CFG, 2.0)
     assert stats["covered"] == 1.0 and stats["top_action_agreement"] == 1.0
+
+
+def test_three_max_keeps_only_button_and_blind_hands():
+    rng = random.Random(0)
+    row = {"prev_line": "UTG/fold/HJ/fold/CO/fold/BTN/2.5bb", "hero_pos": "BB", "hero_holding": "AhAs", "correct_decision": "call"}
+    d = pb.preflop_decision(row, CFG3, rng)
+    assert d.group.startswith("2:") and d.n_legal == 4
+    with pytest.raises(pb.Unusable):  # CO raised: not a three-handed hand
+        pb.preflop_decision({**row, "prev_line": "CO/2.5bb"}, CFG3, rng)
+    with pytest.raises(pb.Unusable):
+        pb.preflop_decision({**row, "hero_pos": "UTG", "prev_line": ""}, CFG3, rng)
+    post = {"preflop_action": "SB/3.0bb/BB/call", "board_flop": "JsKs5d", "board_turn": "8h", "board_river": "5c",
+            "postflop_action": "OOP_CHECK/IP_BET_4/OOP_CALL/dealcards/8h/OOP_CHECK", "evaluation_at": "Turn",
+            "hero_position": "IP", "holding": "As6h", "correct_decision": "Check", "pot_size": "14"}
+    assert pb.postflop_decision(post, CFG3, rng, 2.0).group.startswith("2:")
+
+
+def test_three_max_prior_loads_for_a_three_player_run(tmp_path):
+    tally = pb.Tally()
+    row = {"prev_line": "", "hero_pos": "BTN", "hero_holding": "AhAs", "correct_decision": "2.5bb"}
+    tally.add(pb.preflop_decision(row, CFG3, random.Random(0)))
+    path = tmp_path / "prior3.json.gz"
+    pb.write_prior(tally, CFG3, path)
+    assert len(EVPrior.load(path, pb.asdict(CFG3))) == 1
+    with pytest.raises(Exception):
+        EVPrior.load(path, pb.asdict(CFG))
