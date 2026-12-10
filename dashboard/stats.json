@@ -1,12 +1,12 @@
 {
  "host": {
-  "at": 1796907968.5458605,
+  "at": 1796910140.7938752,
   "cores": 2,
   "cpu_percent": 100.0,
   "memory_total_gb": 11.65,
-  "memory_used_gb": 3.11,
+  "memory_used_gb": 4.22,
   "swap_used_gb": 0.0,
-  "uptime_seconds": 130175
+  "uptime_seconds": 132347
  },
  "host_history": [
   {
@@ -1484,50 +1484,85 @@
    "cpu_percent": 100.0,
    "memory_used_gb": 3.11,
    "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796908279.090856,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 2.24,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796908589.4148564,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 2.31,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796908900.3578503,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 2.22,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796909210.655853,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 2.3,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796909520.958852,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 2.35,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796909831.4808495,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 2.31,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796910140.7938752,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 4.22,
+   "swap_used_gb": 0.0
   }
  ],
  "now_running": [
   {
    "cores": 2,
-   "cpu_percent": 8,
+   "cpu_percent": 0,
    "detail": {
-    "challenger": 25,
-    "champion": 13,
-    "hands": 2000
+    "checked": 25
    },
-   "phase": "Testing new shared bot v25 against the standard opponents and the current champion, to decide if it becomes champion",
+   "phase": "Idle: no new shared bot to test yet",
    "service": "champion",
-   "started_at": 1796906184.1800134,
-   "updated_at": 1796907931.5786004
+   "started_at": 1796909856.7613237,
+   "updated_at": 1796910097.9366164
   },
   {
    "cores": 2,
-   "cpu_percent": 9,
+   "cpu_percent": 99,
    "detail": {
     "bot": 13,
-    "deals": 0,
+    "deals": 2500,
     "target_se": 5.0
    },
    "phase": "Playing the trained bot against the rules + EV bot, deal by deal, until the result is precise enough",
    "service": "rulesets",
    "started_at": 1796906183.6154647,
-   "updated_at": 1796907931.0325987
+   "updated_at": 1796910098.9776096
   },
   {
    "cores": 2,
-   "cpu_percent": 172,
+   "cpu_percent": 95,
    "detail": {
-    "base_iterations": 11682900,
-    "minutes": 60.0,
-    "situations": 2729506,
-    "version": 25,
-    "warm_start": false,
-    "workers": 2
+    "version": 25
    },
-   "phase": "Training the 3-player bot: it plays practice hands against itself and improves (building on shared v25)",
+   "phase": "Merging everyone's contributions into the next shared bot",
    "service": "trainer",
-   "started_at": 1796906180.1433148,
-   "updated_at": 1796907922.2776067
+   "started_at": 1796909985.904743,
+   "updated_at": 1796910084.8688543
   }
  ],
  "pool": {
@@ -1885,5 +1920,5 @@
   ],
   "version": 25
  },
- "updated": "2026-12-10T13:06:08+00:00"
+ "updated": "2026-12-10T13:42:20+00:00"
 }
