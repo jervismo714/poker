@@ -1,20 +1,14 @@
 {
  "host": {
-  "at": 1796930940.7138588,
+  "at": 1796931251.4248726,
   "cores": 2,
   "cpu_percent": 100.0,
   "memory_total_gb": 11.65,
-  "memory_used_gb": 1.75,
+  "memory_used_gb": 5.26,
   "swap_used_gb": 0.0,
-  "uptime_seconds": 153147
+  "uptime_seconds": 153458
  },
  "host_history": [
-  {
-   "at": 1796816355.11396,
-   "cpu_percent": 50.25,
-   "memory_used_gb": 4.08,
-   "swap_used_gb": 0.0
-  },
   {
    "at": 1796816664.0068872,
    "cpu_percent": 100.0,
@@ -1736,6 +1730,12 @@
    "cpu_percent": 100.0,
    "memory_used_gb": 1.75,
    "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796931251.4248726,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 5.26,
+   "swap_used_gb": 0.0
   }
  ],
  "now_running": [
@@ -1750,34 +1750,29 @@
    "phase": "Testing new shared bot v29 against the standard opponents and the current champion, to decide if it becomes champion",
    "service": "champion",
    "started_at": 1796927996.3309827,
-   "updated_at": 1796930926.2126045
+   "updated_at": 1796931226.8726034
   },
   {
    "cores": 2,
-   "cpu_percent": 8,
+   "cpu_percent": 98,
    "detail": {
     "bot": 13
    },
    "phase": "Training an attacker to exploit the rules + EV bot: the slow part, can take hours",
    "service": "rulesets",
    "started_at": 1796918315.8423982,
-   "updated_at": 1796930939.5586052
+   "updated_at": 1796931240.2476013
   },
   {
    "cores": 2,
-   "cpu_percent": 187,
+   "cpu_percent": 85,
    "detail": {
-    "base_iterations": 13685350,
-    "minutes": 60.0,
-    "situations": 2775240,
-    "version": 29,
-    "warm_start": false,
-    "workers": 2
+    "version": 29
    },
-   "phase": "Training the 3-player bot: it plays practice hands against itself and improves (building on shared v29)",
+   "phase": "Merging everyone's contributions into the next shared bot",
    "service": "trainer",
-   "started_at": 1796927223.0463998,
-   "updated_at": 1796930887.594614
+   "started_at": 1796931053.9444237,
+   "updated_at": 1796931195.7915967
   }
  ],
  "pool": {
@@ -2195,5 +2190,5 @@
   ],
   "version": 29
  },
- "updated": "2026-12-10T19:29:00+00:00"
+ "updated": "2026-12-10T19:34:11+00:00"
 }
