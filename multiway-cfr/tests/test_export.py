@@ -79,3 +79,13 @@ def test_signed_and_trusted_exports_record_the_signature(tmp_path):
     assert (signed["abstraction"], signed["signed"]) == (abstraction.signature(), True)
     trusted = export.export(_write(tmp_path), out, trust_unsigned=True)
     assert trusted["signed"] is False
+
+
+def test_export_from_a_compact_table_matches_the_strategy_dict_export():
+    from multiway_cfr.merge import rounded_average
+    from multiway_cfr.table import NodeTable
+    sums = {"0:5:": [7.0, 2.0, 1.0], "0:2:": [1.0, 1.0, 8.0], "0:9:": [0.0, 0.0, 0.0], "1:3:f": [1.0, 3.0],
+            "0:40:cr": [1.0, 1.0, 1.0], "2:1:": [3.0, 1.0]}
+    table = NodeTable.from_legacy({k: ([0.0] * len(v), v) for k, v in sums.items()})
+    strategy = {k: rounded_average(v) for k, v in sums.items()}
+    assert export.pack_table(table, DEFAULT_CONFIG, 42, 7) == export.pack(strategy, DEFAULT_CONFIG, 42, 7)

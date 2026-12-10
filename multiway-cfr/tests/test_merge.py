@@ -6,6 +6,7 @@ from multiway_cfr import abstraction
 from multiway_cfr.game import Config, initial_state
 from multiway_cfr.mccfr import MCCFR
 from multiway_cfr.merge import MergeError, merge, write_checkpoint, write_strategy
+from multiway_cfr.table import NodeTable
 from multiway_cfr.train import load_checkpoint, load_strategy, save_checkpoint
 
 CFG = Config(players=3)
@@ -26,6 +27,11 @@ def snapshot(solver):
     return {k: (list(n.regret_sum), list(n.strategy_sum)) for k, n in solver.nodes.items()}
 
 
+def plain(state):
+    nodes = state["nodes"]
+    return dict(nodes.pairs()) if isinstance(nodes, NodeTable) else nodes
+
+
 @pytest.fixture(scope="module")
 def runs(tmp_path_factory):
     d = tmp_path_factory.mktemp("ckpt")
@@ -42,7 +48,7 @@ def runs(tmp_path_factory):
 def test_merge_adds_each_machines_new_work(runs):
     paths, base, a, b = runs
     state = merge([paths["a"], paths["b"]], paths["base"])
-    for key, (reg, strat) in state["nodes"].items():
+    for key, (reg, strat) in plain(state).items():
         for i in range(len(reg)):
             def val(solver, idx):
                 node = solver.nodes.get(key)
@@ -51,7 +57,7 @@ def test_merge_adds_each_machines_new_work(runs):
             assert strat[i] == pytest.approx(want_strat)
             assert reg[i] == pytest.approx(max(val(a, 0) + val(b, 0) - val(base, 0), 0.0))
     assert state["iteration"] == a.iteration  # both advanced by the same amount
-    assert set(state["nodes"]) == set(a.nodes) | set(b.nodes)
+    assert set(plain(state)) == set(a.nodes) | set(b.nodes)
 
 
 def test_merged_checkpoint_loads_and_resumes(runs, tmp_path):
@@ -119,7 +125,7 @@ def test_average_without_base(runs):
     state = merge([paths["a"], paths["b"]])
     key = next(k for k in a.nodes if k in b.nodes)
     want = [(x + y) / 2 for x, y in zip(a.nodes[key].strategy_sum, b.nodes[key].strategy_sum)]
-    assert state["nodes"][key][1] == pytest.approx(want)
+    assert plain(state)[key][1] == pytest.approx(want)
 
 
 def test_strategy_pkl_is_rejected(runs, tmp_path):
@@ -199,3 +205,56 @@ def test_base_that_already_has_a_root_is_accepted(runs, tmp_path):
     mine_path = tmp_path / "mine.ckpt"
     save_checkpoint(mine, CFG, mine_path, base_fp=root)  # inherited, as train.main does
     assert merge([mine_path], base2)["iteration"] == mine.iteration
+
+
+def test_compact_merge_matches_the_classic_merge_exactly(runs, tmp_path):
+    paths, *_ = runs
+    for inputs, base in (([paths["a"], paths["b"]], paths["base"]), ([paths["a"], paths["b"]], None)):
+        new, old = merge(inputs, base), merge(inputs, base, compact=False)
+        assert isinstance(new["nodes"], NodeTable) and isinstance(old["nodes"], dict)
+        assert dict(new["nodes"].pairs()) == {k: (list(r), list(s)) for k, (r, s) in old["nodes"].items()}
+        assert list(new["nodes"]) == list(old["nodes"])  # same infoset order too
+        assert {k: v for k, v in new.items() if k != "nodes"} == {k: v for k, v in old.items() if k != "nodes"}
+        for kind, writer in (("ckpt", write_checkpoint), ("pkl", write_strategy)):
+            writer(new, tmp_path / f"new.{kind}")
+            writer(old, tmp_path / f"old.{kind}")
+        import pickle
+        load = lambda name: pickle.loads((tmp_path / name).read_bytes())  # plain pickle: any old reader works
+        assert load("new.pkl") == load("old.pkl") and list(load("new.pkl")["strategy"]) == list(load("old.pkl")["strategy"])
+        assert load("new.ckpt") == load("old.ckpt")
+
+
+def test_compact_merge_writes_a_packed_checkpoint_on_request(runs, tmp_path):
+    from multiway_cfr.merge import load_raw
+    paths, *_ = runs
+    state = merge([paths["a"]], paths["base"])
+    write_checkpoint(state, tmp_path / "p.ckpt", packed=True)
+    again = load_raw(tmp_path / "p.ckpt", compact=True)
+    assert dict(again["nodes"].pairs()) == dict(state["nodes"].pairs())
+    with pytest.raises(ValueError):
+        write_checkpoint(merge([paths["a"]], paths["base"], compact=False), tmp_path / "x.ckpt", packed=True)
+
+
+def test_compact_merge_refuses_what_the_classic_merge_refuses(runs, tmp_path):
+    import pickle
+    paths, *_ = runs
+    state = pickle.loads(paths["a"].read_bytes())
+    keep = list(state["nodes"])[: len(state["nodes"]) // 10]
+    state["nodes"] = {k: state["nodes"][k] for k in keep}
+    truncated = tmp_path / "truncated.ckpt"
+    truncated.write_bytes(pickle.dumps(state))
+    with pytest.raises(MergeError, match="missing some of the base"):
+        merge([truncated], paths["base"])
+    shrunk = pickle.loads(paths["a"].read_bytes())
+    key = next(iter(shrunk["nodes"]))
+    shrunk["nodes"][key] = (shrunk["nodes"][key][0], [-5.0] * len(shrunk["nodes"][key][1]))
+    path = tmp_path / "shrunk.ckpt"
+    path.write_bytes(pickle.dumps(shrunk))
+    with pytest.raises(MergeError, match="strategy sums shrank"):
+        merge([path], paths["base"])
+    nan = pickle.loads(paths["a"].read_bytes())
+    nan["nodes"][key] = ([float("nan")] * len(nan["nodes"][key][0]), nan["nodes"][key][1])
+    path = tmp_path / "nan.ckpt"
+    path.write_bytes(pickle.dumps(nan))
+    with pytest.raises(MergeError, match="non-finite"):
+        merge([path], paths["base"])

@@ -27,6 +27,7 @@ from __future__ import annotations
 import sys
 from array import array
 from collections.abc import Iterator, MutableMapping
+from itertools import islice
 
 PACKED_FORMAT = 2
 BUCKET_BITS = 12
@@ -36,6 +37,7 @@ _MULT = 0x9E3779B97F4A7C15
 _MASK64 = (1 << 64) - 1
 _MAX_OFFSET = (1 << 32) - 1
 _MIN_BITS = 4
+_CONSUME_CHUNK = 50_000
 _LITTLE = sys.byteorder == "little"
 
 
@@ -89,6 +91,15 @@ class NodeTable(MutableMapping):
         self.regret = array("d")
         self.strat = array("d")
         self._alloc(_MIN_BITS)
+
+    def copy(self) -> "NodeTable":
+        """An independent table with the same contents (buffers are copied, not shared)."""
+        other = NodeTable.__new__(NodeTable)
+        other.groups, other.group_names = dict(self.groups), list(self.group_names)
+        other.group_actions, other.nodes = array("B", self.group_actions), array("q", self.nodes)
+        other.regret, other.strat = array("d", self.regret), array("d", self.strat)
+        other._hkeys, other._hoffs, other._bits, other._mask = array("q", self._hkeys), array("I", self._hoffs), self._bits, self._mask
+        return other
 
     # --- hash table -----------------------------------------------------------------------
     def _alloc(self, bits: int) -> None:
@@ -314,9 +325,9 @@ class NodeTable(MutableMapping):
         goes, so the two layouts are never both in memory in full."""
         table = cls()
         if consume:
-            while nodes:
-                key, value = nodes.popitem()
-                table[key] = value
+            while nodes:  # in the dict's own order, a slice at a time (popitem would reverse it)
+                for key in list(islice(nodes, _CONSUME_CHUNK)):
+                    table[key] = nodes.pop(key)
         else:
             for key, value in nodes.items():
                 table[key] = value
@@ -332,15 +343,18 @@ class NodeTable(MutableMapping):
                 "regret": _swap(self.regret).tobytes(), "strategy": _swap(self.strat).tobytes()}
 
     @classmethod
-    def from_packed(cls, packed: dict) -> "NodeTable":
+    def from_packed(cls, packed: dict, consume: bool = False) -> "NodeTable":
+        """Rebuild from ``to_packed()``; with ``consume`` the byte strings are dropped from ``packed`` as they are
+        copied in, which lowers the peak when ``packed`` is not needed afterwards."""
         if packed.get("format") != PACKED_FORMAT:
             raise ValueError(f"unknown packed format {packed.get('format')!r}")
         table = cls()
-        names = packed["groups"].decode("ascii").split("\n") if packed["group_actions"] else []
+        take = packed.pop if consume else packed.__getitem__
+        names = take("groups").decode("ascii").split("\n") if packed["group_actions"] else []
         table.group_names = names
         table.group_actions.frombytes(packed["group_actions"])
         for buf, name in ((table.nodes, "nodes"), (table.regret, "regret"), (table.strat, "strategy")):
-            buf.frombytes(packed[name])
+            buf.frombytes(take(name))
         for buf in (table.nodes, table.regret, table.strat):
             if not _LITTLE:
                 buf.byteswap()

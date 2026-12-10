@@ -29,8 +29,10 @@ from collections import defaultdict
 from dataclasses import asdict
 from pathlib import Path
 
-from . import abstraction, safe_pickle
+from . import abstraction, checkpoint, safe_pickle
 from .game import Config
+from .merge import rounded_average
+from .table import BUCKET_BITS, MAX_BUCKET, NodeTable
 from .train import _config
 
 MAGIC = b"MWB1"
@@ -80,16 +82,50 @@ def pack(strategy: dict[str, list[float]], cfg: Config, iterations: int | None =
          saved_at: int = 0, signed: bool = True) -> bytes:
     """Serialise a strategy table (uncompressed)."""
     grouped: dict[tuple[int, str], dict[int, list[float]]] = defaultdict(dict)
-    dropped = 0
+    dropped = [0]
     for key, probs in strategy.items():
         seat, bucket, history = key.split(":", 2)
         if _is_untrained(probs):
-            dropped += 1
+            dropped[0] += 1
             continue
         grouped[(int(seat), history)][int(bucket)] = probs
+    return _encode(sorted(grouped.items()), dropped, cfg, iterations, saved_at, signed)
+
+
+def _table_groups(table: NodeTable, dropped: list[int]):
+    """``((seat, history), {bucket: probabilities})`` in file order, one group at a time (never the whole strategy)."""
+    spans: dict[int, list[int]] = {}
+    for node in sorted(table.nodes):  # ids sort by group, then bucket
+        gid = node >> BUCKET_BITS
+        spans.setdefault(gid, []).append(node)
+    order = sorted((int(name.partition(":")[0]), name.partition(":")[2], gid)
+                   for gid, name in enumerate(table.group_names) if gid in spans)
+    for seat, history, gid in order:
+        n = table.group_actions[gid]
+        rows = {}
+        for node in spans.pop(gid):
+            off = table._find(node)
+            probs = rounded_average(table.strat[off:off + n].tolist())
+            if _is_untrained(probs):
+                dropped[0] += 1
+            else:
+                rows[node & MAX_BUCKET] = probs
+        if rows:
+            yield (seat, history), rows
+
+
+def pack_table(table: NodeTable, cfg: Config, iterations: int | None = None,
+               saved_at: int = 0, signed: bool = True) -> bytes:
+    """``pack`` straight from a compact table: the same bytes, without building the strategy dict."""
+    dropped = [0]
+    return _encode(_table_groups(table, dropped), dropped, cfg, iterations, saved_at, signed)
+
+
+def _encode(groups, dropped: list[int], cfg: Config, iterations: int | None, saved_at: int, signed: bool) -> bytes:
     records = bytearray()
-    kept = 0
-    for (seat, history), rows in sorted(grouped.items()):
+    kept = n_groups = 0
+    for (seat, history), rows in groups:
+        n_groups += 1
         n_actions = len(next(iter(rows.values())))
         n_buckets = max(rows) + 1
         text = history.encode("ascii")
@@ -100,7 +136,7 @@ def pack(strategy: dict[str, list[float]], cfg: Config, iterations: int | None =
             usable = probs is not None and len(probs) == n_actions
             records += _quantise(probs) if usable else empty
             kept += usable
-    head = json.dumps(header(cfg, iterations, len(grouped), kept, dropped, saved_at, signed), separators=(",", ":"))
+    head = json.dumps(header(cfg, iterations, n_groups, kept, dropped[0], saved_at, signed), separators=(",", ":"))
     return MAGIC + struct.pack("<I", len(head.encode())) + head.encode() + bytes(records)
 
 
@@ -124,10 +160,25 @@ def export(source: Path, target: Path, iterations: int | None = None, trust_unsi
     signed = check_signature(state, trust_unsigned)
     cfg = _config(state["cfg"])
     payload = pack(state["strategy"], cfg, iterations, saved_at or int(source.stat().st_mtime), signed)
+    return _write(payload, target)
+
+
+def _write(payload: bytes, target: Path) -> dict:
     target.write_bytes(gzip.compress(payload, compresslevel=9, mtime=0))
     head = json.loads(payload[8:8 + struct.unpack("<I", payload[4:8])[0]])
     return {"bytes": target.stat().st_size, "raw_bytes": len(payload), **{
         k: head[k] for k in ("nodes", "infosets", "dropped_untrained", "iterations", "abstraction", "signed")}}
+
+
+def export_checkpoint(source: Path, target: Path, iterations: int | None = None, trust_unsigned: bool = False,
+                      saved_at: int | None = None) -> dict:
+    """``export`` from a training checkpoint (either layout) instead of a strategy pickle, with no strategy dict."""
+    head, table = checkpoint.load_table(source)
+    signed = check_signature(head, trust_unsigned)
+    payload = pack_table(table, _config(head["cfg"]), iterations if iterations is not None else head.get("iteration"),
+                         saved_at or int(source.stat().st_mtime), signed)
+    del table
+    return _write(payload, target)
 
 
 def main() -> None:

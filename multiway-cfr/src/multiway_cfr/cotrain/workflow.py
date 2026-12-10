@@ -117,7 +117,7 @@ def _upload_pair(release: Release, packed: Path, meta: dict, tmp: Path) -> None:
 
 def init(release: Release, checkpoint: Path, workdir: Path, force: bool = False) -> None:
     """Publish ``checkpoint`` as version 1 of the shared checkpoint."""
-    state = merge_tool.load_raw(checkpoint)
+    state = merge_tool.load_raw(checkpoint, compact=True)
     existing = release.assets() if _exists(release) else {}
     if store.bases(existing) and not force:
         raise CoTrainError("a shared checkpoint already exists (see `python cotrain.py status`). "
@@ -186,7 +186,8 @@ def _upload_finished(release: Release, work: Path, info: dict) -> None:
 
 
 def contribute(release: Release, workdir: Path, who: str, minutes: float, workers: int | None,
-               fresh: bool, merge_after: bool, round_seconds: float = 120.0) -> None:
+               fresh: bool, merge_after: bool, round_seconds: float = 120.0,
+               classic_merge: bool = False) -> None:
     assets = release.assets()
     latest = _latest(assets)
     work = workdir / "round"
@@ -233,7 +234,7 @@ def contribute(release: Release, workdir: Path, who: str, minutes: float, worker
         info = {"base_version": version, "state": "training", "who": who, "round_id": secrets.token_hex(3)}
         _save_round(work, info)
 
-    max_infosets = max(int(infosets * 1.05), int(ram * 0.8 / machine.GB_PER_MILLION_INFOSETS * 1e6))
+    max_infosets = max(int(infosets * 1.05), machine.max_infosets(ram, classic_merge))
     cmd = [sys.executable, "-u", "-m", "multiway_cfr.train", "--players", "3", "--minutes", str(minutes),
            "--workers", str(workers), "--round-seconds", str(round_seconds), "--max-infosets", str(max_infosets),
            "--out", str(work / "mine.pkl"), "--checkpoint", str(mine)]
@@ -264,24 +265,24 @@ def contribute(release: Release, workdir: Path, who: str, minutes: float, worker
     _upload_finished(release, work, info)
     if merge_after:
         live_status.set_phase("trainer", "Merging everyone's contributions into the next shared bot", version=version)
-        _try_merge(release, workdir)
+        _try_merge(release, workdir, classic_merge)
     live_status.set_phase("trainer", "Between rounds: about to start the next one", version=version)
 
 
-def _try_merge(release: Release, workdir: Path) -> None:
+def _try_merge(release: Release, workdir: Path, classic: bool = False) -> None:
     assets = release.assets()
     info = _base_meta(release, assets, _latest(assets), workdir)
-    need = machine.merge_ram_needed_gb(info.get("infosets", 2_500_000))
+    need = machine.merge_ram_needed_gb(info.get("infosets", 2_500_000), classic)
     if machine.available_ram_gb() < need:
         _say(f"not merging here (needs about {need:.0f} GB free memory). The scheduled GitHub "
              "merge, or a computer with more memory, will do it: `python cotrain.py merge`.")
         return
-    merge(release, workdir, force=False)
+    merge(release, workdir, force=False, classic=classic)
 
 
 # ---------------------------------------------------------------- merge
 
-def _ensure_strategy(release: Release, assets: dict, workdir: Path) -> None:
+def _ensure_strategy(release: Release, assets: dict, workdir: Path, classic: bool = False) -> None:
     """(Re)publish the playable strategy when it is missing or belongs to an older version."""
     latest = assets[store.base_name(_latest(assets))]
     current = assets.get(store.STRATEGY)
@@ -290,7 +291,7 @@ def _ensure_strategy(release: Release, assets: dict, workdir: Path) -> None:
     _say("publishing the playable strategy of the latest shared version...")
     with tempfile.TemporaryDirectory(dir=workdir) as tmp_name:
         tmp = Path(tmp_name)
-        state = merge_tool.load_raw(_unpacked(release, assets, latest["name"], workdir, tmp))
+        state = merge_tool.load_raw(_unpacked(release, assets, latest["name"], workdir, tmp), not classic)
         merge_tool.write_strategy(state, tmp / "strategy.pkl")
         del state
         store.pack(tmp / "strategy.pkl", tmp / store.STRATEGY)
@@ -338,7 +339,8 @@ def _quarantine(release: Release, assets: dict, name: str, prefix: str, reason: 
             release.rename(assets[n], f"{prefix}-{n}")
 
 
-def merge(release: Release, workdir: Path, force: bool, dry_run: bool = False) -> None:
+def merge(release: Release, workdir: Path, force: bool, dry_run: bool = False, classic: bool = False) -> None:
+    """Fold waiting contributions into the next shared version; ``classic`` uses the old dict-based tables."""
     assets = _finish_cleanup(release, workdir, dry_run)
     current = _latest(assets)
     metas = _metas(release, assets, workdir)
@@ -347,9 +349,9 @@ def merge(release: Release, workdir: Path, force: bool, dry_run: bool = False) -
     pending = [c for c in store.contributions(assets) if c.name not in consumed]
     if not pending:
         if not dry_run:
-            _ensure_strategy(release, assets, workdir)
+            _ensure_strategy(release, assets, workdir, classic)
         return _say("nothing to merge: no new contributions")
-    need = machine.merge_ram_needed_gb(info.get("infosets", 2_500_000))
+    need = machine.merge_ram_needed_gb(info.get("infosets", 2_500_000), classic)
     if not force and not dry_run and machine.available_ram_gb() < need:
         raise CoTrainError(f"merging needs about {need:.0f} GB of free memory here; use a bigger "
                            "computer or pass --force")
@@ -369,8 +371,8 @@ def merge(release: Release, workdir: Path, force: bool, dry_run: bool = False) -
 
     with tempfile.TemporaryDirectory(dir=workdir) as tmp_name:
         tmp = Path(tmp_name)
-        base = merge_tool.load_raw(_unpacked(release, assets, store.base_name(current), workdir, tmp))
-        merged = {k: (list(r), list(s)) for k, (r, s) in base["nodes"].items()}
+        base = merge_tool.load_raw(_unpacked(release, assets, store.base_name(current), workdir, tmp), not classic)
+        merged = base["nodes"].copy() if not classic else {k: (list(r), list(s)) for k, (r, s) in base["nodes"].items()}
         increments, by_person, taken, seen, entries = [], {}, [], set(), []
         refs = {current: base}
         for c in usable:
@@ -380,7 +382,7 @@ def merge(release: Release, workdir: Path, force: bool, dry_run: bool = False) -
                 continue
             if c.base_version not in refs:
                 refs = {current: base, c.base_version: merge_tool.load_raw(
-                    _unpacked(release, assets, store.base_name(c.base_version), workdir, tmp))}
+                    _unpacked(release, assets, store.base_name(c.base_version), workdir, tmp), not classic)}
             try:  # a network failure aborts (and is retried later); a damaged file is set aside
                 path = _unpacked(release, assets, c.name, workdir, tmp)
                 gain, = merge_tool.add_increments(merged, refs[c.base_version], [path])
