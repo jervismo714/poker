@@ -61,8 +61,8 @@ def test_translate_maps_off_tree_raises_to_the_nearest_known_size():
     deal = Deal.random(random.Random(2), 3)
     real, shadow = State(deal, real_cfg), State(deal, cfg)
     assert "x" in real.legal_actions() and "x" not in shadow.legal_actions()
-    assert adversaries.translate(real, shadow, "x") == "s"
-    assert adversaries.translate(real, shadow, "b") == "l"
+    assert adversaries.translate(real, shadow, "x", "nearest") == "s"
+    assert adversaries.translate(real, shadow, "b", "nearest") == "l"
     assert adversaries.translate(real, shadow, CALL) == CALL
 
 
@@ -97,3 +97,15 @@ def test_nearest_legal_turns_a_missing_size_into_a_raise_not_a_check():
     real = State(Deal.random(random.Random(2), 3), adversaries.offtree_config(cfg))
     assert adversaries.nearest_legal(real, "h", cfg) not in (CALL,)
     assert adversaries.nearest_legal(real, CALL, cfg) == CALL
+
+
+def test_harmonic_translate_picks_only_bracketing_sizes():
+    real_cfg = adversaries.offtree_config(DEFAULT_CONFIG)
+    deal = Deal.random(random.Random(2), 3)
+    real, shadow = State(deal, real_cfg), State(deal, DEFAULT_CONFIG)
+    rng = random.Random(0)
+    # "m" (1.0x pot-ish) lies between the tree's "s" (0.5) and "l" (1.5) preflop, so it may read as either
+    picks = {adversaries.translate(real, shadow, "m", "harmonic", rng) for _ in range(100)}
+    assert picks == {"s", "l"}
+    assert {adversaries.translate(real, shadow, "x", "harmonic", rng) for _ in range(20)} == {"s"}
+    assert {adversaries.translate(real, shadow, "b", "harmonic", rng) for _ in range(20)} <= {"l", ALL_IN}
