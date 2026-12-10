@@ -9,8 +9,8 @@
 //                              [--hybrid-conf 0.5] [--hybrid-value]
 //
 // Hybrid bot (when either --hybrid flag is given, the 'bot' side plays it): the trained blueprint decides unless
-//   - it has no usable row for the spot (counted as a miss in plain mode),
-//   - its most likely action has probability below --hybrid-conf (a thin or undecided row), or
+//   - it has no usable row for the spot (counted as a miss and as handed over),
+//   - its most likely action has probability below --hybrid-conf (a mixed (undecided) row, not a rarely seen one: the blueprint keeps no visit counts), or
 //   - --hybrid-value is set, it is postflop and the hand is a strong made hand (set or better, two pair, overpair, top pair
 //     with a good kicker) - there the rules + EV agent decides, so value hands are bet.
 // The deferral share is reported as `deferred`.
@@ -65,6 +65,7 @@ function botAction(game, seat, hole, board, rand, stats) {
     stats.hybridDecisions++;
     const sure = !res.fallback && Math.max(...res.options.map((o) => o.prob)) >= HYBRID_CONF;
     const value = HYBRID_VALUE && board.length > 0 && MONSTER_CLASSES.has(handClass(hole, board));
+    if (res.fallback) stats.botMiss++; // a missing row is both a miss and a hand-over to the rules agent
     if (!sure || value) { stats.deferred++; return rulesAction(game, seat, hole, board); }
   }
   if (res.fallback) { stats.botMiss++; return 'c'; }
@@ -265,7 +266,7 @@ function report(n, bots, rules, stats, t0, final = false) {
   const diff = bots.map((x, i) => x - rules[i]);
   const [d, dse] = meanSe(diff);
   if (JSON_OUT) { console.log(JSON.stringify({deals: n, botVsRules: b, botVsRulesSe: bse, rulesVsBots: r, rulesVsBotsSe: rse, diff: d, diffSe: dse, misses: stats.botMiss, purify: PURIFY, deferred: stats.hybridDecisions ? stats.deferred / stats.hybridDecisions : 0})); return; }
-  console.log(`${final ? 'FINAL ' : ''}${n} deals (${Math.round((Date.now() - t0) / 1000)}s): bot vs 2 rules ${b.toFixed(1)} ±${bse.toFixed(1)} bb/100 | rules vs 2 bots ${r.toFixed(1)} ±${rse.toFixed(1)} | bot minus rules ${d.toFixed(1)} ±${dse.toFixed(1)} | bot blueprint misses ${stats.botMiss}`);
+  console.log(`${final ? 'FINAL ' : ''}${n} deals (${Math.round((Date.now() - t0) / 1000)}s): bot vs 2 rules ${b.toFixed(1)} ±${bse.toFixed(1)} bb/100 | rules vs 2 bots ${r.toFixed(1)} ±${rse.toFixed(1)} | bot minus rules ${d.toFixed(1)} ±${dse.toFixed(1)} | bot blueprint misses ${stats.botMiss}${stats.hybridDecisions ? ` | handed to rules ${(100 * stats.deferred / stats.hybridDecisions).toFixed(0)}%` : ''}`);
 }
 
 main();
