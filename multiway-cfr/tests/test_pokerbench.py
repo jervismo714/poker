@@ -1,0 +1,61 @@
+import gzip
+import json
+import random
+
+import pytest
+
+from multiway_cfr import abstraction, pokerbench as pb
+from multiway_cfr.game import Config
+from multiway_cfr.warm_start import EVPrior
+
+CFG = Config(players=6)
+
+
+def preflop(prev_line, hero_pos, holding, decision):
+    row = {"prev_line": prev_line, "hero_pos": hero_pos, "hero_holding": holding, "correct_decision": decision}
+    return pb.preflop_decision(row, CFG, random.Random(0))
+
+
+def test_open_size_splits_between_the_two_nearest_tree_sizes():
+    d = preflop("", "UTG", "AhAs", "2.5bb")
+    assert d.group == "3:" and d.n_legal == 4
+    assert set(d.votes) == {2, 3} and sum(d.votes.values()) == pytest.approx(1.0)
+    assert d.votes[2] > d.votes[3]  # 2.5bb is nearer the small size than the large one
+
+
+def test_unmentioned_seats_fold_and_buckets_follow_the_hero_cards():
+    d = preflop("HJ/2.0bb/CO/6.5bb/BTN/call", "SB", "AsAc", "fold")
+    assert d.group.startswith("1:f") and d.votes == {0: 1.0}
+    assert d.bucket == abstraction.preflop_bucket((51, 50))
+
+
+def test_skipped_hero_and_impossible_lines_are_rejected():
+    with pytest.raises(pb.Unusable):
+        preflop("UTG/2.0bb/HJ/call/CO/call/BTN/call/SB/call/BB/call", "HJ", "AhAs", "call")
+    with pytest.raises(pb.Unusable):
+        preflop("UTG/call/HJ/call/CO/call/BTN/call/SB/call", "BB", "AhAs", "fold")  # BB can check, not fold
+
+
+def test_postflop_heads_up_row_lands_on_the_hero_seat_and_history():
+    row = {"preflop_action": "SB/3.0bb/BB/call", "board_flop": "JsKs5d", "board_turn": "8h", "board_river": "5c",
+           "postflop_action": "OOP_CHECK/IP_BET_4/OOP_CALL/dealcards/8h/OOP_CHECK", "evaluation_at": "Turn",
+           "hero_position": "IP", "holding": "As6h", "correct_decision": "Check", "pot_size": "14"}
+    d = pb.postflop_decision(row, CFG, random.Random(0), 0.5)
+    assert d.group.startswith("2:ffff") and d.group.endswith("c/chc/c") and d.votes == {0: 1.0}  # 3bb: s or l
+    with pytest.raises(pb.Unusable, match="pot drifted"):
+        pb.postflop_decision({**row, "pot_size": "40"}, CFG, random.Random(0), 0.5)
+
+
+def test_prior_file_loads_through_evprior_and_check_reports_agreement(tmp_path):
+    tally = pb.Tally()
+    for _ in range(3):
+        tally.rows += 1
+        tally.add(preflop("", "UTG", "AhAs", "2.5bb"))
+    path = tmp_path / "prior.json.gz"
+    pb.write_prior(tally, CFG, path)
+    assert json.loads(gzip.decompress(path.read_bytes()))["source"] == "pokerbench"
+    prior = EVPrior.load(path, pb.asdict(CFG))
+    assert len(prior) == 1
+    row = {"prev_line": "", "hero_pos": "UTG", "hero_holding": "AhAs", "correct_decision": "2.5bb"}
+    stats = pb.agreement(pb._load_nodes(path), [("pre", [row])], CFG, 0.5)
+    assert stats["covered"] == 1.0 and stats["top_action_agreement"] == 1.0
