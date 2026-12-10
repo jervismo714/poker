@@ -265,7 +265,7 @@ def step(release: Release, workdir: Path, hands: int = HANDS, target_se: float =
 
         trained_rows = _load(out / "trained-rows.json")
         if trained_rows is None:
-            status.set_phase("rulesets", "trained bot: quick table scores + best attacker", bot=info["version"])
+            status.set_phase("rulesets", "Scoring the trained bot against the standard opponents and a best-response attacker", bot=info["version"])
             trained_rows = _champion_rows(workdir, info["version"], hands, attack) or _run_phase(
                 "trained", str(path), str(hands), str(attack), str(equity), memory_path=path)
             (out / "trained-rows.json").write_text(json.dumps(trained_rows))
@@ -273,7 +273,7 @@ def step(release: Release, workdir: Path, hands: int = HANDS, target_se: float =
         key = {k: settings[k] for k in ("hands", "attack_iterations", "equity_samples", "rules_iterations", "rules_code")}
         cached = _load(out / RULES_ROWS)
         if not cached or cached.get("key") != key:
-            status.set_phase("rulesets", "rules bot: quick table scores (TAG / station / maniac)", bot=info["version"])
+            status.set_phase("rulesets", "Scoring the rules + EV bot against the standard opponents (TAG, station, maniac): the quick part", bot=info["version"])
             cached = {"key": key, **_run_phase("rules", str(hands), str(equity), str(RULES_ITERATIONS))}
             (out / RULES_ROWS).write_text(json.dumps(cached))
         attacker = _load(out / RULES_ATTACK)
@@ -283,7 +283,7 @@ def step(release: Release, workdir: Path, hands: int = HANDS, target_se: float =
 
         publish(release, out, make(_with_attacker(cached, attacker, key), chunks))
         if not attacker or attacker.get("key") != key:  # the slow part comes after the fast rows are already on the page
-            status.set_phase("rulesets", "rules bot: slow best-attacker", bot=info["version"])
+            status.set_phase("rulesets", "Training an attacker to exploit the rules + EV bot: the slow part, can take hours", bot=info["version"])
             attacker = {"key": key, "row": _run_phase("attacker", str(hands), str(attack), str(equity), str(RULES_ITERATIONS))}
             (out / RULES_ATTACK).write_text(json.dumps(attacker))
         cached = _with_attacker(cached, attacker, key)
@@ -292,7 +292,7 @@ def step(release: Release, workdir: Path, hands: int = HANDS, target_se: float =
         while sum(c["hands"] for c in chunks) < max_hands:
             if chunks and edge(chunks)["edge"]["se"] <= target_se:
                 break
-            status.set_phase("rulesets", "head-to-head: trained bot vs rules bot", bot=info["version"],
+            status.set_phase("rulesets", "Playing the trained bot against the rules + EV bot, deal by deal, until the result is precise enough", bot=info["version"],
                              deals=sum(c["hands"] for c in chunks), target_se=target_se)
             chunk = _run_phase("chunk", str(path), str(CHUNK_HANDS), str(1000 + 7 * len(chunks)), str(equity),
                                str(RULES_ITERATIONS), memory_path=path)
@@ -305,7 +305,7 @@ def step(release: Release, workdir: Path, hands: int = HANDS, target_se: float =
             print(f"{time.strftime('%H:%M')} v{info['version']}: edge {h['edge']['mean']:+.1f} ± {h['edge']['se']:.1f} bb/100 "
                   f"after {h['hands']:,} deals", flush=True)
         (out / STATE).write_text(json.dumps({**state, "done_hands": sum(c["hands"] for c in chunks)}))
-        status.set_phase("rulesets", "waiting for a new champion", bot=info["version"])
+        status.set_phase("rulesets", "Idle: waiting for a new champion to compare", bot=info["version"])
         return make(cached, chunks)
     finally:
         if temporary:
