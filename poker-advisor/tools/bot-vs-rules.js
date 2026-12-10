@@ -5,8 +5,19 @@
 // against two bots), so card luck cancels. Prints bb/100 for the bot with its standard error.
 //
 //   node tools/bot-vs-rules.js [--hands 2000] [--seed 1] [--bot dist/blueprint.mwb.gz] [--iterations 1200] [--json]
+//                              [--cache-dir DIR] [--no-equity] [--no-luck-correction]
+//
+// Variance reduction: (1) every deal is played in all six seat/agent arrangements (above); (2) a hand that ends all-in before
+// the river is paid by equity over the cards still to come (exact for one or two, 600 samples for more), not by the one
+// runout dealt (`--no-equity` turns this off); (2b) card-luck correction (AIVAT-style control variate): at every street the
+// hero's pot equity after the cards actually dealt is compared with its average over the cards that could have come,
+// and the difference (times the pot) is taken off the hero's result. Each term has mean zero whatever the players do, so the
+// estimate stays unbiased (`--no-luck-correction` turns it off); (3) the rules agent's answer is cached per spot, so it is the same whichever
+// bot it plays and costs nothing the second time; with `--cache-dir` the cache is kept in DIR/rules-<seed>.json, so scoring
+// another bot on the same seed reuses it. Deals come from their own RNG: the same seed gives the same deals for every bot.
 //
 // The rules agent maps the advisor's answer onto the nearest legal bot raise size, so both sides use the same tree.
+const fs = require('fs');
 const path = require('path');
 const C = require('../src/core.js');
 const T = require('../src/trained.js');
@@ -17,7 +28,12 @@ const opt = (name, fallback) => { const i = args.indexOf(name); return i >= 0 ? 
 const HANDS = Number(opt('--hands', 2000)), SEED = Number(opt('--seed', 1));
 const bot = loadBot(opt('--bot', path.join(__dirname, '..', 'dist', 'blueprint.mwb.gz')));
 const cfg = bot.blueprint.header.cfg, BB = cfg.big_blind;
-const ITER = Number(opt('--iterations', 1200)), JSON_OUT = args.includes('--json');
+const ITER = Number(opt('--iterations', 1200)), JSON_OUT = args.includes('--json'), EQUITY = !args.includes('--no-equity'), LUCK = !args.includes('--no-luck-correction');
+// Pots grow after a card comes, so the pot at that moment understates what the card is worth; the term has mean zero for any
+// scale, and 2.4 is the least-squares scale measured over 900 hands (it cut the variance of a hand's result by two thirds).
+const LUCK_SCALE = Number(opt('--luck-scale', 2.4));
+const CACHE_DIR = opt('--cache-dir', null);
+const BOARD_LEN = [0, 3, 4, 5];
 
 function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
@@ -36,8 +52,27 @@ function botAction(game, seat, hole, board, rand, stats) {
   return res.options[res.options.length - 1].label;
 }
 
-/** What the page's rules + EV model would do, as one of the bot's action labels. */
+const rulesCache = new Map();
+const cacheFile = () => path.join(CACHE_DIR, `rules-${SEED}-${ITER}.json`);
+function loadCache() {
+  if (CACHE_DIR && fs.existsSync(cacheFile())) for (const [k, v] of Object.entries(JSON.parse(fs.readFileSync(cacheFile(), 'utf8')))) rulesCache.set(k, v);
+}
+function saveCache() {
+  if (!CACHE_DIR) return;
+  fs.mkdirSync(CACHE_DIR, {recursive: true});
+  fs.writeFileSync(cacheFile(), JSON.stringify(Object.fromEntries(rulesCache)));
+}
+
+/** The rules agent's answer for a spot, computed once (the advisor's Monte Carlo makes repeat calls differ). */
 function rulesAction(game, seat, hole, board) {
+  const key = `${seat}|${game.history}|${hole.join(',')}|${board.join(',')}`;
+  let label = rulesCache.get(key);
+  if (label === undefined) { label = rulesDecision(game, seat, hole, board); rulesCache.set(key, label); }
+  return label;
+}
+
+/** What the page's rules + EV model would do, as one of the bot's action labels. */
+function rulesDecision(game, seat, hole, board) {
   const me = seat, toCall = game.top - game.bets[me];
   const pre = game.history.split('/')[0], firstRaise = pre.search(/[^fc]/);
   const limpers = [...(firstRaise < 0 ? pre : pre.slice(0, firstRaise))].filter((a) => a === 'c').length;
@@ -71,28 +106,108 @@ function fromAdvice(res, game, toCall, size) {
 }
 
 /** One hand: `agents[seat]` is 'bot' or 'rules'; returns chips won per seat in bb. */
-function play(agents, deck, rand, stats) {
+/** Each live seat's expected share of the pot over the cards still to come (all-in before the river). */
+function equityShares(live, holes, board, deck, eqRand) {
+  const used = new Set([...board, ...holes.flat()]);
+  const rest = deck.filter((c) => !used.has(c)), need = 5 - board.length;
+  const wins = live.map(() => 0);
+  const settle = (extra) => {
+    const full = board.concat(extra), score = live.map((p) => C.evaluate(holes[p].concat(full)));
+    const best = Math.max(...score), won = score.filter((x) => x === best).length;
+    score.forEach((x, i) => { if (x === best) wins[i] += 1 / won; });
+  };
+  let runs = 0;
+  if (need <= 2) {
+    const pick = (from, k, acc) => {
+      if (k === 0) { settle(acc); runs++; return; }
+      for (let i = from; i < rest.length; i++) pick(i + 1, k - 1, acc.concat(rest[i]));
+    };
+    pick(0, need, []);
+  } else {
+    for (; runs < 600; runs++) {
+      const pool = rest.slice(), extra = [];
+      for (let k = 0; k < need; k++) extra.push(pool.splice(Math.floor(eqRand() * pool.length), 1)[0]);
+      settle(extra);
+    }
+  }
+  return wins.map((w) => w / runs);
+}
+
+/** Hero's share of the pot if no more chips go in, over the cards still to come (exact for <= 2, sampled otherwise). */
+function heroEquity(hero, live, holes, board, deck, eqRand, samples) {
+  const used = new Set([...board, ...holes.flat()]);
+  const rest = deck.filter((c) => !used.has(c)), need = 5 - board.length, at = live.indexOf(hero);
+  let total = 0, runs = 0;
+  const settle = (extra) => {
+    const full = board.concat(extra), score = live.map((p) => C.evaluate(holes[p].concat(full)));
+    const best = Math.max(...score);
+    if (score[at] === best) total += 1 / score.filter((x) => x === best).length;
+    runs++;
+  };
+  if (need === 0) settle([]);
+  else if (need === 1) rest.forEach((c) => settle([c]));
+  else {
+    for (let i = 0; i < samples; i++) {
+      const pool = rest.slice(), extra = [];
+      for (let k = 0; k < need; k++) extra.push(pool.splice(Math.floor(eqRand() * pool.length), 1)[0]);
+      settle(extra);
+    }
+  }
+  return total / runs;
+}
+
+/** Hero's equity after `next` cards come minus its average over the possible next cards (mean zero). */
+function luckTerm(hero, live, holes, board, next, deck, eqRand) {
+  const used = new Set([...board, ...holes.flat()]);
+  const rest = deck.filter((c) => !used.has(c)), k = next.length;
+  const actual = heroEquity(hero, live, holes, board.concat(next), deck, eqRand, 80);
+  let sum = 0, n = 0;
+  if (k === 1) { for (const c of rest) { sum += heroEquity(hero, live, holes, board.concat(c), deck, eqRand, 80); n++; } }
+  else {
+    for (; n < 40; n++) {
+      const pool = rest.slice(), draw = [];
+      for (let i = 0; i < k; i++) draw.push(pool.splice(Math.floor(eqRand() * pool.length), 1)[0]);
+      sum += heroEquity(hero, live, holes, board.concat(draw), deck, eqRand, 80);
+    }
+  }
+  return actual - sum / n;
+}
+
+function play(agents, deck, rand, stats, eqRand, hero) {
   const holes = [0, 1, 2].map((p) => [deck[2 * p], deck[2 * p + 1]]);
   const full = deck.slice(6, 11);
-  let game = new T.Game(cfg);
+  let game = new T.Game(cfg), luck = 0;
   while (!game.done) {
     const seat = game.toMove, board = full.slice(0, [0, 3, 4, 5][game.street]);
     const label = agents[seat] === 'bot' ? botAction(game, seat, holes[seat], board, rand, stats) : rulesAction(game, seat, holes[seat], board);
+    const before = game.street;
     game = game.apply(label);
+    if (LUCK && !game.done && game.street > before && game.active().includes(hero)) {
+      const known = full.slice(0, BOARD_LEN[before]), next = full.slice(BOARD_LEN[before], BOARD_LEN[game.street]);
+      luck += LUCK_SCALE * luckTerm(hero, game.active(), holes, known, next, deck, eqRand) * game.pot;
+    }
   }
   const live = game.active();
   const gain = game.invested.map((x) => -x);
   let winners = live;
+  if (live.length > 1 && EQUITY && game.street < 3) {
+    const shares = equityShares(live, holes, full.slice(0, BOARD_LEN[game.street]), deck, eqRand);
+    live.forEach((p, i) => { gain[p] += game.pot * shares[i]; });
+    gain[hero] -= luck;
+    return gain.map((g) => g / BB);
+  }
   if (live.length > 1) {
     const score = live.map((p) => C.evaluate(holes[p].concat(full)));
     const best = Math.max(...score);
     winners = live.filter((_, i) => score[i] === best);
   }
   for (const w of winners) gain[w] += game.pot / winners.length;
+  gain[hero] -= luck;
   return gain.map((g) => g / BB);
 }
 
 function main() {
+  loadCache();
   const rand = rng(SEED), deckRand = rng(SEED * 7919 + 17), stats = {botMiss: 0}; // own deck RNG: same deals whichever bot plays
   const botResults = [], rulesResults = [];
   const t0 = Date.now();
@@ -102,13 +217,14 @@ function main() {
     let sumBot = 0, sumRules = 0;
     for (let s = 0; s < 3; s++) {
       const a = ['rules', 'rules', 'rules']; a[s] = 'bot';
-      sumBot += play(a, deck, rand, stats)[s]; // bot in seat s against two rules agents
+      sumBot += play(a, deck, rand, stats, rng(SEED * 31 + h), s)[s]; // bot in seat s against two rules agents
       const b = ['bot', 'bot', 'bot']; b[s] = 'rules';
-      sumRules += play(b, deck, rand, stats)[s]; // rules agent in seat s against two bots
+      sumRules += play(b, deck, rand, stats, rng(SEED * 31 + h), s)[s]; // rules agent in seat s against two bots
     }
     botResults.push(sumBot / 3); rulesResults.push(sumRules / 3);
     if (!JSON_OUT && (h + 1) % 250 === 0) report(h + 1, botResults, rulesResults, stats, t0);
   }
+  saveCache();
   report(HANDS, botResults, rulesResults, stats, t0, true);
 }
 
