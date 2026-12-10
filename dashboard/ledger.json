@@ -309,13 +309,13 @@
  },
  {
   "base_version": 28,
-  "cpu_seconds": null,
-  "finished": "2026-12-10T17:54:05+00:00",
-  "iterations": 0,
+  "cpu_seconds": 14504,
+  "finished": "2026-12-10T17:54:33+00:00",
+  "iterations": 767250,
   "merged": null,
   "name": "contrib-v0028-mac-20261210T175405Z-7fce75.ckpt.xz",
-  "platform": null,
-  "train_seconds": null,
+  "platform": "Darwin arm64, 8 cores",
+  "train_seconds": 3626,
   "who": "mac"
  },
  {
