@@ -656,6 +656,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   /** `read` is the amounts plan (see planAmounts); it is carried out together with writing the cards on Apply. */
   function showScan(hole, board, read, seats) {
     const holeFound = hole.length === 2;
+    undoSnap = {state: structuredClone(state), seatState}; // once per scan: "Fix a card" then Apply again still undoes to before the scan
     const blank = () => ({rank: null, suit: null});
     scan = {
       cards: [...(holeFound ? hole : [blank(), blank()]), ...board].map(({rank, suit, duplicate, shaky}) => ({rank, suit, duplicate, shaky})),
@@ -781,7 +782,6 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   }
 
   function applyScan() {
-    undoSnap = {state: structuredClone(state), seatState};
     edit = null; $('cardSheet').classList.add('hidden'); scan.applied = true;
     const toCard = (c) => RANK_INDEX[c.rank] * 4 + SUIT_INDEX[c.suit];
     state.hole = scan.cards.slice(0, scan.nHole).map(toCard);
