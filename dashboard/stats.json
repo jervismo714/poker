@@ -1,12 +1,12 @@
 {
  "host": {
-  "at": 1796923174.684859,
+  "at": 1796925661.4098673,
   "cores": 2,
   "cpu_percent": 100.0,
   "memory_total_gb": 11.65,
-  "memory_used_gb": 1.56,
+  "memory_used_gb": 1.71,
   "swap_used_gb": 0.0,
-  "uptime_seconds": 145381
+  "uptime_seconds": 147868
  },
  "host_history": [
   {
@@ -1676,6 +1676,54 @@
    "cpu_percent": 100.0,
    "memory_used_gb": 1.56,
    "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796923485.164852,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 1.65,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796923795.727856,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 1.68,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796924105.9838612,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 1.62,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796924416.919865,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 1.68,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796924728.1948533,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 1.73,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796925039.4508557,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 1.71,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796925350.3358433,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 1.75,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796925661.4098673,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 1.71,
+   "swap_used_gb": 0.0
   }
  ],
  "now_running": [
@@ -1688,22 +1736,22 @@
    "phase": "Idle: no new shared bot to test yet",
    "service": "champion",
    "started_at": 1796922568.5071335,
-   "updated_at": 1796923161.8375983
+   "updated_at": 1796925628.9616194
   },
   {
    "cores": 2,
-   "cpu_percent": 8,
+   "cpu_percent": 43,
    "detail": {
     "bot": 13
    },
    "phase": "Training an attacker to exploit the rules + EV bot: the slow part, can take hours",
    "service": "rulesets",
    "started_at": 1796918315.8423982,
-   "updated_at": 1796923168.981597
+   "updated_at": 1796925639.116604
   },
   {
    "cores": 2,
-   "cpu_percent": 190,
+   "cpu_percent": 163,
    "detail": {
     "base_iterations": 12918100,
     "minutes": 60.0,
@@ -1715,7 +1763,7 @@
    "phase": "Training the 3-player bot: it plays practice hands against itself and improves (building on shared v28)",
    "service": "trainer",
    "started_at": 1796923046.6467524,
-   "updated_at": 1796923166.7895997
+   "updated_at": 1796925629.7766054
   }
  ],
  "pool": {
@@ -2118,5 +2166,5 @@
   ],
   "version": 28
  },
- "updated": "2026-12-10T17:19:34+00:00"
+ "updated": "2026-12-10T18:01:01+00:00"
 }

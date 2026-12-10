@@ -309,6 +309,17 @@
  },
  {
   "base_version": 28,
+  "cpu_seconds": null,
+  "finished": "2026-12-10T17:54:05+00:00",
+  "iterations": 0,
+  "merged": null,
+  "name": "contrib-v0028-mac-20261210T175405Z-7fce75.ckpt.xz",
+  "platform": null,
+  "train_seconds": null,
+  "who": "mac"
+ },
+ {
+  "base_version": 28,
   "cpu_seconds": 7483,
   "finished": "2026-12-10T17:17:05+00:00",
   "iterations": 356050,
