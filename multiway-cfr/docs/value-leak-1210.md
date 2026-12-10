@@ -23,5 +23,5 @@ Tool: `poker-advisor/tools/value-leak.js` (reads `dist/blueprint.mwb.gz`, about 
 
 ## What it means
 - Part of this is a deliberate equilibrium feature (slow-playing, protecting the check range), and the rules agent's near-100% betting is built for an average opponent, so "more bets" is not automatically better against good players. Against a typical weaker field the rules agent's habit earns more, and Jervis wants the value bets.
-- The abstraction has only two sizes (0.5 and 1.0 pot) and the 10k-situation-wide buckets pool many hands, so a monster shares a bucket with weaker hands whose best play is a check.
+- The abstraction has only two sizes (0.5 and 1.0 pot) and the postflop card buckets are coarse (30 on the flop and turn, 14 on the river), so a monster shares a bucket with weaker hands whose best play is a check.
 - Fixes to test, in order of cost: (1) the hybrid bot: use the rules agent where the blueprint is thin or where the hand is a monster that the bot checks; (2) warm-start seeding or a bias towards betting monsters during training; (3) a finer value-hand abstraction (more river and flop buckets for strong hands).
