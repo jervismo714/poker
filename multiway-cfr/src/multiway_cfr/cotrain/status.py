@@ -36,12 +36,51 @@ def _write(path: Path, doc: dict) -> None:
     tmp.replace(path)
 
 
+def _tree_cpu_seconds() -> float | None:
+    """CPU seconds used so far by this process and everything it started (Linux /proc; ``None`` elsewhere)."""
+    try:
+        children: dict[int, list[int]] = {}
+        stats: dict[int, tuple[int, float]] = {}
+        ticks = os.sysconf("SC_CLK_TCK")
+        for entry in Path("/proc").iterdir():
+            if not entry.name.isdigit():
+                continue
+            try:  # the command name may hold spaces and brackets: split after its closing bracket
+                fields = (entry / "stat").read_text().rsplit(")", 1)[1].split()
+            except (OSError, IndexError):
+                continue  # the process ended while we looked
+            pid, parent = int(entry.name), int(fields[1])
+            children.setdefault(parent, []).append(pid)
+            stats[pid] = (parent, sum(int(x) for x in fields[11:15]) / ticks)  # utime stime cutime cstime
+        todo, total = [os.getpid()], 0.0
+        while todo:
+            pid = todo.pop()
+            total += stats.get(pid, (0, 0.0))[1]
+            todo += children.get(pid, [])
+        return total
+    except (OSError, ValueError):
+        return None
+
+
+def _with_cpu(doc: dict, previous: tuple[float, float] | None) -> tuple[dict, tuple[float, float] | None]:
+    """``doc`` with ``cpu_percent`` (of one core, so 200 = two cores busy) since the previous reading."""
+    used, now = _tree_cpu_seconds(), time.time()
+    if used is None:
+        return doc, None
+    if previous and now > previous[0] and used >= previous[1]:
+        doc["cpu_percent"] = round((used - previous[1]) / (now - previous[0]) * 100)
+    return doc, (now, used)
+
+
 def _beat(path: Path) -> None:
+    reading = _with_cpu({}, None)[1]
     while True:
         time.sleep(HEARTBEAT_SECONDS)
         with _lock:
             doc = _current[path]
             doc["updated_at"] = time.time()
+            doc["cores"] = os.cpu_count()
+            _, reading = _with_cpu(doc, reading)
             try:
                 _write(path, doc)
             except OSError:
@@ -54,7 +93,8 @@ def set_phase(service: str, phase: str, **detail) -> None:
     with _lock:
         old = _current.get(path)
         started = old["started_at"] if old and old["phase"] == phase else now
-        doc = {"service": service, "phase": phase, "detail": detail, "started_at": started, "updated_at": now}
+        doc = {"service": service, "phase": phase, "detail": detail, "started_at": started, "updated_at": now,
+               **{k: old[k] for k in ("cpu_percent", "cores") if old and k in old}}  # keep the last CPU reading
         _current[path] = doc
         try:
             _write(path, doc)

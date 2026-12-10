@@ -51,3 +51,22 @@ def test_silence_is_measured_up_to_the_stats_snapshot():
     doc = {"updated": datetime.fromtimestamp(written, timezone.utc).isoformat(timespec="seconds"),
            "now_running": [{"service": "trainer", "phase": "training", "started_at": written - 600, "updated_at": written - 30}]}
     assert "no sign of life" not in monitor.now_running(doc, now)
+
+
+def test_cpu_column_and_warm_start_wording():
+    monitor = load_monitor()
+    now = time.time()
+    row = {"service": "trainer", "phase": "Training", "detail": {"warm_start": False}, "started_at": now - 60, "updated_at": now - 5,
+           "cpu_percent": 170, "cores": 2}
+    html = monitor.now_running({"now_running": [row]}, now)
+    assert "~85% of the machine" in html and "1.7 of 2 cores" in html and "not warm-started" in html
+    assert "measuring" in monitor.now_running({"now_running": [{**row, "cpu_percent": None}]}, now)
+    assert "warm-started from the rules + EV model" in monitor.now_running({"now_running": [{**row, "detail": {"warm_start": True}}]}, now)
+
+
+def test_tree_cpu_counts_children():
+    import subprocess
+    import sys
+    before = status._tree_cpu_seconds()
+    subprocess.run([sys.executable, "-c", "sum(range(5_000_000))"], check=True)
+    assert before is not None and status._tree_cpu_seconds() > before

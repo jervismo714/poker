@@ -481,6 +481,8 @@ def _detail(d: dict) -> str:
     parts = []
     if d.get("version") is not None:
         parts.append(f"shared v{d['version']}")
+    if "warm_start" in d:
+        parts.append("warm-started from the rules + EV model" if d["warm_start"] else "starts from scratch, not warm-started from the rules + EV model")
     if d.get("base_iterations") is not None:
         parts.append(f"{d['base_iterations']:,} iterations")
     if d.get("situations"):
@@ -496,6 +498,14 @@ def _detail(d: dict) -> str:
     return " · ".join(parts)
 
 
+def _cpu(s: dict) -> str:
+    """Rough share of the machine: ``cpu_percent`` counts 100 per busy core."""
+    pct, cores = s.get("cpu_percent"), s.get("cores")
+    if pct is None or not cores:
+        return "measuring…"
+    return f"~{min(pct / cores, 100):.0f}% of the machine<br><small>{pct / 100:.1f} of {cores} cores</small>"
+
+
 def now_running(doc: dict, now: float) -> str:
     """What each service on the training computer is doing, from the status files it writes (stats.json `now_running`)."""
     rows = ""
@@ -508,11 +518,12 @@ def now_running(doc: dict, now: float) -> str:
         state = (f'<span class="empty">⚠ no sign of life for {ago(seen)}, it may have stopped</span>' if dead
                  else f"in this phase {duration((now - s.get('started_at', s['updated_at'])) / 60)}")
         name = html.escape(SERVICE_NAMES.get(s["service"], str(s["service"])))
+        cpu = _cpu(s) if not dead else "–"
         rows += (f"<tr><td>{name}</td><td>{html.escape(str(s['phase']))}<br><small>{html.escape(_detail(s.get('detail') or {}))}</small></td>"
-                 f"<td>{state}</td></tr>")
+                 f"<td>{state}</td><td>{cpu}</td></tr>")
     if not rows:
         return ""
-    return f"<section><h2>Now running</h2><table><tr><th>Service</th><th>Doing</th><th>Since</th></tr>{rows}</table></section>"
+    return f"<section><h2>Now running</h2><table><tr><th>Service</th><th>Doing</th><th>Since</th><th>CPU</th></tr>{rows}</table></section>"
 
 
 def headline_card(compare_doc: dict | None, workers: int | None = None) -> str:
