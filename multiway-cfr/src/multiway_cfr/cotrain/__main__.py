@@ -6,13 +6,13 @@ import argparse
 import os
 from pathlib import Path
 
-from . import champion, dashboard, stats, store, workflow
+from . import champion, dashboard, rulesets, stats, store, workflow
 from .github import GitHubError, Release, find_token
 
 DEFAULT_REPO = "jervismo714/poker"
 TAG = os.environ.get("COTRAIN_TAG", "cotrain-data")
 DEFAULT_MINUTES = 120.0
-COMMANDS = {"run", "merge", "status", "init", "submit", "strategy", "dashboard", "stats", "slumbot", "champion"}
+COMMANDS = {"run", "merge", "status", "init", "submit", "strategy", "dashboard", "stats", "slumbot", "champion", "rulesets"}
 
 
 def build_parser(default_workdir: Path) -> argparse.ArgumentParser:
@@ -55,6 +55,12 @@ def build_parser(default_workdir: Path) -> argparse.ArgumentParser:
     champ.add_argument("--hands", type=int, default=2000, help="deals per table (each played from every seat)")
     champ.add_argument("--every", type=float, default=None, metavar="MINUTES",
                        help="keep checking at this interval (default: once)")
+    rules = sub.add_parser("rulesets", parents=[common], help="compare the champion with the advisor's rules + EV model for the dashboard's Rulesets tab")
+    rules.add_argument("--hands", type=int, default=rulesets.HANDS, help="deals per table (as the champion runner)")
+    rules.add_argument("--target-se", type=float, default=rulesets.TARGET_SE, help="stop the head-to-head at this standard error (bb/100)")
+    rules.add_argument("--max-hands", type=int, default=rulesets.MAX_H2H_HANDS, help="most head-to-head deals per direction")
+    rules.add_argument("--every", type=float, default=None, metavar="MINUTES",
+                       help="keep checking for a new champion at this interval (default: once)")
     slumbot = sub.add_parser("slumbot", parents=[common], help="publish a Slumbot benchmark result (from holdem_cfr.slumbot --json)")
     slumbot.add_argument("result", type=Path)
     return parser
@@ -91,6 +97,8 @@ def main(argv: list[str] | None = None, default_workdir: Path = Path(".cotrain")
             stats.run(release, args.workdir / "stats", args.hands, args.every)
         elif args.command == "champion":
             champion.run(release, args.workdir, args.hands, args.every)
+        elif args.command == "rulesets":
+            rulesets.run(release, args.workdir, args.hands, args.every, args.target_se, args.max_hands)
         elif args.command == "slumbot":
             result = stats.upload_slumbot(release, args.workdir / "stats", args.result)
             print(f"published Slumbot result: {result['bb100']:+.1f} bb/100 over {result['hands']:,} hands")
