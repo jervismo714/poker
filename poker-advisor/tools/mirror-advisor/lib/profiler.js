@@ -2,13 +2,15 @@
 // Pure bookkeeping (no screen reading, no EV code): feed it `observe` frames and read `stats`. Everything is kept in
 // memory plus an optional store (a small JSON file), expires after `ttlHours`, and `wipe` forgets it all.
 const C = require('../../../src/core.js');
+const {sameName} = require('./names.js');
 
 const SAME_SEAT = 0.06;      // seats closer than this (0..1 table units) are one seat across frames, as in the tracker
 const LEFT_AFTER_MS = 90 * 1000; // a seat nobody is read at for this long has been vacated
+const SWAP_FRAMES = 4;       // frames in a row showing a different name before the seat counts as a new player
 const MAX_SHOWN = 30;        // showdown hands remembered per seat
 const STREETS = ['pre', 'flop', 'turn', 'river'];
 const streetOf = (boardCount) => STREETS[boardCount >= 5 ? 3 : boardCount >= 4 ? 2 : boardCount >= 3 ? 1 : 0];
-const emptySeat = (id, x, y, now) => ({id, x, y, nickname: null, firstSeen: now, lastSeen: now, hands: 0, vpip: 0, pfr: 0,
+const emptySeat = (id, x, y, now) => ({id, x, y, nickname: null, sig: null, text: null, firstSeen: now, lastSeen: now, hands: 0, vpip: 0, pfr: 0,
   threeBetOpp: 0, threeBet: 0, cbetOpp: 0, cbet: 0, aggr: 0, calls: 0, shown: []});
 
 class OpponentProfiler {
@@ -19,6 +21,7 @@ class OpponentProfiler {
     this.store = store;
     this.now = now;
     this.seats = [];
+    this.images = new Map(); // seat id -> the name picture last read there (memory only, never saved)
     this.cur = null;
     this.startedAt = now();
     const saved = store && store.load();
@@ -33,6 +36,41 @@ class OpponentProfiler {
     let seat = this.seats.find((s) => Math.hypot(s.x - x, s.y - y) <= SAME_SEAT);
     if (!seat) this.seats.push(seat = emptySeat(`s${this.seats.reduce((m, s) => Math.max(m, +s.id.slice(1)), 0) + 1}`, x, y, this.now()));
     return seat;
+  }
+
+  /**
+   * The seat to count this player under. A name reading ({sig, image}) ties the seat to that player; when the name there
+   * changes (SWAP_FRAMES frames in a row) somebody else has sat down, so the place starts a new profile. No name read
+   * (unreadable, covered): the place alone decides, as before.
+   */
+  identify(seat, name) {
+    if (!name) return seat;
+    if (!seat.sig) { seat.sig = name.sig; this.images.set(seat.id, name.image); return seat; }
+    if (sameName(seat.sig, name.sig)) { seat.swap = null; if (!this.images.has(seat.id)) this.images.set(seat.id, name.image); return seat; }
+    seat.swap = seat.swap && sameName(seat.swap.sig, name.sig) ? {...seat.swap, n: seat.swap.n + 1} : {sig: name.sig, n: 1};
+    if (seat.swap.n < SWAP_FRAMES) return seat;
+    return this.replace(seat, name);
+  }
+
+  /** A new player at the seat's place: fresh counts, the old player's hand in progress dropped. */
+  replace(old, name) {
+    const fresh = emptySeat(`s${this.seats.reduce((m, s) => Math.max(m, +s.id.slice(1)), 0) + 1}`, old.x, old.y, this.now());
+    fresh.sig = name.sig;
+    this.seats = this.seats.map((s) => (s === old ? fresh : s));
+    this.images.delete(old.id);
+    this.images.set(fresh.id, name.image);
+    if (this.cur) this.cur.seats.delete(old.id);
+    this.save();
+    return fresh;
+  }
+
+  /** The letters OCR read for the player with this name picture (ignored when that player has gone). */
+  setText(id, sig, text) {
+    const seat = this.seats.find((s) => s.id === id);
+    if (!seat || !text || !sameName(seat.sig, sig)) return false;
+    seat.text = String(text).trim().slice(0, 24) || null;
+    this.save();
+    return true;
   }
 
   find(x, y) { return this.seats.find((s) => Math.hypot(s.x - x, s.y - y) <= SAME_SEAT) || null; }
@@ -78,7 +116,7 @@ class OpponentProfiler {
     const entries = [];
     seats.forEach((s, i) => {
       if (s.hero || s.x === undefined) return;
-      const seat = this.seatAt(s.x, s.y);
+      const seat = this.identify(this.seatAt(s.x, s.y), s.name);
       seat.lastSeen = this.now();
       entries.push({s, seat, rec: this.rec(seat.id), a: actions[i]});
     });
@@ -182,7 +220,7 @@ class OpponentProfiler {
   stats(seat) {
     const pct = (n, d) => (d ? Math.round((100 * n) / d) : null);
     return {
-      id: seat.id, nickname: seat.nickname, hands: seat.hands, reliable: seat.hands >= this.minHands,
+      id: seat.id, nickname: seat.nickname, name: seat.nickname || seat.text || null, text: seat.text, named: Boolean(seat.sig), hands: seat.hands, reliable: seat.hands >= this.minHands,
       vpip: pct(seat.vpip, seat.hands), pfr: pct(seat.pfr, seat.hands), threeBet: pct(seat.threeBet, seat.threeBetOpp),
       cbet: pct(seat.cbet, seat.cbetOpp), af: seat.calls ? +(seat.aggr / seat.calls).toFixed(1) : seat.aggr ? null : 0,
       raw: {vpip: seat.vpip, pfr: seat.pfr, threeBet: seat.threeBet, threeBetOpp: seat.threeBetOpp, aggr: seat.aggr, calls: seat.calls},
@@ -201,12 +239,13 @@ class OpponentProfiler {
   /** Forgets every opponent now (and the saved file). */
   wipe() {
     this.seats = [];
+    this.images.clear();
     this.cur = null;
     if (this.store) this.store.clear();
   }
 
   toJSON() {
-    return {version: 1, savedAt: this.now(), seats: this.seats};
+    return {version: 1, savedAt: this.now(), seats: this.seats.map(({swap, ...s}) => s)};
   }
 
   save() {

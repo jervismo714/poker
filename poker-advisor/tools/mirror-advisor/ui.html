@@ -45,6 +45,7 @@
   .opp.unknown { border-color: var(--warn); color: var(--warn); } .opp.guess { border-style: dashed; color: var(--dim); }
   #profiling summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--dim); font-weight: 600; }
   #profiling .prof { display: grid; gap: 2px; padding: 8px 14px; margin-top: 6px; border-radius: 14px; border: 1px solid var(--line); font-variant-numeric: tabular-nums; font-size: 13px; }
+  #profiling .nameplate { height: 16px; vertical-align: middle; border-radius: 3px; }
   #profiling .prof.used { border-color: var(--accent); } #profiling .prof small { color: var(--dim); }
   #profiling input { width: 9em; background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 2px 6px; font: inherit; }
   #profiling button { margin-top: 8px; min-height: 40px; padding: 6px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--text); font: inherit; cursor: pointer; }
@@ -121,18 +122,24 @@ function render({state: s, settings, frameAt: f, now}) {
   $('assume').textContent = ready && s.assumptions.length ? 'Assumed: ' + s.assumptions.join('; ') + '.' : '';
 }
 /** How the opponents have played so far this session (counted from the screen, kept only for a few hours). */
+/** The player's name: typed nickname, else the letters read from the plate, else the plate's name as a picture, else "Player n". */
+function who(p) {
+  if (p.name) return `<b>${text(p.name)}</b>`;
+  if (p.nameImage) return `<img class="nameplate" src="${p.nameImage}" alt="Player ${p.n}'s name">`;
+  return `<b>Player ${p.n}</b>`;
+}
 function profilingHtml(list, tracking) {
   const rows = (list || []).filter(Boolean).map((p) => {
     const stat = (v, unit = '%') => (v === null || v === undefined ? '\u2013' : v + unit);
     const used = p.reliable ? ' used' : '';
     const show = p.showdown ? `<small>Showed ${p.showdown.n}: ${text(p.showdown.hands.join(', '))} (average hand in the top ${p.showdown.avgPct}%)</small>` : '';
-    return `<div class="prof${used}"><span><b>${text(p.nickname || 'Player ' + p.n)}</b> <input data-nick="${p.n}" value="${text(p.nickname || '')}" placeholder="name" aria-label="Name for player ${p.n}"></span>` +
+    return `<div class="prof${used}"><span>${who(p)} <input data-nick="${p.n}" value="${text(p.nickname || '')}" placeholder="name" aria-label="Name for player ${p.n}"></span>` +
       `<span>${p.hands} hands \u00b7 VPIP ${stat(p.vpip)} \u00b7 PFR ${stat(p.pfr)} \u00b7 3-bet ${stat(p.threeBet)} \u00b7 c-bet ${stat(p.cbet)} \u00b7 aggression ${stat(p.af, '')}</span>` +
       `<small>${p.reliable ? 'Advice uses this read.' : `Not used yet: advice waits for 20 hands (${p.hands} so far).`}</small>${show}</div>`;
   });
   if (!tracking) return '';
   return `<details${document.querySelector('#profiling details')?.open ? ' open' : ''}><summary>Opponent notes (${rows.length})</summary>${rows.join('') || '<small>Nothing counted yet.</small>'}` +
-    `<button type="button" id="wipe">Wipe opponent notes now</button><br><small>Kept in memory for a few hours only; gone when this program ends. Players are told apart by seat, not name: a seat empty for 90 seconds is forgotten, and VPIP counts only raises and calls (limps are not read yet, so it never narrows the ranges).</small></details>`;
+    `<button type="button" id="wipe">Wipe opponent notes now</button><br><small>Kept in memory for a few hours only; gone when this program ends. Players are told apart by the name on their seat (by seat when the name cannot be read): a new name at a seat starts fresh notes, a seat empty for 90 seconds is forgotten, and VPIP counts only raises and calls (limps are not read yet, so it never narrows the ranges).</small></details>`;
 }
 const ACTION = {fold: 'folded', in: 'in, no bet', call: 'called', raise: 'bet', allin: 'all-in'};
 function oppsHtml(list) {

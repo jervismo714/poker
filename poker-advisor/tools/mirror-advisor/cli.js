@@ -13,6 +13,7 @@ const {runLoop} = require('./lib/loop.js');
 const windows = require('./lib/windows.js');
 const {OpponentProfiler} = require('./lib/profiler.js');
 const {ProfileStore} = require('./lib/profile-store.js');
+const {recognizeName} = require('./lib/ocr.js');
 const {onShutdown} = require('./lib/shutdown.js');
 
 const HELP = `Usage: node tools/mirror-advisor/cli.js [options]
@@ -27,6 +28,7 @@ const HELP = `Usage: node tools/mirror-advisor/cli.js [options]
   --port N          overlay page port (default 8765)
   --open            open the overlay page in an app-style window
   --save-frames DIR save every changed frame there as PNG (to turn a misread into a test fixture)
+  --no-name-ocr     do not read opponents' names with macOS text recognition (the overlay then shows each name as a picture)
   --no-profiling    do not track how each opponent plays (on by default; counts live only in memory and a temp file)
   --profile-hours N forget an opponent after N hours without seeing them (default 4)
   --keep-profiles   keep the opponent notes file when this program ends (default: deleted on exit)
@@ -35,7 +37,7 @@ const HELP = `Usage: node tools/mirror-advisor/cli.js [options]
 
 function parseArgs(argv) {
   const opts = {interval: 250, trimTop: 0, port: 8765, position: 'BTN', profile: 'normal'};
-  const flags = {'--list': 'list', '--open': 'open', '--no-profiling': 'noProfiling', '--keep-profiles': 'keepProfiles', '--help': 'help', '-h': 'help'};
+  const flags = {'--list': 'list', '--open': 'open', '--no-profiling': 'noProfiling', '--no-name-ocr': 'noNameOcr', '--keep-profiles': 'keepProfiles', '--help': 'help', '-h': 'help'};
   const values = {'--window': 'window', '--image': 'image', '--interval': 'interval', '--trim-top': 'trimTop',
     '--position': 'position', '--profile': 'profile', '--bb': 'bb', '--port': 'port', '--save-frames': 'saveFrames', '--profile-hours': 'profileHours', '--profile-file': 'profileFile'};
   for (let i = 0; i < argv.length; i++) {
@@ -78,10 +80,14 @@ function makeProfiler(opts) {
 }
 
 async function runLive(opts) {
-  const analyzer = new Analyzer({position: opts.position, profile: opts.profile, bb: opts.bb}, {profiler: makeProfiler(opts)});
-  const {broadcast, url} = await startServer(analyzer, opts.port).catch((err) => {
+  let broadcast = () => {};
+  const analyzer = new Analyzer({position: opts.position, profile: opts.profile, bb: opts.bb},
+    {profiler: makeProfiler(opts), ocr: opts.noNameOcr ? null : recognizeName, onNames: () => broadcast(analyzer.refreshNames())});
+  const started = await startServer(analyzer, opts.port).catch((err) => {
     throw new Error(err.code === 'EADDRINUSE' ? `Port ${opts.port} is busy (is another mirror-advisor running?). Use --port.` : err.message);
   });
+  const {url} = started;
+  broadcast = started.broadcast;
   console.log(`Overlay: ${url}`);
   if (opts.open) execFile('open', ['-na', 'Google Chrome', '--args', `--app=${url}`, '--window-size=380,520'], () => execFile('open', [url], () => {}));
   if (opts.saveFrames) fs.mkdirSync(opts.saveFrames, {recursive: true});

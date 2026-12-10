@@ -9,6 +9,8 @@ const {buildSpot, advise, summarize, POSITIONS, PROFILES} = require('./advice.js
 const {diagnose} = require('./diagnose.js');
 const {isBlank} = require('./frame.js');
 const {readReveal} = require('./showdown.js');
+const {readName} = require('./names.js');
+const {encodePng} = require('./pngenc.js');
 const {profileForSpot} = require('./villain.js');
 
 const WAITING = {status: 'waiting', message: 'Looking for the table…'};
@@ -39,8 +41,12 @@ const handKey = (hole) => (hole.length === 2 && hole.every((c) => c.rank && c.su
 
 class Analyzer {
   /** `settings`: {position, profile, players, iterations}; position and profile can change live via `configure`. */
-  constructor(settings = {}, {profiler = null} = {}) {
+  constructor(settings = {}, {profiler = null, ocr = null, onNames = null} = {}) {
     this.profiler = profiler; // an OpponentProfiler, or null for no opponent tracking
+    this.ocr = ocr;           // async (name picture) -> the name's letters or null; null = show the picture only
+    this.onNames = onNames;   // called after OCR learned a name, so the overlay can be refreshed
+    this.ocrAsked = new Set(); // seat ids OCR was already asked about (once per player)
+    this.nameImages = new Map(); // seat id -> data URL of the name picture shown in the overlay
     this.settings = {iterations: 5000, position: 'BTN', profile: 'normal', ...settings};
     for (const key of Object.keys(CHOICES)) this.settings[key] = checkSetting(key, this.settings[key]);
     this.state = WAITING;
@@ -83,8 +89,10 @@ class Analyzer {
   /** Feeds the opponent profiler this frame: what each seat did, and any hole cards turned face up. */
   track(img, seats, actions, cards) {
     const profiler = this.profiler;
+    for (const s of seats) s.name = s.hero || s.lost || !s.plate ? null : readName(img, s); // who sits where, by the name on the plate
     const boardCount = cards.board.filter((c) => c.rank || c.suit).length;
     profiler.observe({hand: this.tracker.hands, seats, actions, boardCount});
+    this.readNames(seats);
     const showdown = boardCount >= 5 || actions.some((a) => a && a.action === 'allin'); // hands are shown after the river or an all-in: no reading before
     if (!showdown) return;
     const taken = [...cards.hole, ...cards.board].filter((c) => c.rank && c.suit).map((c) => c.rank + c.suit);
@@ -92,6 +100,20 @@ class Analyzer {
       if (s.hero || s.hasCards || !s.plate || profiler.shownAlready(s.x, s.y)) continue; // face-down cards or none: nothing to read
       const shown = readReveal(img, s, taken);
       if (shown) profiler.reveal(s.x, s.y, shown);
+    }
+  }
+
+  /** Asks OCR for the letters of every newly seen player's name (once each, in the background). */
+  readNames(seats) {
+    if (!this.ocr) return;
+    for (const s of seats) {
+      const seat = s.name && this.profiler.find(s.x, s.y);
+      if (!seat || seat.text || this.ocrAsked.has(seat.id)) continue;
+      this.ocrAsked.add(seat.id);
+      const {id, sig} = seat;
+      Promise.resolve(this.ocr(s.name.image)).then((text) => {
+        if (text && this.profiler.setText(id, sig, text) && this.onNames) this.onNames();
+      }).catch(() => {});
     }
   }
 
@@ -118,19 +140,32 @@ class Analyzer {
     const stats = this.profiler.statsAt(seats.filter((s) => !s.hero));
     const villains = seats.filter((s) => !s.hero).map((s, n) => ({n: n + 1, s, stats: stats[n]}));
     const live = villains.filter(({s}) => { const a = actions[seats.indexOf(s)]; return a && a.action !== 'fold'; });
-    return profileForSpot(live.map((v) => ({stats: v.stats, label: this.profiler.find(v.s.x, v.s.y)?.nickname || `Player ${v.n}`})), this.settings.profile);
+    return profileForSpot(live.map((v) => ({stats: v.stats, label: v.stats?.name || `Player ${v.n}`})), this.settings.profile);
   }
 
   /** What the overlay shows about each opponent (left to right, like "Player n"): counted habits, or null for a new seat. */
   profilingView() {
     if (!this.profiler || !this.read) return [];
     return this.profiler.statsAt(this.read.seats.filter((s) => !s.hero)).map((st, i) => st && {
-      n: i + 1, nickname: st.nickname, hands: st.hands, reliable: st.reliable, vpip: st.vpip, pfr: st.pfr, threeBet: st.threeBet,
+      n: i + 1, nickname: st.nickname, name: st.name, nameImage: st.name ? null : this.nameImage(st.id), hands: st.hands, reliable: st.reliable, vpip: st.vpip, pfr: st.pfr, threeBet: st.threeBet,
       cbet: st.cbet, af: st.af, showdown: st.showdown,
     });
   }
 
-  /** Names opponent `n` (a nickname shown instead of "Player n"; the screen's names are not read). */
+  /** The name picture of a remembered seat as a data URL (encoded once per player), or null. */
+  nameImage(id) {
+    const img = this.profiler.images.get(id);
+    if (!img) return null;
+    if (!this.nameImages.has(id)) this.nameImages.set(id, `data:image/png;base64,${encodePng(img).toString('base64')}`);
+    return this.nameImages.get(id);
+  }
+
+  /** Re-publishes the overlay state (used when OCR has read a name). */
+  refreshNames() {
+    return this.read ? this.publish(this.spotFor(this.read)) : this.state;
+  }
+
+  /** Names opponent `n` (a nickname that overrides the name read from the screen). */
   setNickname(n, name) {
     const seat = this.profiler && this.read && this.read.seats.filter((s) => !s.hero)[n - 1];
     if (!seat) throw new Error(`no opponent ${n} to name`);
