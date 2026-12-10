@@ -25,6 +25,7 @@ from .game import Config, initial_state
 from .mccfr import MCCFR
 from .merge import table_fingerprint
 from .table import Changes
+from .warm_start import REGRET_SCALE, STRATEGY_SUM_SCALE, EVPrior
 
 _SOLVER: MCCFR | None = None
 _CFG: Config | None = None
@@ -124,6 +125,12 @@ def main() -> None:
     parser.add_argument("--packed-checkpoint", action="store_true",
                         help="write the compact checkpoint layout (about 10x smaller and faster to load, "
                              "but only this version of the code can read it); shared cotrain runs need the default")
+    parser.add_argument("--warm-start", type=Path, default=None,
+                        help="EV prior from poker-advisor/tools/ev-prior.js: new infosets start at the rules + EV "
+                             "model's choice instead of uniform (not used when resuming existing infosets)")
+    parser.add_argument("--prior-regret", type=float, default=REGRET_SCALE, help="chips of regret given to the prior")
+    parser.add_argument("--prior-strategy", type=float, default=STRATEGY_SUM_SCALE,
+                        help="visits' worth of average-strategy weight given to the prior")
     parser.add_argument("--max-infosets", type=int, default=3_000_000)
     args = parser.parse_args()
 
@@ -138,6 +145,10 @@ def main() -> None:
     ckpt = args.checkpoint or args.out.with_suffix(".ckpt")
     abstraction.warm_up()  # build bucket tables once so forked workers inherit them
     solver = _SOLVER = MCCFR(lambda: None, cfg.players, seed=args.seed)
+    if args.warm_start is not None:
+        solver.prior = EVPrior.load(args.warm_start, asdict(cfg), regret_scale=args.prior_regret,
+                                    strategy_sum_scale=args.prior_strategy)
+        print(f"warm start: prior for {len(solver.prior):,} infosets from {args.warm_start}")
     base_fp = None
     if ckpt.exists():
         head, solver.nodes = checkpoint.load_table(ckpt)

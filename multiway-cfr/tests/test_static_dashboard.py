@@ -65,3 +65,16 @@ def test_both_shows_paris_and_singapore(monitor):
     assert monitor.both(winter) == "12:15 Paris · 19:15 Singapore"
     assert monitor.both(datetime(2026, 12, 9, 20, 0, tzinfo=timezone.utc), date=True) == "Dec 09 21:00 Paris · Dec 10 04:00 Singapore"
     assert monitor.both(winter.timestamp()) == "12:15 Paris · 19:15 Singapore"
+
+
+def test_warm_start_section_draws_both_streams(monitor):
+    curve = {"streams": {
+        "warm": [{"iterations": 1000, "botMinusRules": -3.0, "se": 10.0}, {"iterations": 5000, "botMinusRules": 4.0, "se": 9.0}],
+        "cold": [{"iterations": 1000, "botMinusRules": -80.0, "se": 12.0}, {"iterations": 5000, "botMinusRules": -50.0, "se": 11.0}]}}
+    page = monitor.warm_start_section(curve)
+    assert page.count("<polyline") == 2 and "Warm start" in page and "Cold start" in page and "5,000 iterations" in page
+
+
+def test_warm_start_section_without_data(monitor):
+    assert "No warm-start run" in monitor.warm_start_section(None)
+    assert "No warm-start run" in monitor.warm_start_section({"streams": {"warm": []}})

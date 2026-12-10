@@ -1,0 +1,29 @@
+# EV warm start
+
+Training normally starts every infoset at uniform play. A warm start seeds new infosets with the advisor's rules + EV
+model instead, so a run begins as a copy of that player and improves from there. It is a separate stream: it never
+replaces the shared champion, and nothing here touches the Oracle pool.
+
+## Pieces
+- `poker-advisor/tools/ev-prior.js` plays random deals through the bot's 3-handed tree. At each decision it asks the rules + EV model
+  (`tools/lib/rules-agent.js`, the same mapping `bot-vs-rules.js` uses) for its action and counts it against the infoset
+  (seat, history, card bucket). The walk follows that action, or a random legal one with probability `--epsilon`
+  (default 0.35), so off-path spots appear too. Output: `ev-prior.json.gz`. The EV model's Monte Carlo is not seeded, so two runs differ slightly.
+- `multiway_cfr/warm_start.py` (`EVPrior`) writes a prior into each infoset when the solver creates it:
+  `regret = scale * p`, `strategy_sum = k * iteration * p`. Spots the table has no row for get a smooth equity-versus-pot-odds
+  rule (`equity_policy`) at half strength. The prior refuses a file built under another abstraction or game.
+- `train.py --warm-start ev-prior.json.gz [--prior-regret 10000] [--prior-strategy 30]`. Parallel workers that create the
+  same infoset in one round each seed it and the merge adds them, so such a node's prior is up to `workers` times stronger.
+- `scripts/warm_curve.py` trains a warm and a cold stream in steps, scores each against the rules + EV model with
+  `tools/bot-vs-rules.js`, and writes `curve.json` (`--publish dashboard/warm-curve.json` feeds the dashboard tile).
+
+## Reading the numbers
+`bot minus rules` is bb/100 for the bot compared with the rules agent on the same deals; 0 means as good as the EV model.
+The abstraction pools many hands into one bucket and the bot plays a mixed strategy, so a pure copy of the prior stays a little
+below 0. The prior's strength was tuned on 1.5-minute runs (cold -560, warm -75 to -100 bb/100, error about ±55).
+
+## Build and run
+    node poker-advisor/tools/ev-prior.js --hands 12000 --workers 4 --out ev-prior.json.gz   # about 4 minutes on 4 cores
+    python -m multiway_cfr.train --players 3 --minutes 60 --workers 4 --warm-start ev-prior.json.gz --out runs/warm.pkl
+    python scripts/warm_curve.py --prior ev-prior.json.gz --steps 6 --minutes 4 --out runs/warm-curve
+Rebuild the prior whenever the abstraction signature, the game config or the EV model changes.
