@@ -4,7 +4,7 @@
 // the bot in each seat, the other two seats being the rules agent, then the reverse (rules agent in each seat
 // against two bots), so card luck cancels. Prints bb/100 for the bot with its standard error.
 //
-//   node tools/bot-vs-rules.js [--hands 2000] [--seed 1] [--bot dist/blueprint.mwb.gz] [--iterations 1200] [--json]
+//   node tools/bot-vs-rules.js [--hands 2000] [--seed 1] [--bot dist/blueprint.mwb.gz] [--iterations 1200] [--purify [0.1]] [--json]
 //                              [--cache-dir DIR] [--no-equity] [--no-luck-correction]
 //
 // Variance reduction: (1) every deal is played in all six seat/agent arrangements (above); (2) a hand that ends all-in before
@@ -26,6 +26,10 @@ const {loadBot} = require('./mirror-advisor/lib/bot.js');
 const args = process.argv.slice(2);
 const opt = (name, fallback) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : fallback; };
 const HANDS = Number(opt('--hands', 2000)), SEED = Number(opt('--seed', 1));
+const purifyAt = args.indexOf('--purify');
+// Off unless asked; a bare `--purify` uses the default threshold. Off keeps old numbers comparable.
+const PURIFY = purifyAt < 0 ? 0 : (args[purifyAt + 1] && !args[purifyAt + 1].startsWith('--') ? Number(args[purifyAt + 1]) : T.DEFAULT_PURIFY);
+if (!(PURIFY >= 0 && PURIFY < 1)) { console.error('--purify takes a threshold in [0, 1), e.g. --purify 0.1'); process.exit(2); }
 const bot = loadBot(opt('--bot', path.join(__dirname, '..', 'dist', 'blueprint.mwb.gz')));
 const cfg = bot.blueprint.header.cfg, BB = cfg.big_blind;
 const ITER = Number(opt('--iterations', 1200)), JSON_OUT = args.includes('--json'), EQUITY = !args.includes('--no-equity'), LUCK = !args.includes('--no-luck-correction');
@@ -45,7 +49,7 @@ const nearest = (game, wantChips) => {
 
 /** The bot's sampled action, or call/check when its blueprint has no row for the spot (counted). */
 function botAction(game, seat, hole, board, rand, stats) {
-  const res = T.advise({blueprint: bot.blueprint, abstraction: bot.abstraction, line: game.history, seat, hole, board});
+  const res = T.advise({blueprint: bot.blueprint, abstraction: bot.abstraction, line: game.history, seat, hole, board, purify: PURIFY});
   if (res.fallback) { stats.botMiss++; return 'c'; }
   let x = rand();
   for (const o of res.options) { x -= o.prob; if (x <= 0) return o.label; }
@@ -243,7 +247,7 @@ function report(n, bots, rules, stats, t0, final = false) {
   const [b, bse] = meanSe(bots), [r, rse] = meanSe(rules);
   const diff = bots.map((x, i) => x - rules[i]);
   const [d, dse] = meanSe(diff);
-  if (JSON_OUT) { console.log(JSON.stringify({deals: n, botVsRules: b, botVsRulesSe: bse, rulesVsBots: r, rulesVsBotsSe: rse, diff: d, diffSe: dse, misses: stats.botMiss})); return; }
+  if (JSON_OUT) { console.log(JSON.stringify({deals: n, botVsRules: b, botVsRulesSe: bse, rulesVsBots: r, rulesVsBotsSe: rse, diff: d, diffSe: dse, misses: stats.botMiss, purify: PURIFY})); return; }
   console.log(`${final ? 'FINAL ' : ''}${n} deals (${Math.round((Date.now() - t0) / 1000)}s): bot vs 2 rules ${b.toFixed(1)} ±${bse.toFixed(1)} bb/100 | rules vs 2 bots ${r.toFixed(1)} ±${rse.toFixed(1)} | bot minus rules ${d.toFixed(1)} ±${dse.toFixed(1)} | bot blueprint misses ${stats.botMiss}`);
 }
 
