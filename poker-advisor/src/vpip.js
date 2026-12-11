@@ -13,6 +13,7 @@
 
   const MIN_DIGIT_HEIGHT = 0.35, MAX_DIGIT_HEIGHT = 0.7; // of the plate's line height `t`
   const MAX_GAP = 0.3; // of t: digits of one number sit this close
+  const MAX_OFF_CENTRE = 0.1; // of t: the digits sit centred on the plate's left edge; a lone survivor of a pair sits 0.17+ off
 
   /** VPIP percent (0..100) for one seat from `readSeats`, or null. */
   function readVpip(img, seat) {
@@ -26,6 +27,8 @@
     const tall = Math.max(...digits.map((c) => c.y1 - c.y0 + 1));
     const aligned = digits.every((c, i) => c.y1 - c.y0 + 1 >= 0.85 * tall && (!i || c.x0 - digits[i - 1].x1 <= MAX_GAP * t));
     if (!aligned) return null;
+    const centre = box.x0 + (digits[0].x0 + digits[digits.length - 1].x1) / 2;
+    if (Math.abs(centre - p.x0) > MAX_OFF_CENTRE * t) return null; // a digit is hidden (flame, card art): never read the one left
     let text = '';
     for (const d of digits) {
       const {label} = Amounts.readDigit(d, cw);
@@ -33,7 +36,8 @@
       text += label;
     }
     const value = Number(text);
-    return Number.isInteger(value) && value <= 100 ? value : null;
+    // 0 and 100 are a player with no sample yet (just sat down) or a misread: no information either way.
+    return Number.isInteger(value) && value > 0 && value < 100 ? value : null;
   }
 
   return {readVpip};

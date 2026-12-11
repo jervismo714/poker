@@ -59,6 +59,7 @@ class Analyzer {
     this.stableKey = null;
     this.held = null; // the hero's last fully read hand {hole, key, boardCount}: kept to show a folded hand
     this.tracker = new ActionTracker();
+    this.vpipLatch = new Map(); // seat place -> {value, cand, n}: see latchVpip, cleared at each new hand
     this.overrides = []; // [{x, y, action, amount}]: seats the person set by hand, found again by place (this hand only)
     this.cardEdits = {hole: [], board: []}; // cards the person picked by hand over what was read ({rank, suit}), this hand only
   }
@@ -68,6 +69,21 @@ class Analyzer {
    * unchanged one) until it is true, or the screen's final state is never advised once it stops moving.
    */
   get settled() { return this.candidate === this.stableKey; }
+
+  /**
+   * A seat's VPIP badge, steadied: a value is taken after two identical reads in a row and then held for the rest of the
+   * hand (the badge only changes between hands), so one odd frame never flips an opponent's class. Null until then.
+   */
+  latchVpip(seat, read) {
+    const key = `${Math.round(seat.x * 25)},${Math.round(seat.y * 25)}`;
+    const st = this.vpipLatch.get(key) || {value: null, cand: null, n: 0};
+    this.vpipLatch.set(key, st);
+    if (st.value !== null) return st.value;
+    st.n = read !== null && read === st.cand ? st.n + 1 : 1;
+    st.cand = read;
+    if (read !== null && st.n >= 2) st.value = read;
+    return st.value;
+  }
 
   /** Reads one frame; returns the new summary when the advice changed, else null. */
   analyze(img) {
@@ -80,7 +96,7 @@ class Analyzer {
     if (chipTable && bb) amounts = toBigBlinds(amountsReader.read(img, raw, {chipStacks: true}), bb);
     const seen = seatsReader.readSeats(img, raw, {chips: chipTable && Boolean(bb)});
     if (chipTable && bb) scaleSeats(seen, bb);
-    for (const s of seen) s.vpip = s.hero ? null : vpipReader.readVpip(img, s); // the table app's own VPIP badge, null when unclear
+    for (const s of seen) s.vpip = s.hero ? null : this.latchVpip(s, vpipReader.readVpip(img, s)); // the table app's own VPIP badge, null when unclear
     const badge = hudReader.mergeHole(raw.hole, hudReader.readHandBadge(img), raw.board.filter((c) => c.rank && c.suit));
     const boardCount = raw.board.filter((c) => c.rank || c.suit).length;
     let cards = {...raw, hole: this.fillCovered(badge.hole, boardCount)};
@@ -91,7 +107,7 @@ class Analyzer {
     const heroTurn = heroIndex >= 0 ? bars[heroIndex] : hudReader.readHeroBarByCards(img, raw.hole);
     const before = this.tracker.hands;
     const {seats, actions} = this.tracker.observe({seats: seen, boardCount, handKey: folded ? null : handKey(cards.hole)});
-    if (this.tracker.hands !== before) { this.overrides = []; this.cardEdits = {hole: [], board: []}; } // a new hand: hand-set seats and cards no longer apply
+    if (this.tracker.hands !== before) { this.vpipLatch.clear(); this.overrides = []; this.cardEdits = {hole: [], board: []}; } // a new hand: hand-set seats and cards no longer apply
     if (this.profiler) this.track(img, seats, actions, cards);
     const rawCards = cards;
     cards = this.applyCardEdits(cards);
@@ -283,7 +299,7 @@ class Analyzer {
    */
   pause(message) {
     this.read = this.candidate = this.stableKey = this.held = null;
-    this.tracker.reset(); this.overrides = []; this.cardEdits = {hole: [], board: []};
+    this.tracker.reset(); this.vpipLatch.clear(); this.overrides = []; this.cardEdits = {hole: [], board: []};
     if (this.state.status === 'waiting' && this.state.message === message) return null;
     return (this.state = {status: 'waiting', message, shown: null, problems: [], at: Date.now()});
   }
