@@ -481,7 +481,7 @@ def load_warm_curve(path: Path = WARM_CURVE) -> dict | None:
         return None
 
 
-SERVICE_NAMES = {"trainer": "Trainer", "champion": "Champion runner", "rulesets": "Rulesets scorer"}
+SERVICE_NAMES = {"exploit": "Trainer vs rules + EV", "trainer": "Self-play trainer", "champion": "Champion runner", "rulesets": "Rulesets scorer"}
 SERVICE_STALE_MINUTES = 15  # services refresh their status every minute while alive
 
 
@@ -524,8 +524,10 @@ def now_running(doc: dict, now: float) -> str:
     snapshot = datetime.fromisoformat(doc["updated"]).timestamp() if doc.get("updated") else now
     for s in sorted(doc.get("now_running") or [], key=lambda x: x.get("service", "")):
         seen = (snapshot - s["updated_at"]) / 60
-        dead = seen > SERVICE_STALE_MINUTES
-        state = (f'<span class="empty">⚠ no sign of life for {ago(seen)}, it may have stopped</span>' if dead
+        paused = bool(s.get("paused"))  # written by hand when a service is switched off on purpose; a restart overwrites it
+        dead = paused or seen > SERVICE_STALE_MINUTES
+        state = ('<span class="empty">paused on purpose</span>' if paused
+                 else f'<span class="empty">⚠ no sign of life for {ago(seen)}, it may have stopped</span>' if dead
                  else f"in this phase {duration((now - s.get('started_at', s['updated_at'])) / 60)}")
         name = html.escape(SERVICE_NAMES.get(s["service"], str(s["service"])))
         cpu = _cpu(s) if not dead else "–"
@@ -627,6 +629,9 @@ def edge_chart(history: list[dict], exploit: list[dict] | None = None) -> str:
 def headline_card(compare_doc: dict | None, workers: int | None = None, exploit: list[dict] | None = None) -> str:
     """The headline strength figure: the bot's edge over the rules + EV bot in bb/100 (rulesets.json)."""
     title = "Versus the rules + EV bot"
+    trained = [h for h in exploit or [] if h.get("version") and "mean" in h]  # v0 is the untrained starting point
+    if trained:
+        return exploit_headline(max(trained, key=lambda h: h["at"]), compare_doc, exploit)
     head = (compare_doc or {}).get("head_to_head")
     how = f'<details class="how"><summary>How this is measured</summary><p>{strength_index.explain_headline()}</p></details>'
     if not head:
@@ -640,6 +645,19 @@ def headline_card(compare_doc: dict | None, workers: int | None = None, exploit:
             f'<p class="plain">Smaller losses are better. 0 means a tie; above 0 means the bot is winning.</p>'
             f'<p class="empty"><small>{edge["mean"]:+.0f} ± {1.96 * edge["se"]:.0f} bb/100 (95% range) · shared bot v{compare_doc["version"]} · '
             f'{head["hands"]:,} deals each way{note}</small></p>{how}</section>{chart}')
+
+
+def exploit_headline(latest: dict, compare_doc: dict | None, exploit: list[dict]) -> str:
+    """The headline once the bot trained directly against rules + EV has a score: it replaces the paused self-play bot."""
+    words, kind = verdict(latest)
+    old = (compare_doc or {}).get("head_to_head")
+    before = (f' The earlier self-play bot (v{compare_doc["version"]}, now paused) scored {old["edge"]["mean"]:+.0f}.' if old else "")
+    chart = edge_chart((compare_doc or {}).get("edge_history") or [], exploit)
+    return (f'<section><h2>Versus the rules + EV bot</h2><div class="verdict {kind}">{words}</div>'
+            f'<p class="plain">3-player table. This bot trained against rules + EV itself, so the number does not say '
+            f'how it does against people.{before}</p>'
+            f'<p class="empty"><small>{latest["mean"]:+.0f} ± {1.96 * latest["se"]:.0f} bb/100 (95% range) · exploit v{latest["version"]} · '
+            f'{latest["hands"]:,} deals each way · scored {both(latest["at"], date=True)}</small></p></section>{chart}')
 
 
 def overview_tab(doc: dict | None, now: float, compare_doc: dict | None = None, exploit: list[dict] | None = None) -> str:

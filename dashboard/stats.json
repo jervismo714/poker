@@ -1,80 +1,14 @@
 {
  "host": {
-  "at": 1796983818.85387,
+  "at": 1796987227.5148654,
   "cores": 2,
   "cpu_percent": 100.0,
   "memory_total_gb": 11.65,
-  "memory_used_gb": 5.07,
+  "memory_used_gb": 3.71,
   "swap_used_gb": 0.0,
-  "uptime_seconds": 206025
+  "uptime_seconds": 209434
  },
  "host_history": [
-  {
-   "at": 1796860849.9160304,
-   "cpu_percent": 50.0,
-   "memory_used_gb": 4.71,
-   "swap_used_gb": 0.0
-  },
-  {
-   "at": 1796861260.969442,
-   "cpu_percent": 69.31,
-   "memory_used_gb": 1.15,
-   "swap_used_gb": 0.0
-  },
-  {
-   "at": 1796861570.9748473,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 1.33,
-   "swap_used_gb": 0.0
-  },
-  {
-   "at": 1796861880.2558541,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 1.35,
-   "swap_used_gb": 0.0
-  },
-  {
-   "at": 1796862189.2068655,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 1.36,
-   "swap_used_gb": 0.0
-  },
-  {
-   "at": 1796862497.7038517,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 1.4,
-   "swap_used_gb": 0.0
-  },
-  {
-   "at": 1796862806.28587,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 2.57,
-   "swap_used_gb": 0.0
-  },
-  {
-   "at": 1796863115.296858,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 1.39,
-   "swap_used_gb": 0.0
-  },
-  {
-   "at": 1796863424.2108448,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 1.29,
-   "swap_used_gb": 0.0
-  },
-  {
-   "at": 1796863733.1768594,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 1.4,
-   "swap_used_gb": 0.0
-  },
-  {
-   "at": 1796864042.4838622,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 1.41,
-   "swap_used_gb": 0.0
-  },
   {
    "at": 1796864353.189853,
    "cpu_percent": 100.0,
@@ -1736,29 +1670,100 @@
    "cpu_percent": 100.0,
    "memory_used_gb": 5.07,
    "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796984128.9888768,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 5.07,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796984437.8647394,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 5.12,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796984746.6198628,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 4.88,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796985057.7978635,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 4.86,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796985366.7548587,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 4.88,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796985677.3578537,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 4.88,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796985986.1535034,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 4.88,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796986296.1868682,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 4.86,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796986606.558136,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 4.87,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796986919.3358757,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 3.38,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796987227.5148654,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 3.71,
+   "swap_used_gb": 0.0
   }
  ],
  "now_running": [
   {
    "cores": 2,
    "cpu_percent": 8,
-   "detail": {
-    "challenger": 34,
-    "champion": 31,
-    "hands": 2000
-   },
-   "phase": "Testing new shared bot v34 against the standard opponents and the current champion, to decide if it becomes champion",
+   "detail": {},
+   "paused": true,
+   "phase": "Champion testing, paused with self-play",
    "service": "champion",
    "started_at": 1796947866.0459876,
    "updated_at": 1796949109.046598
   },
   {
    "cores": 2,
+   "cpu_percent": 178,
+   "detail": {},
+   "phase": "Training the 3-player bot against the rules + EV bot, scored every hour",
+   "service": "exploit",
+   "started_at": 1796986762.7606628,
+   "updated_at": 1796987183.3076227
+  },
+  {
+   "cores": 2,
    "cpu_percent": 10,
-   "detail": {
-    "bot": 13
-   },
-   "phase": "Training an attacker to exploit the rules + EV bot: the slow part, can take hours",
+   "detail": {},
+   "paused": true,
+   "phase": "Scoring the self-play bot, paused with self-play",
    "service": "rulesets",
    "started_at": 1796918315.8423982,
    "updated_at": 1796949130.3677711
@@ -1766,15 +1771,9 @@
   {
    "cores": 2,
    "cpu_percent": 173,
-   "detail": {
-    "base_iterations": 16014400,
-    "minutes": 60.0,
-    "situations": 2836472,
-    "version": 34,
-    "warm_start": false,
-    "workers": 2
-   },
-   "phase": "Training the 3-player bot: it plays practice hands against itself and improves (building on shared v34)",
+   "detail": {},
+   "paused": true,
+   "phase": "Self-play training, paused so both cores train against the rules + EV bot",
    "service": "trainer",
    "started_at": 1796947834.0119271,
    "updated_at": 1796949095.5816054
@@ -2270,5 +2269,5 @@
   ],
   "version": 34
  },
- "updated": "2026-12-11T10:10:18+00:00"
+ "updated": "2026-12-11T11:07:07+00:00"
 }

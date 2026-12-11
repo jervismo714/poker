@@ -73,7 +73,10 @@ def sync_exploit(release: Release, tmp: Path, force: bool) -> dict | None:
         if shipped.get("source") == "exploit" and not force:
             return {"changed": False, "reason": "an exploit bot is shipped and the release has none; --force ships the pool"}
         return None
-    release.download(assets[EXPLOIT_INFO], tmp / EXPLOIT_INFO)
+    try:
+        release.download(assets[EXPLOIT_INFO], tmp / EXPLOIT_INFO)
+    except GitHubError:  # swapped out between listing and download
+        return {"changed": False, "reason": "exploit bot upload in progress"}
     info = json.loads((tmp / EXPLOIT_INFO).read_text())
     if not force and shipped.get("source") == "exploit" and shipped.get("exploit_version") == info["version"]:
         return {"changed": False, "reason": f"exploit v{info['version']} already shipped"}

@@ -249,7 +249,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       <li>Stack depth changes open and re-raise sizes, calling ranges and the postflop jam threshold (stack-to-pot ratio). It ignores position postflop and player history. Treat it as a second opinion, not an oracle.</li>
     </ul>
   </details>
-<footer id="built" data-built="2026-12-11T10:54Z"></footer>
+<footer id="built" data-built="2026-12-11T10:58Z"></footer>
 <footer><a href="../../dashboard/">Training dashboard →</a></footer>
 </main>
 <div class="sheet hidden" id="cardSheet" role="dialog" aria-modal="true" aria-label="Pick a card"><div class="padCard cardCard">
@@ -1757,6 +1757,12 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     return null;
   }
 
+  /** True when the glyph is a clear "B" (the unit's letter) and not a digit. */
+  function isUnitB(comp, cw) {
+    const [[label, score], [, second] = [null, 0]] = Scanner.matchGlyph(Scanner.normalizeGlyph(comp, cw), 'label');
+    return label === 'B' && score >= 0.7 && score - second >= 0.08;
+  }
+
   /**
    * Reads one line of coloured text such as "6.5 BB" from its glyph components. Returns
    * `{value, unit}` or null when there are no digits or one of them is unsure.
@@ -1765,8 +1771,12 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     const tall = Math.max(...comps.map(height));
     const digits = digitComponents(comps, cw, tall);
     if (!digits || !digits.length || digits.length > MAX_DIGITS || tall < 8) return null;
+    // The "BB" unit is a size or two shorter than the digits; on a small mirror frame it can reach the digit height cut.
+    const units = [];
+    while (digits.length > 1 && units.length < 2 && isUnitB(digits[digits.length - 1], cw)) units.unshift(digits.pop());
+    if (isUnitB(digits[digits.length - 1], cw)) return null; // only the unit's letters are left: no number
     const baseline = Math.max(...digits.map((c) => c.y1));
-    const rest = comps.filter((c) => height(c) < 0.88 * tall);
+    const rest = [...comps.filter((c) => height(c) < 0.88 * tall), ...units];
     const rightEdge = digits[digits.length - 1].x1;
     // Between two digits there is nothing, or exactly one separator: a small mark sitting on the baseline
     // (a comma's tail may hang below it). Any other mark means the line is not understood: never join around it.
@@ -1854,9 +1864,9 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   }
 
   /** Glyphs of one colour grouped into text lines by proximity: `{lines: [{parts, x0, x1, y0, y1}], cw, box}` (crop coordinates). */
-  function textLines(img, box, inkColour) {
+  function textLines(img, box, inkColour, maxHeight = Infinity) {
     const {comps, cw} = colourComponents(img, box, inkColour);
-    const glyphs = comps.filter((c) => c.pixels.length >= 4).sort((a, b) => a.x0 - b.x0);
+    const glyphs = comps.filter((c) => c.pixels.length >= 4 && height(c) <= maxHeight).sort((a, b) => a.x0 - b.x0);
     const lines = [];
     for (const g of glyphs) {
       const line = lines.find((l) => Math.abs((l.y0 + l.y1) / 2 - (g.y0 + g.y1) / 2) < 0.6 * (l.y1 - l.y0 + 1) &&
@@ -1944,6 +1954,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   // A player still in always has cards in front of the avatar. On real frames a seat without them reaches 0.13
   // grey (ClubGG's "sitting out" overlay) and one with them is at least 0.30.
   const BACKS_GONE_BELOW = 0.2;
+  const MAX_LABEL_HEIGHT = 0.09; // of the image width: a taller white blob (a card face) is never a chip label glyph
   const SEAT_SEARCH_TOP = 0.08; // seats of a full ring sit well above the 25% line the amounts reader uses
   const BET_MAX_DISTANCE = 0.28; // of the image width: farther chips are the pot pile, not a bet
 
@@ -1965,7 +1976,9 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   function readChipLabel(parts, cw) {
     const tall = Math.max(...parts.map(height));
     const big = parts.filter((c) => height(c) >= 0.8 * tall).sort((a, b) => a.x0 - b.x0);
-    const small = parts.filter((c) => !big.includes(c));
+    // Chip art (the white dots of the chip drawn just above the text) lies wholly above the glyph row: not part of the label.
+    const top = Math.min(...big.map((c) => c.y0));
+    const small = parts.filter((c) => !big.includes(c) && c.y1 >= top);
     // A fragment outside the glyph run (a split digit) must not be dropped silently: "2.5BB" would read as "5".
     if (small.some((c) => c.x1 < big[0].x0 || c.x0 > big[big.length - 1].x1)) return null;
     if (big.length < 3 || big.length > 9 || tall < 8) return null;
@@ -1982,13 +1995,13 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       }
       text += label;
     }
-    const match = /^(\d+(?:\.\d+)?)BB$/.exec(text);
+    const match = /^((?:0|[1-9]\d*)(?:\.\d+)?)BB$/.exec(text); // "05BB" is "0.5BB" with its point lost
     return match ? Number(match[1]) : null;
   }
 
   /** Every "<n>BB" chip label on the table: `{value, x, y}` with the label's centre in image pixels. */
   function chipLabels(img) {
-    const {lines, cw, box} = Amounts.textLines(img, Amounts.clampBox(img, 0, img.height * 0.25, img.width, img.height * 0.88), Amounts.white);
+    const {lines, cw, box} = Amounts.textLines(img, Amounts.clampBox(img, 0, img.height * 0.25, img.width, img.height * 0.88), Amounts.white, MAX_LABEL_HEIGHT * img.width);
     const out = [];
     for (const line of lines) {
       const value = readChipLabel(line.parts, cw);
