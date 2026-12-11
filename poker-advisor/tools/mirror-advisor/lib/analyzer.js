@@ -103,7 +103,7 @@ class Analyzer {
    */
   fillCovered(hole, boardCount) {
     const held = this.held;
-    if (!held || hole.length !== 2 || handKey(hole) || boardCount < held.boardCount) return hole;
+    if (!held || held.gone || hole.length !== 2 || handKey(hole) || boardCount < held.boardCount) return hole;
     const full = (c) => c.rank && c.suit;
     const same = (c, h) => c.rank === h.rank && c.suit === h.suit;
     const agrees = (c, h) => (!c.rank || c.rank === h.rank) && (!c.suit || c.suit === h.suit);
@@ -122,6 +122,7 @@ class Analyzer {
     if (key) { this.held = {hole: cards.hole, key, boardCount, allIn: amounts.hero && amounts.hero.value === 0}; return false; }
     if (cards.hole.length > 0 || !this.held) return false; // a partly read or covered hand is not a fold
     if (boardCount < this.held.boardCount || this.held.allIn) { this.held = null; return false; }
+    this.held.gone = true; // the hand left the screen: never fill a later deal from it
     this.held.boardCount = boardCount;
     return true;
   }

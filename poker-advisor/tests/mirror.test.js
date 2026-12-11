@@ -439,3 +439,11 @@ test('a hole card covered by the win-streak flame keeps its held value; a fresh 
   analyzer.held.boardCount = 3;
   assert.strictEqual(key(analyzer.fillCovered([c('T', 'c'), c(null, null)], 0)), 'Tc??'); // board shrank: next hand
 });
+
+test('a hand that left the screen preflop is not used to fill the next deal', () => {
+  const analyzer = new Analyzer({iterations: 100});
+  const c = (rank, suit) => ({rank, suit});
+  analyzer.held = {hole: [c('T', 'c'), c('4', 'h')], key: 'Tc4h', boardCount: 0};
+  assert.strictEqual(analyzer.holdFolded({hole: [], board: []}, 0, {}), true);
+  assert.deepStrictEqual(analyzer.fillCovered([c('T', 'c'), c(null, null)], 0), [c('T', 'c'), c(null, null)]);
+});
