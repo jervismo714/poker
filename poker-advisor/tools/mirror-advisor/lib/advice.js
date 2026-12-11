@@ -99,7 +99,7 @@ function buildSpot(scan, amounts, seats, opts = {}, actions, size = null) {
     const potBB = BB_ONLY(amounts.pot);
     const inFront = seats.reduce((a, s) => a + (s.bet || 0), 0);
     if (potBB !== null && !opts.handSet && potBB - inFront > UNEXPLAINED_POT_BB && (!derived || derived.facing === 'none')) {
-      return {status: 'partial', reason: `The pot is ${potBB} BB but only ${+inFront.toFixed(1)} BB of chips were read in front of players, so a bet or raise was missed and the advice would be a guess.${turn ? ' It is your turn.' : ''}`, shown, heroTurn: turn, opponents: oppList};
+      return {status: 'partial', reason: `The pot is ${potBB} BB but only ${+inFront.toFixed(1)} BB of chips were read in front of players, so a bet or raise was missed and the advice would be a guess.${turn ? ' It is your turn.' : ''}`, shown, heroTurn: turn, opponents: oppList, flag: 'pot-mismatch'};
     }
     const {opps, ...facing} = derived || {facing: 'none'};
     return {status: 'ready', kind: 'preflop', position: {name: pos.name, fromButton: seen !== null}, inp: {...common, players, posIndex: pos.index, bb: 1, stack, heroBet: (seats.find((s) => s.hero) || {}).bet || 0, ...facing}, assumptions, shown, opponents: oppList, heroTurn: turn};
@@ -180,7 +180,7 @@ function summarize(spot, advice) {
       ...(eq && {equity: +eq.equity.toFixed(3), margin: +(2 * eq.stderr).toFixed(3), rangePct: eq.pct, hand: eq.hand, players: spot.inp.opponents, pot: spot.inp.pot, share: eq.share === null ? null : +eq.share.toFixed(2)}),
     };
   }
-  if (spot.status !== 'ready') return {status: spot.status, message: spot.reason, shown: spot.shown || null, heroTurn: Boolean(spot.heroTurn)};
+  if (spot.status !== 'ready') return {status: spot.status, message: spot.reason, shown: spot.shown || null, heroTurn: Boolean(spot.heroTurn), flag: spot.flag};
   const {res, notes, evs} = advice;
   return {
     status: 'ready', street: spot.kind, shown: spot.shown, assumptions: spot.assumptions, position: spot.position || null,
