@@ -143,8 +143,11 @@ def main() -> None:
     parser.add_argument("--league-policy", choices=POLICIES, default="round-robin",
                         help="how a pool member is picked: cycle through the pool, or favour the member the "
                              "learner does worst against")
-    parser.add_argument("--league-self-share", type=float, default=0.5,
-                        help="share of traversals that stay plain self-play (the average strategy only learns from those)")
+    parser.add_argument("--league-self-share", type=float, default=None,
+                        help="share of traversals that stay plain self-play (the average strategy only learns from "
+                             "those); default 0.5, or 0.3 with --league-exploit")
+    parser.add_argument("--league-scripted-share", type=float, default=0.5,
+                        help="with --league-exploit: share of traversals whose opponents are scripted personas")
     parser.add_argument("--league-snapshot-rounds", type=int, default=5,
                         help="take a snapshot of the table every this many merge rounds")
     parser.add_argument("--league-no-anchor", action="store_true", help="snapshots only, no rules + EV anchor")
@@ -173,8 +176,10 @@ def main() -> None:
     if args.league > 0:
         if solver.prior is None and not args.league_no_anchor:
             raise SystemExit("--league needs --warm-start for the rules + EV anchor (or --league-no-anchor)")
-        solver.league = League(args.league, args.league_policy, args.league_self_share,
-                               None if args.league_no_anchor else solver.prior)
+        self_share = args.league_self_share if args.league_self_share is not None else (0.3 if args.league_exploit else 0.5)
+        solver.league = League(args.league, args.league_policy, self_share,
+                               scripted_share=args.league_scripted_share if args.league_exploit else 0.0,
+                               anchor=None if args.league_no_anchor else solver.prior)
         if args.league_exploit:
             solver.league.scripted = [Scripted(name, policy) for name, policy in exploit_bots(random.Random(args.seed)).items()]
         solver.big_blind = cfg.big_blind

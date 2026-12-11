@@ -76,6 +76,7 @@ class League:
     size: int = 3
     policy: str = "round-robin"
     self_share: float = 0.5
+    scripted_share: float = 0.0  # share of all traversals whose opponent seats are drawn from ``scripted``, seat by seat
     anchor: EVPrior | None = None
     snapshots: deque = field(default_factory=deque)
     scripted: list = field(default_factory=list)  # Scripted members (exploit opponents), after the snapshots
@@ -87,6 +88,8 @@ class League:
             raise ValueError(f"policy must be one of {POLICIES}")
         if not 0.0 <= self.self_share <= 1.0:
             raise ValueError("self_share must be in [0, 1]")
+        if not 0.0 <= self.scripted_share <= 1.0 - self.self_share:
+            raise ValueError("scripted_share must be in [0, 1 - self_share]")
 
     # -- pool -------------------------------------------------------------------------------------------------
     def members(self) -> list:
@@ -105,8 +108,13 @@ class League:
     # -- drawing ----------------------------------------------------------------------------------------------
     def draw(self, rng: random.Random, counter: int, seats: list[int]) -> dict[int, object]:
         """Pool member for each opponent seat in ``seats``; seats absent from the result play the live strategy."""
-        members = self.members()
-        if not members or rng.random() < self.self_share:
+        roll = rng.random()
+        if roll < self.self_share:
+            return {}
+        if self.scripted and roll < self.self_share + self.scripted_share:
+            return {seat: rng.choice(self.scripted) for seat in seats}  # each seat draws its own persona
+        members = [m for m in self.members() if not isinstance(m, Scripted)]
+        if not members:
             return {}
         if self.policy == "round-robin":
             start = rng.randrange(len(members))  # a fixed cycle would pin each member to the same seats

@@ -51,3 +51,5 @@ so treat it as a consistent lean rather than a proven gain. Neither stream is ab
 ## Exploit opponents (`--league-exploit`)
 
 Adds scripted `station` (never folds), `nit` (top-of-range only, folds to bets unless strong) and `maniac` (raises ~60%, never folds) to the pool after the snapshots (`bots.exploit_bots`). They are read-only like every member; the average strategy still grows only in self-play traversals, so the table is not trained to be a station-beater everywhere, but the regrets learn to value-bet callers and fold to nits. Use together with `--warm-start` and `--league K` in a fresh run; promote only if it beats the champion and the rules+EV anchor.
+
+Mix: `--league-scripted-share` (default 0.5) of traversals draw each opponent seat independently from the personas; with `--league-exploit` self-play defaults to 0.3 and the rest is anchor/snapshots. The station folds weak hands to big bets (~30-65%) and the maniac gives up total air to postflop bets (40%).

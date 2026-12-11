@@ -145,7 +145,7 @@ def test_scripted_exploit_members_are_drawn_and_play_legal_actions():
     from multiway_cfr.league import Scripted
 
     solver = trained()
-    league = League(2, "round-robin", 0.0)
+    league = League(2, "round-robin", 0.0, scripted_share=1.0)
     league.scripted = [Scripted(n, p) for n, p in exploit_bots(random.Random(0)).items()]
     seen = set()
     rng = random.Random(0)
@@ -155,3 +155,17 @@ def test_scripted_exploit_members_are_drawn_and_play_legal_actions():
     solver.league = league
     solver.train(30)  # traversals against scripted seats finish and are recorded
     assert {"station", "nit", "maniac"} <= set(league.pending)
+
+
+def test_scripted_personas_take_their_share_of_seat_draws():
+    from multiway_cfr.bots import exploit_bots
+    from multiway_cfr.league import Scripted
+
+    league = League(2, "round-robin", 0.3, anchor=EVPrior({}), scripted_share=0.5)
+    league.scripted = [Scripted(n, p) for n, p in exploit_bots(random.Random(0)).items()]
+    rng, seats, scripted, total = random.Random(1), [1, 2], 0, 0
+    for c in range(4000):
+        for member in league.draw(rng, c, seats).values():
+            scripted += isinstance(member, Scripted)
+        total += len(seats)
+    assert 0.46 < scripted / total < 0.54

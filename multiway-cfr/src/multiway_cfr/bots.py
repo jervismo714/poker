@@ -15,6 +15,23 @@ def calling_station(state: State, player: int) -> str:
     return CALL
 
 
+def weak_calling_station(rng: random.Random) -> Policy:
+    """Calls almost everything, but gives up a weak hand to a big bet some of the time (a real station is not a wall)."""
+    def policy(state: State, player: int) -> str:
+        to_call = state.top - state.bets[player]
+        if to_call <= 0:
+            return CALL
+        if state.street == 0:
+            fold_p = 0.4 if to_call > 4 * state.cfg.big_blind and _ehs(state.deal.hole[player], ()) < 0.45 else 0.0
+        elif hand_equity(state, player) < 0.3:
+            size = to_call / max(state.pot, 1)
+            fold_p = 0.3 if size <= 0.5 else 0.65
+        else:
+            fold_p = 0.0
+        return FOLD if rng.random() < fold_p else CALL
+    return policy
+
+
 def random_bot(rng: random.Random) -> Policy:
     return lambda state, player: rng.choice(state.legal_actions())
 
@@ -64,9 +81,12 @@ def nit(rng: random.Random) -> Policy:
 
 
 def maniac(rng: random.Random) -> Policy:
-    """Raises the smallest size about 60% of the time, calls otherwise, never folds."""
+    """Raises the smallest size about 60% of the time, calls otherwise; folds only total air to a postflop bet."""
     def policy(state: State, player: int) -> str:
         raises = _raises(state)
+        facing_bet = state.top > state.bets[player]
+        if facing_bet and state.street > 0 and hand_equity(state, player) < 0.3 and rng.random() < 0.4:
+            return FOLD  # a bluffer still gives up total air to a bet
         return raises[0] if raises and rng.random() < 0.6 else CALL
     return policy
 
@@ -78,4 +98,4 @@ def standard_bots(rng: random.Random) -> dict[str, Policy]:
 
 def exploit_bots(rng: random.Random) -> dict[str, Policy]:
     """The weak-player types the advisor exploits: calling station, nit, maniac."""
-    return {"station": calling_station, "nit": nit(rng), "maniac": maniac(rng)}
+    return {"station": weak_calling_station(rng), "nit": nit(rng), "maniac": maniac(rng)}
