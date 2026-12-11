@@ -27,6 +27,11 @@
   #action:empty { display: none; }
   #action.FOLD { --act: var(--bad); } #action.CALL, #action.CHECK { --act: var(--warn); }
   #action.RAISE, #action.BET, #action.ALLIN { --act: var(--good); }
+  #live { display: none; margin: 10px 0 0; padding: 10px 14px; border-radius: 14px; border: 1px dashed var(--line); background: var(--card); max-width: 460px; }
+  #live .tag { display: inline-block; font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; }
+  #live .pct { display: inline-block; font-size: 22px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; margin: 0 0 0 10px; vertical-align: middle; }
+  #live .bar { height: 6px; border-radius: 999px; background: #0e1a15; border: 1px solid var(--line); overflow: hidden; } #live .bar i { display: block; height: 100%; background: #7fe3d0; }
+  #live p { margin: 6px 0 0; color: var(--dim); font-size: 13px; font-variant-numeric: tabular-nums; }
   #folded { display: none; margin: 12px 0 4px; padding: 14px 16px; border-radius: 16px; border: 1px dashed var(--line); background: var(--card); max-width: 460px; }
   #folded .tag { display: inline-block; font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; }
   #folded .pct { font-size: 34px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; margin: 8px 0 2px; }
@@ -94,6 +99,7 @@
 <div id="folded" aria-live="polite"></div>
 <div id="msg" class="muted"></div>
 <ul id="why"></ul><div id="ev"></div><div id="sizes"></div>
+<div id="live" aria-live="off"></div>
 <div id="opps"></div>
 <small id="assume"></small>
 <div id="profiling"></div>
@@ -197,6 +203,8 @@ function render({state: s, settings, frameAt: f, now}) {
   const ready = s.status === 'ready';
   $('turn').style.display = s.heroTurn ? 'block' : 'none';
   $('action').textContent = ready ? s.headline : ''; if (ready && s.exploit) { const chip = document.createElement('span'); chip.className = 'chip'; chip.textContent = s.exploit.chip; chip.title = 'Adjusted for this opponent\'s counted habits'; $('action').append(chip); } $('action').className = ready ? s.action.replace('-', '') : '';
+  $('live').style.display = ready && s.live ? 'block' : 'none';
+  $('live').innerHTML = ready && s.live ? liveHtml(s.live) : '';
   $('folded').style.display = s.status === 'folded' ? 'block' : 'none';
   $('folded').innerHTML = s.status === 'folded' ? foldedHtml(s) : '';
   $('msg').textContent = ready || (s.status === 'folded' && s.equity !== undefined) ? '' : s.message || '';
@@ -214,6 +222,12 @@ function render({state: s, settings, frameAt: f, now}) {
   if (!$('profiling').contains(document.activeElement)) $('profiling').innerHTML = profilingHtml(s.profiling, Array.isArray(s.profiling)); // not while a name is being typed
   $('bot').hidden = !(ready && s.bot); $('bot').innerHTML = ready && s.bot ? botHtml(s.bot) : '';
   $('assume').textContent = ready && s.assumptions.length ? 'Assumed: ' + s.assumptions.join('; ') + '.' : '';
+}
+/** Live equity of the hand as it stands: a curiosity readout from assumed ranges, never advice. */
+function liveHtml(l) {
+  const pct = Math.round(l.equity * 100), who = l.players === 1 ? '1 opponent' : `${l.players} opponents`;
+  return `<span class="tag">Equity right now</span><span class="pct">${pct}%</span><div class="bar" role="img" aria-label="Equity ${pct}%" style="margin-top:8px"><i style="width:${pct}%"></i></div>` +
+    `<p>Chance to win (ties split) against ${who} still in, \u00b1${Math.round(l.margin * 100)}%. ${text(l.hand)}. Opponents assumed to hold their top ${l.rangePct}% of hands; for curiosity, not advice.</p>`;
 }
 /** The panel for a hand the hero folded: clearly after the fact, never advice. */
 function foldedHtml(s) {
