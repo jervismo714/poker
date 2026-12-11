@@ -69,7 +69,7 @@
       }
       text += label;
     }
-    const match = /^(\d+(?:\.\d+)?)BB$/.exec(text);
+    const match = /^((?:0|[1-9]\d*)(?:\.\d+)?)BB$/.exec(text); // "05BB" is "0.5BB" with its point lost
     return match ? Number(match[1]) : null;
   }
 

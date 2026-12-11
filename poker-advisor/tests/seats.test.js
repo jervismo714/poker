@@ -121,3 +121,10 @@ test('mirror frame: a small "17 BB" stack and chip labels with art above or a wh
   assert.deepStrictEqual(seats.map((s) => s.bet).filter((b) => b !== null).sort(), [0.5, 1, 1]);
   assert.deepStrictEqual(K.chipLabels(img).map((l) => l.value).sort(), [0.5, 0.8, 1, 1]);
 });
+
+test('small frames never turn "0.5BB" or the 0.8 ante pile into a 5 or 8 bet (a lost decimal point)', () => {
+  for (const f of [0.55, 0.5]) {
+    const img = V.downscale(fixture('mirror-clubgg-ante-pile-17bb.png'), f);
+    for (const l of K.chipLabels(img)) assert.ok(l.value <= 1, `scale ${f}: read ${l.value}`);
+  }
+});

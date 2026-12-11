@@ -236,7 +236,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       <li>Stack depth changes open and re-raise sizes, calling ranges and the postflop jam threshold (stack-to-pot ratio). It ignores position postflop and player history. Treat it as a second opinion, not an oracle.</li>
     </ul>
   </details>
-<footer id="built" data-built="2026-12-11T01:27Z"></footer>
+<footer id="built" data-built="2026-12-11T02:37Z"></footer>
 <footer><a href="../../dashboard/">Training dashboard →</a></footer>
 </main>
 <div class="sheet hidden" id="cardSheet" role="dialog" aria-modal="true" aria-label="Pick a card"><div class="padCard cardCard">
@@ -1761,6 +1761,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     // The "BB" unit is a size or two shorter than the digits; on a small mirror frame it can reach the digit height cut.
     const units = [];
     while (digits.length > 1 && units.length < 2 && isUnitB(digits[digits.length - 1], cw)) units.unshift(digits.pop());
+    if (isUnitB(digits[digits.length - 1], cw)) return null; // only the unit's letters are left: no number
     const baseline = Math.max(...digits.map((c) => c.y1));
     const rest = [...comps.filter((c) => height(c) < 0.88 * tall), ...units];
     const rightEdge = digits[digits.length - 1].x1;
@@ -1981,7 +1982,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       }
       text += label;
     }
-    const match = /^(\d+(?:\.\d+)?)BB$/.exec(text);
+    const match = /^((?:0|[1-9]\d*)(?:\.\d+)?)BB$/.exec(text); // "05BB" is "0.5BB" with its point lost
     return match ? Number(match[1]) : null;
   }
 

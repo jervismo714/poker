@@ -165,6 +165,7 @@
     // The "BB" unit is a size or two shorter than the digits; on a small mirror frame it can reach the digit height cut.
     const units = [];
     while (digits.length > 1 && units.length < 2 && isUnitB(digits[digits.length - 1], cw)) units.unshift(digits.pop());
+    if (isUnitB(digits[digits.length - 1], cw)) return null; // only the unit's letters are left: no number
     const baseline = Math.max(...digits.map((c) => c.y1));
     const rest = [...comps.filter((c) => height(c) < 0.88 * tall), ...units];
     const rightEdge = digits[digits.length - 1].x1;
