@@ -302,5 +302,5 @@
     };
   }
 
-  return {read, readRegion, gold, cyan, white, textLines, stackLines, colourComponents, clampBox};
+  return {read, readRegion, readDigit, gold, cyan, white, textLines, stackLines, colourComponents, clampBox};
 });
