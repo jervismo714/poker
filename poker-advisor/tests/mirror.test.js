@@ -426,3 +426,24 @@ test('a card picked by hand replaces a read card, refuses a duplicate, and can b
   assert.throws(() => analyzer.setCard('hole', 0, {rank: 'X', suit: 's'}), /a card is/);
   assert.strictEqual(analyzer.setCard('hole', 1, null).shown.hole, 'Qs Td');
 });
+
+test('a hole card covered by the win-streak flame keeps its held value; a fresh deal is not filled', () => {
+  const analyzer = new Analyzer({iterations: 100});
+  const c = (rank, suit) => ({rank, suit});
+  analyzer.held = {hole: [c('T', 'c'), c('4', 'h')], key: 'Tc4h', boardCount: 0};
+  const key = (h) => h.map((x) => (x.rank || '?') + (x.suit || '?')).join('');
+  assert.strictEqual(key(analyzer.fillCovered([c('T', 'c'), c(null, null)], 0)), 'Tc4h');
+  assert.strictEqual(key(analyzer.fillCovered([c('T', null), c('4', 'h')], 1)), 'Tc4h');
+  assert.strictEqual(key(analyzer.fillCovered([c('T', 'c'), c('9', null)], 0)), 'Tc9?'); // covered slot disagrees: new hand
+  assert.strictEqual(key(analyzer.fillCovered([c('K', 's'), c(null, null)], 0)), 'Ks??'); // no card matches the held hand
+  analyzer.held.boardCount = 3;
+  assert.strictEqual(key(analyzer.fillCovered([c('T', 'c'), c(null, null)], 0)), 'Tc??'); // board shrank: next hand
+});
+
+test('a hand that left the screen preflop is not used to fill the next deal', () => {
+  const analyzer = new Analyzer({iterations: 100});
+  const c = (rank, suit) => ({rank, suit});
+  analyzer.held = {hole: [c('T', 'c'), c('4', 'h')], key: 'Tc4h', boardCount: 0};
+  assert.strictEqual(analyzer.holdFolded({hole: [], board: []}, 0, {}), true);
+  assert.deepStrictEqual(analyzer.fillCovered([c('T', 'c'), c(null, null)], 0), [c('T', 'c'), c(null, null)]);
+});

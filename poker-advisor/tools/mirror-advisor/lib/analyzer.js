@@ -80,8 +80,8 @@ class Analyzer {
     const seen = seatsReader.readSeats(img, raw, {chips: chipTable && Boolean(bb)});
     if (chipTable && bb) scaleSeats(seen, bb);
     const badge = hudReader.mergeHole(raw.hole, hudReader.readHandBadge(img), raw.board.filter((c) => c.rank && c.suit));
-    let cards = {...raw, hole: badge.hole};
-    const boardCount = cards.board.filter((c) => c.rank || c.suit).length;
+    const boardCount = raw.board.filter((c) => c.rank || c.suit).length;
+    let cards = {...raw, hole: this.fillCovered(badge.hole, boardCount)};
     const folded = this.holdFolded(cards, boardCount, amounts);
     if (folded) cards = {...cards, hole: this.held.hole};
     const bars = hudReader.readTimeBars(img, seen);
@@ -97,6 +97,22 @@ class Analyzer {
   }
 
   /**
+   * A hole card that is covered for a few frames (the win-streak flame over a pip) keeps its held value while the
+   * other card still reads as the held one and the covered slot's visible part agrees. Same hand only: the board has
+   * not shrunk, and one card must be a full match, so a fresh deal is never filled from the old hand.
+   */
+  fillCovered(hole, boardCount) {
+    const held = this.held;
+    if (!held || held.gone || hole.length !== 2 || handKey(hole) || boardCount < held.boardCount) return hole;
+    const full = (c) => c.rank && c.suit;
+    const same = (c, h) => c.rank === h.rank && c.suit === h.suit;
+    const agrees = (c, h) => (!c.rank || c.rank === h.rank) && (!c.suit || c.suit === h.suit);
+    const anchored = hole.some((c, i) => full(c) && same(c, held.hole[i]));
+    if (!anchored || !hole.every((c, i) => full(c) ? same(c, held.hole[i]) : agrees(c, held.hole[i]))) return hole;
+    return hole.map((c, i) => (full(c) ? c : {rank: held.hole[i].rank, suit: held.hole[i].suit, fromHeld: true}));
+  }
+
+  /**
    * Remembers the hero's hand while it is on screen. True when the hand is gone but its board is not: the hero
    * folded (an all-in keeps the cards on screen), so the held hand is shown until new cards are dealt. A board
    * that shrinks means the hand is over and nothing is held.
@@ -106,6 +122,7 @@ class Analyzer {
     if (key) { this.held = {hole: cards.hole, key, boardCount, allIn: amounts.hero && amounts.hero.value === 0}; return false; }
     if (cards.hole.length > 0 || !this.held) return false; // a partly read or covered hand is not a fold
     if (boardCount < this.held.boardCount || this.held.allIn) { this.held = null; return false; }
+    this.held.gone = true; // the hand left the screen: never fill a later deal from it
     this.held.boardCount = boardCount;
     return true;
   }
