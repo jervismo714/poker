@@ -34,12 +34,12 @@ def test_any_early_entry_leaves_the_hand_to_the_fallback():
 def test_identical_play_scores_exactly_zero():
     station = standard_bots(random.Random(7))["station"]  # UTG always limps, so no hand is ever 3-handed
     bot = hybrid.Hybrid({}, DEFAULT_CONFIG, station)
-    assert hybrid.gains(bot, station, NINE, deals=6, seed=1) == [0.0] * 6
+    assert hybrid.gains(bot.choose, station, NINE, deals=6, seed=1) == [0.0] * 6
     assert bot.decisions > 0 and bot.trained == 0
 
 
 def test_strategy_plays_only_the_button_and_blinds_once_folded_to():
     folder = lambda state, player: FOLD if FOLD in state.legal_actions() else CALL  # noqa: E731
     bot = hybrid.Hybrid({}, DEFAULT_CONFIG, folder)
-    hybrid.gains(bot, folder, NINE, deals=4, seed=2)
+    hybrid.gains(bot.choose, folder, NINE, deals=4, seed=2)
     assert 0 < bot.trained < bot.decisions
