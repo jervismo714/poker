@@ -91,6 +91,7 @@ test('preflop: the small blind in an unopened pot is not facing a limp', () => {
 test('Analyzer advises only after a reading repeats, and re-advises when the position changes', () => {
   const preflop = decodePng(path.join(__dirname, 'fixtures', 'clubgg-QsTd-preflop.png'));
   const analyzer = new Analyzer({position: 'BTN', iterations: 500});
+  analyzer.analyze(preflop); // the opponents' VPIP badges latch on the 2nd identical read, so the reading repeats from the 3rd frame
   assert.strictEqual(analyzer.analyze(preflop), null);
   const first = analyzer.analyze(preflop);
   assert.strictEqual(first.status, 'ready');
@@ -131,13 +132,13 @@ test('an unknown profile or position is rejected and changes nothing, so advice 
 test('pause drops the old advice, and the same hand is advised again when frames return', () => {
   const preflop = decodePng(path.join(__dirname, 'fixtures', 'clubgg-QsTd-preflop.png'));
   const analyzer = new Analyzer({iterations: 300});
-  analyzer.analyze(preflop);
+  analyzer.analyze(preflop); analyzer.analyze(preflop);
   assert.strictEqual(analyzer.analyze(preflop).status, 'ready');
   const paused = analyzer.pause('Window closed');
   assert.deepStrictEqual([paused.status, paused.message, paused.shown], ['waiting', 'Window closed', null]);
   assert.strictEqual(analyzer.pause('Window closed'), null);
   assert.strictEqual(analyzer.configure({position: 'BB'}).status, 'waiting'); // nothing stale is re-advised
-  analyzer.analyze(preflop);
+  analyzer.analyze(preflop); analyzer.analyze(preflop);
   assert.strictEqual(analyzer.analyze(preflop).status, 'ready');
 });
 
@@ -178,7 +179,7 @@ test('Analyzer: a frame that stops moving still gets advised once fed again (the
   const analyzer = new Analyzer({iterations: 300});
   const preflop = decodePng(path.join(__dirname, 'fixtures', 'clubgg-QsTd-preflop.png'));
   const flop = decodePng(path.join(__dirname, 'fixtures', 'mirror-clubgg-KsTc-2d5h5c-flop.png'));
-  analyzer.analyze(preflop); analyzer.analyze(preflop);
+  analyzer.analyze(preflop); analyzer.analyze(preflop); analyzer.analyze(preflop);
   assert.ok(analyzer.settled);
   analyzer.analyze(preflop); // last animation frame, then the screen stops changing
   analyzer.analyze(flop);
@@ -329,7 +330,7 @@ test('chips-mode frame (reader stubbed): a set big blind turns chips into BB and
     assert.strictEqual(off.analyze(img) || off.state, off.state);
     assert.strictEqual(off.state.status, 'partial');
     assert.match(off.state.message, /--bb/);
-    const on = new Analyzer({bb: 2}); on.analyze(img);
+    const on = new Analyzer({bb: 2}); on.analyze(img); on.analyze(img);
     const state = on.analyze(img) || on.state;
     assert.strictEqual(state.status, 'ready');
     assert.ok(!state.assumptions.some((x) => /stack 100BB/.test(x)), 'the 400-chip stack is read as 200 BB, not defaulted');
