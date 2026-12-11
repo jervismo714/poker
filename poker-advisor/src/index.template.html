@@ -392,7 +392,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
         else why = 'Postflop the bot needs the hand\'s betting line: build it in the trained-bot box below (3 players only).';
       } else {
         const names = C.positionNames(players);
-        const plan = T.preflopPlan({posIndex: state.posIndex, facing: state.facing, limpers: state.limpers, callers: state.callers, raiseTo: state.raiseTo / u, heroBet: 0, bb: 1, stack: state.stack / u}, names, cfg);
+        const plan = T.preflopPlan({posIndex: state.posIndex, facing: state.facing, limpers: state.limpers, callers: state.callers, raiseTo: state.raiseTo / u, heroBet: window.advisorHeroBet ? window.advisorHeroBet() : 0, bb: 1, stack: state.stack / u}, names, cfg);
         if (plan.why) why = `Not asked: ${plan.why}.`;
         else {
           const r = T.advise({blueprint, abstraction, line: plan.line, seat: plan.seat, hole, board});
@@ -416,9 +416,11 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     $('pNote').innerHTML = 'About 100bb, learned by self-play. The bot picks at random using these odds, so the headline is only the most likely action.' + (act !== rulesAct ? ` Rules + EV says <b>${esc(res.headline)}</b>.` : '');
   }
 
-  $('tbActions').onclick = (e) => { if (e.target.dataset.a) { line += e.target.dataset.a; refresh(last); } };
-  $('tbUndo').onclick = () => { line = line.slice(0, -1); refresh(last); };
-  $('tbClear').onclick = () => { line = ''; refresh(last); };
+  $('tbActions').onclick = (e) => { if (e.target.dataset.a) { line += e.target.dataset.a; redrawMain(); } };
+  $('tbUndo').onclick = () => { line = line.slice(0, -1); redrawMain(); };
+  $('tbClear').onclick = () => { line = ''; redrawMain(); };
+  /** The built line changed: redo this box, then the page's advice, which redraws the main panel from it. */
+  function redrawMain() { refresh(last); window.dispatchEvent(new Event('trained-ready')); }
   $('newHand').addEventListener('click', () => { line = ''; });
   window.TrainedPanel = { refresh, primary };
 })();
@@ -989,6 +991,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   }
 
   const heroBet = () => bbOf((seatState.seats.find((s) => s.hero) || {}).bet || 0);
+  window.advisorHeroBet = () => (seatState ? heroBet() : 0); // for the main panel's bot question (limp then re-raised)
 
   /** Opponents still in always follow the seats; the bet to call / what happened before only after you edit a seat. */
   function applySeatInputs(edited) {
