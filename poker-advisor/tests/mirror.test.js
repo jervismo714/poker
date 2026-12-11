@@ -221,6 +221,19 @@ test('diagnose names each unread piece', () => {
   assert.deepStrictEqual(diagnose({cards: {hole: [], board: []}, amounts: {}, seats: []}).slice(0, 2).map((p) => p.slice(0, 25)), ['Your cards were not found', 'Your stack was not read.']);
 });
 
+test('warnings: banner lists unread/shaky hole cards, pot mismatch and unclear backs; nothing for a clean table or after a fold', () => {
+  const {warnings} = require('../tools/mirror-advisor/lib/warnings.js');
+  assert.deepStrictEqual(warnings(readFrame(FLOP), {status: 'ready'}), []);
+  const read = {cards: {hole: [{rank: 'K', suit: 's', shaky: true}, {rank: '5', suit: null}], board: [{rank: 'Q', suit: 'c'}, {rank: '7', suit: 'd'}, {rank: '4', suit: 's'}]},
+    amounts: {pot: null}, seats: [{backsUnclear: true}]};
+  const w = warnings(read, {status: 'ready'});
+  assert.deepStrictEqual(w.map((x) => x.key), ['hole1-unread', 'pot-unread', 'hole0-shaky', 'backs']);
+  assert.match(w[0].text, /2nd card was not read.*Tap/);
+  assert.strictEqual(warnings({...read, cards: {hole: [{rank: 'K', suit: 's'}, {rank: '5', suit: 'c'}], board: []}, seats: []}, {status: 'partial', flag: 'pot-mismatch'})[0].key, 'pot-mismatch');
+  assert.deepStrictEqual(warnings({...read, folded: true}, {status: 'ready'}), []);
+  assert.deepStrictEqual(warnings(read, {status: 'folded'}), []);
+});
+
 test('a black picture is reported as black, not as "window too small"', () => {
   const black = {width: 700, height: 480, data: new Uint8ClampedArray(700 * 480 * 4)};
   assert.ok(isBlank(black) && !isBlank(TABLE));

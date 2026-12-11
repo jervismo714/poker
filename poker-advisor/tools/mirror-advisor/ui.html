@@ -67,6 +67,10 @@
   #profiling input { width: 9em; background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 2px 6px; font: inherit; }
   #profiling button { margin-top: 8px; min-height: 40px; padding: 6px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--text); font: inherit; cursor: pointer; }
   #problems { color: var(--warn); margin: 8px 0 0; padding-left: 18px; font-size: 13px; } #problems:empty { display: none; }
+  #banner { position: sticky; top: 0; z-index: 5; padding: 10px 14px 12px; font-size: 18px; font-weight: 800; line-height: 1.3; color: #1a1200; background: #f5b324; border-bottom: 3px solid #b27a00; }
+  #banner.bad { color: #fff; background: #c9302c; border-bottom-color: #7d1512; }
+  #banner ul { margin: 0; padding: 0; list-style: none; } #banner li + li { margin-top: 4px; }
+  #banner button { margin-top: 6px; min-height: 40px; padding: 4px 14px; border-radius: 10px; border: 2px solid currentColor; background: transparent; color: inherit; font: inherit; font-size: 14px; cursor: pointer; }
   #frozen { color: var(--bad); font-weight: 600; margin-top: 8px; display: none; }
   #turn { display: none; margin: 8px 0 0; font-weight: 800; letter-spacing: .06em; font-size: 12px; color: #04130c; background: var(--good); border-radius: 999px; padding: 2px 12px; width: fit-content; }
   #stale { color: var(--warn); display: none; margin-top: 10px; font-weight: 600; }
@@ -81,6 +85,7 @@
   #bot p { margin: 8px 0 0; color: var(--dim); font-size: 13px; }
   @media (min-width: 760px) { #layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 18px; align-items: start; } #bot { margin-top: 12px; position: sticky; top: 14px; } }
 </style></head><body>
+<div id="banner" role="alert" hidden></div>
 <div id="layout"><main id="main">
 <div id="cards" class="muted">—</div>
 <div id="turn">YOUR TURN</div>
@@ -160,8 +165,20 @@ function botHtml(b) {
   return head + b.options.map((o) => `<div class="opt${o.pick ? ' pick' : ''}"><b>${text(o.name)}${o.to ? ' ' + o.to + ' BB' : ''}</b><div class="bar"><i style="width:${Math.round(o.prob * 100)}%"></i></div><span>${Math.round(o.prob * 100)}%</span></div>`).join('') +
     `<p>The bot picks at random using these odds, so the highlighted action is only the most likely one. 3-handed, ~100 BB, preflop only (as ${text(b.seat)}).</p>`;
 }
+// The warning banner: shown for each issue until dismissed; dismissal lasts for this hand only (a new hand brings it back if the issue persists).
+let dismissed = {hand: null, keys: new Set()};
+function renderBanner(s) {
+  if (s.hand !== undefined && dismissed.hand !== s.hand) dismissed = {hand: s.hand, keys: new Set()};
+  const list = (s.warnings || []).filter((w) => !dismissed.keys.has(w.key));
+  $('banner').hidden = !list.length;
+  $('banner').className = list.some((w) => w.level === 'bad') ? 'bad' : '';
+  $('banner').innerHTML = list.length ? `<ul>${list.map((w) => `<li>\u26a0 ${text(w.text)}</li>`).join('')}</ul><button type="button" id="dismissBanner">Dismiss for this hand</button>` : '';
+  $('banner').dataset.keys = list.map((w) => w.key).join(',');
+}
+$('banner').onclick = (e) => { if (e.target.id === 'dismissBanner') { $('banner').dataset.keys.split(',').forEach((k) => dismissed.keys.add(k)); $('banner').hidden = true; } };
 function render({state: s, settings, frameAt: f, now}) {
   frameAt = f; skew = now ? Date.now() - now : 0;
+  renderBanner(s);
   $('problems').innerHTML = (s.problems || []).map((p) => `<li>${text(p)}</li>`).join('');
   $('position').value = settings.position || 'BTN'; $('profile').value = settings.profile || 'normal'; if (document.activeElement !== $('bb')) $('bb').value = settings.bb || '';
   const fromButton = s.status === 'ready' && s.position && s.position.fromButton;
