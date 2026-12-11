@@ -7,6 +7,7 @@ const {ActionTracker} = require('../../../src/actions.js');
 const hudReader = require('../../../src/hud.js');
 const {buildSpot, buildFoldedSpot, foldedEquity, advise, summarize, POSITIONS, PROFILES} = require('./advice.js');
 const {diagnose} = require('./diagnose.js');
+const {warnings} = require('./warnings.js');
 const {isBlank} = require('./frame.js');
 const {readReveal} = require('./showdown.js');
 const {readName} = require('./names.js');
@@ -266,7 +267,8 @@ class Analyzer {
 
   publish(spot) {
     const advice = spot.status === 'ready' ? advise(spot, this.settings) : spot.status === 'folded' && spot.inp ? foldedEquity(spot.inp, this.settings) : null;
-    this.state = {...summarize(spot, advice), bot: spot.status === 'ready' ? botView(this.bot, spot) : null, profiling: this.profilingView(), canPick: Boolean(this.read), picked: {hole: [0, 1].map((i) => Boolean(this.cardEdits.hole[i])), board: [0, 1, 2, 3, 4].map((i) => Boolean(this.cardEdits.board[i]))}, problems: this.read ? diagnose(this.read) : [], at: Date.now()};
+    const summary = summarize(spot, advice);
+    this.state = {...summary, bot: spot.status === 'ready' ? botView(this.bot, spot) : null, profiling: this.profilingView(), canPick: Boolean(this.read), picked: {hole: [0, 1].map((i) => Boolean(this.cardEdits.hole[i])), board: [0, 1, 2, 3, 4].map((i) => Boolean(this.cardEdits.board[i]))}, problems: this.read ? diagnose(this.read) : [], warnings: this.read ? warnings(this.read, summary) : [], hand: this.tracker.hands || 0, at: Date.now()};
     return this.state;
   }
 
