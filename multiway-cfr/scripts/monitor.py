@@ -551,18 +551,20 @@ def verdict(edge: dict) -> tuple[str, str]:
     return "Roughly level with the rules + EV bot (the gap is within the margin of error)", ""
 
 
-def edge_chart(history: list[dict]) -> str:
+def edge_chart(history: list[dict], exploit: list[dict] | None = None) -> str:
     """Edge over the rules + EV bot per scored version: date on x, bb/100 on y, 95% band, 0 line, teal above 0 and orange below."""
     title = "Gap to the rules + EV bot over time"
     rows = sorted((h for h in history if "mean" in h and "at" in h), key=lambda h: h["at"])
     if not rows:
         return ""
+    extra = sorted((h for h in exploit or [] if "mean" in h and "at" in h), key=lambda h: h["at"])
     w, h, left, bottom = 640, 220, 58, 26
-    lows = [r["mean"] - 1.96 * r["se"] for r in rows] + [0.0]
-    highs = [r["mean"] + 1.96 * r["se"] for r in rows] + [0.0]
+    lows = [r["mean"] - 1.96 * r["se"] for r in rows + extra] + [0.0]
+    highs = [r["mean"] + 1.96 * r["se"] for r in rows + extra] + [0.0]
     pad = (max(highs) - min(lows)) * 0.1 or 1
     y0, y1 = min(lows) - pad, max(highs) + pad
-    t0, t1 = rows[0]["at"], rows[-1]["at"]
+    times = [r["at"] for r in rows + extra]
+    t0, t1 = min(times), max(times)
     span = max(t1 - t0, 3600.0)
 
     def x(t: float) -> float:
@@ -597,19 +599,32 @@ def edge_chart(history: list[dict]) -> str:
         marks += (f'<line class="err" style="stroke:{color}" x1="{px:.1f}" x2="{px:.1f}" y1="{y(r["mean"] - 1.96 * r["se"]):.1f}" '
                   f'y2="{y(r["mean"] + 1.96 * r["se"]):.1f}"/>'
                   f'<circle class="end" style="fill:{color}" cx="{px:.1f}" cy="{py:.1f}"><title>{tip}</title></circle>')
-    days = sorted({datetime.fromtimestamp(r["at"], PARIS).date() for r in rows})
+    note = ""
+    if extra:  # the bot trained directly against rules + EV: its own line, purple, so it is not read as a shared version
+        path = " ".join(f"{x(r['at']):.1f},{y(r['mean']):.1f}" for r in extra)
+        marks += f'<polyline points="{path}" style="stroke:var(--c3)"/>'
+        for r in extra:
+            tip = (f"exploit v{r['version']}: {r['mean']:+.0f} ± {1.96 * r['se']:.0f} bb/100 (95% range), "
+                   f"{r['iterations']:,} training hands, {both(r['at'], date=True)}")
+            marks += (f'<line class="err" style="stroke:var(--c3)" x1="{x(r["at"]):.1f}" x2="{x(r["at"]):.1f}" '
+                      f'y1="{y(r["mean"] - 1.96 * r["se"]):.1f}" y2="{y(r["mean"] + 1.96 * r["se"]):.1f}"/>'
+                      f'<circle class="end" style="fill:var(--c3)" cx="{x(r["at"]):.1f}" cy="{y(r["mean"]):.1f}" r="4"><title>{tip}</title></circle>')
+        last = extra[-1]
+        note = (f' Purple is the new bot trained directly against rules + EV (v0 is its starting point): '
+                f'latest exploit v{last["version"]} {last["mean"]:+.0f} ± {1.96 * last["se"]:.0f} bb/100.')
+    days = sorted({datetime.fromtimestamp(r["at"], PARIS).date() for r in rows + extra})
     axis = (f'<text x="{left}" y="{h - 6}">{datetime.fromtimestamp(t0, PARIS):%b %d}</text>'
             + (f'<text x="{right}" y="{h - 6}" text-anchor="end">{datetime.fromtimestamp(t1, PARIS):%b %d}</text>' if len(days) > 1 else ""))
     latest = rows[-1]
     first = "" if len(rows) > 1 else " Only one version has been scored so far; the line grows as more are."
     return (f'<section><h2>{title}</h2><p class="caption">Each dot is one version of the shared bot against the rules + EV bot. '
             f'The shaded band is the 95% range. Above the dashed 0 line the bot is winning (teal); below it, losing (orange). '
-            f'Latest {latest["mean"]:+.0f} bb/100.{first}</p>'
+            f'Latest {latest["mean"]:+.0f} bb/100.{first}{note}</p>'
             f'<svg viewBox="0 0 {w} {h}" role="img" aria-label="{title}"><defs>{clips}</defs>{grid}'
             f'{painted("above", "var(--c2)")}{painted("below", "var(--c1)")}{marks}{axis}</svg></section>')
 
 
-def headline_card(compare_doc: dict | None, workers: int | None = None) -> str:
+def headline_card(compare_doc: dict | None, workers: int | None = None, exploit: list[dict] | None = None) -> str:
     """The headline strength figure: the bot's edge over the rules + EV bot in bb/100 (rulesets.json)."""
     title = "Versus the rules + EV bot"
     head = (compare_doc or {}).get("head_to_head")
@@ -619,7 +634,7 @@ def headline_card(compare_doc: dict | None, workers: int | None = None) -> str:
                 "<code>python cotrain.py rulesets --every 60</code> is running on a training computer.</p></section>")
     edge = head["edge"]
     words, kind = verdict(edge)
-    chart = edge_chart(compare_doc.get("edge_history") or [])
+    chart = edge_chart(compare_doc.get("edge_history") or [], exploit)
     note = f" · trained with {workers} workers" if workers else ""
     return (f'<section><h2>{title}</h2><div class="verdict {kind}">{words}</div>'
             f'<p class="plain">Smaller losses are better. 0 means a tie; above 0 means the bot is winning.</p>'
@@ -627,7 +642,7 @@ def headline_card(compare_doc: dict | None, workers: int | None = None) -> str:
             f'{head["hands"]:,} deals each way{note}</small></p>{how}</section>{chart}')
 
 
-def overview_tab(doc: dict | None, now: float, compare_doc: dict | None = None) -> str:
+def overview_tab(doc: dict | None, now: float, compare_doc: dict | None = None, exploit: list[dict] | None = None) -> str:
     """Strength and host figures of the shared bot from stats.json (published by `cotrain.py stats`)."""
     if not doc:
         return ('<section><h2>Strength and host</h2><p class="empty">No stats published yet. They appear once '
@@ -703,7 +718,7 @@ def overview_tab(doc: dict | None, now: float, compare_doc: dict | None = None) 
     workers = (trainer.get("detail") or {}).get("workers")
     return (stale
             + '<h2 class="group">How strong is the bot</h2>'
-            + headline_card(compare_doc, workers if isinstance(workers, int) else None)
+            + headline_card(compare_doc, workers if isinstance(workers, int) else None, exploit)
             + '<h2 class="group">What is running now</h2>'
             + now_running(doc, now) + f'<div class="tiles">{status_tiles}</div>'
             + '<details class="more"><summary>Behind the scenes: older measures and computer load</summary>'
@@ -971,10 +986,15 @@ def render_static(out: Path, entries_out: Path | None = None, stats_out: Path | 
             compare_doc = rulesets_tool.fetch(release, Path(work))
         except (GitHubError, OSError):
             compare_doc = None
+        try:
+            from multiway_cfr.exploit import fetch_history
+            exploit_history = fetch_history(release, Path(work))
+        except (GitHubError, OSError, ValueError):
+            exploit_history = []
     now = time.time()
     body = machines_tab(entries, [], now, "")
     try:
-        overview = overview_tab(doc, now, compare_doc)
+        overview = overview_tab(doc, now, compare_doc, exploit_history)
     except Exception as exc:  # partly filled stats.json: the ledger page must still publish
         print(f"stats not shown: {exc!r}", file=sys.stderr)
         doc, overview = None, overview_tab(None, now, compare_doc)

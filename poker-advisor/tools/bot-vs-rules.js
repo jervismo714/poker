@@ -118,8 +118,16 @@ function rulesAction(game, seat, hole, board) {
   return label;
 }
 
+/** FNV-1a, so the advisor's Monte Carlo is seeded by the spot and a rerun gives the same score. */
+function spotSeed(text) {
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
+  return h >>> 0;
+}
+
 /** What the page's rules + EV model would do, as one of the bot's action labels. */
 function rulesDecision(game, seat, hole, board) {
+  const draws = rng(spotSeed(`${SEED}|${seat}|${game.history}|${hole.join(',')}|${board.join(',')}`));
   const me = seat, toCall = game.top - game.bets[me];
   const pre = game.history.split('/')[0], firstRaise = pre.search(/[^fc]/);
   const limpers = [...(firstRaise < 0 ? pre : pre.slice(0, firstRaise))].filter((a) => a === 'c').length;
@@ -129,14 +137,14 @@ function rulesDecision(game, seat, hole, board) {
   const stackLeft = (cfg.stack - game.invested[me]) / BB;
   if (board.length === 0) {
     const raises = game.raises, raiseTo = game.top / BB;
-    const inp = {hole, profile: 'normal', players: N, posIndex: (me + N - 3) % N, bb: 1, stack: (cfg.stack - game.invested[me] + game.bets[me]) / BB, iterations: ITER,
+    const inp = {rng: draws, hole, profile: 'normal', players: N, posIndex: (me + N - 3) % N, bb: 1, stack: (cfg.stack - game.invested[me] + game.bets[me]) / BB, iterations: ITER,
       facing: raises === 0 ? (limpers ? 'limp' : 'none') : raises === 1 ? 'raise' : 'threebet', limpers: raises === 0 ? limpers : 0, callers, raiseTo};
     const chart = C.preflopAdvice(inp);
     const res = C.reconcilePreflop(inp, chart, C.preflopEVs(inp, chart));
     return fromAdvice(res, game, toCall, (r) => (r.action === 'ALL-IN' ? 'a' : nearest(game, r.amount * BB)));
   }
   const opponents = game.active().filter((p) => p !== me).length;
-  const inp = {hole, profile: 'normal', board, opponents, pot: game.pot / BB, toCall: toCall / BB, stack: stackLeft, preflopRaised: /[^fc]/.test(pre), iterations: ITER};
+  const inp = {rng: draws, hole, profile: 'normal', board, opponents, pot: game.pot / BB, toCall: toCall / BB, stack: stackLeft, preflopRaised: /[^fc]/.test(pre), iterations: ITER};
   const res = C.postflopAdvice(inp);
   return fromAdvice(res, game, toCall, (r) => {
     if (r.action === 'ALL-IN') return 'a';
