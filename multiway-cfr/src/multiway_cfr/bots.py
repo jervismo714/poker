@@ -44,6 +44,25 @@ def tight_aggressive(rng: random.Random) -> Policy:
     return policy
 
 
+def nit(rng: random.Random) -> Policy:
+    """Plays only the top of its range: raises premiums, folds to bets unless strong, otherwise checks."""
+    def policy(state: State, player: int) -> str:
+        raises = _raises(state)
+        facing_bet = state.top > state.bets[player]
+        if state.street == 0:
+            strength = _ehs(state.deal.hole[player], ())
+            if strength > 0.72 and raises:
+                return raises[0]
+            if strength > 0.62:
+                return CALL if state.top <= 3 * state.cfg.big_blind else FOLD
+            return FOLD if facing_bet else CALL
+        equity = hand_equity(state, player)
+        if equity > 0.75 and raises:
+            return raises[0]
+        return CALL if equity > 0.6 or not facing_bet else FOLD
+    return policy
+
+
 def maniac(rng: random.Random) -> Policy:
     """Raises the smallest size about 60% of the time, calls otherwise, never folds."""
     def policy(state: State, player: int) -> str:
@@ -55,3 +74,8 @@ def maniac(rng: random.Random) -> Policy:
 def standard_bots(rng: random.Random) -> dict[str, Policy]:
     return {"station": calling_station, "random": random_bot(rng),
             "tag": tight_aggressive(rng), "maniac": maniac(rng)}
+
+
+def exploit_bots(rng: random.Random) -> dict[str, Policy]:
+    """The weak-player types the advisor exploits: calling station, nit, maniac."""
+    return {"station": calling_station, "nit": nit(rng), "maniac": maniac(rng)}

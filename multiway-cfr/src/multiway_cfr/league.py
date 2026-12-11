@@ -19,7 +19,10 @@ import math
 import random
 from array import array
 from collections import deque
+from collections.abc import Callable
 from dataclasses import dataclass, field
+
+from .game import State
 
 from .table import BUCKET_BITS, NodeTable
 from .warm_start import EVPrior, equity_policy
@@ -52,6 +55,13 @@ class Snapshot:
 
 
 @dataclass
+class Scripted:
+    """A rule-based opponent (station, nit, maniac): plays by ``policy`` and keeps no strategy."""
+    label: str
+    policy: Callable[[State, int], str]
+
+
+@dataclass
 class Score:
     total: float = 0.0
     count: float = 0.0
@@ -68,6 +78,7 @@ class League:
     self_share: float = 0.5
     anchor: EVPrior | None = None
     snapshots: deque = field(default_factory=deque)
+    scripted: list = field(default_factory=list)  # Scripted members (exploit opponents), after the snapshots
     scores: dict[str, Score] = field(default_factory=dict)  # learner's mean result (big blinds) per member
     pending: dict[str, list[float]] = field(default_factory=dict)  # this process's results since the last merge
 
@@ -79,8 +90,8 @@ class League:
 
     # -- pool -------------------------------------------------------------------------------------------------
     def members(self) -> list:
-        """Pool members in a fixed order: the anchor first, then snapshots oldest to newest."""
-        return ([ANCHOR] if self.anchor is not None else []) + list(self.snapshots)
+        """Pool members in a fixed order: the anchor first, then snapshots oldest to newest, then scripted opponents."""
+        return ([ANCHOR] if self.anchor is not None else []) + list(self.snapshots) + list(self.scripted)
 
     def add_snapshot(self, table: NodeTable, label: str) -> None:
         self.snapshots.append(Snapshot.take(table, label))
@@ -146,6 +157,8 @@ class League:
 def choose(member, state, player: int, group: str, bucket: int, n: int, table: NodeTable, anchor: EVPrior | None,
            rng: random.Random) -> int | None:
     """Index of the action ``member`` plays at this infoset, or None when a snapshot predates the node."""
+    if isinstance(member, Scripted):
+        return state.legal_actions().index(member.policy(state, player))
     if member == ANCHOR:
         row = anchor.rows.get(group, {}).get(bucket)
         probs = row if row is not None and len(row) == n else equity_policy(state, player)

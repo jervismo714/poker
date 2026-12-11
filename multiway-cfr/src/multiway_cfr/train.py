@@ -22,7 +22,8 @@ from pathlib import Path
 
 from . import abstraction, checkpoint, safe_pickle
 from .game import Config, initial_state
-from .league import POLICIES, League
+from .bots import exploit_bots
+from .league import POLICIES, League, Scripted
 from .mccfr import MCCFR
 from .merge import table_fingerprint
 from .table import Changes
@@ -147,6 +148,9 @@ def main() -> None:
     parser.add_argument("--league-snapshot-rounds", type=int, default=5,
                         help="take a snapshot of the table every this many merge rounds")
     parser.add_argument("--league-no-anchor", action="store_true", help="snapshots only, no rules + EV anchor")
+    parser.add_argument("--league-exploit", action="store_true",
+                        help="add scripted station, nit and maniac opponents to the league pool, so value bets "
+                             "against callers and folds against nits are learned instead of washed out")
     parser.add_argument("--max-infosets", type=int, default=3_000_000)
     args = parser.parse_args()
 
@@ -171,6 +175,8 @@ def main() -> None:
             raise SystemExit("--league needs --warm-start for the rules + EV anchor (or --league-no-anchor)")
         solver.league = League(args.league, args.league_policy, args.league_self_share,
                                None if args.league_no_anchor else solver.prior)
+        if args.league_exploit:
+            solver.league.scripted = [Scripted(name, policy) for name, policy in exploit_bots(random.Random(args.seed)).items()]
         solver.big_blind = cfg.big_blind
     base_fp = None
     if ckpt.exists():

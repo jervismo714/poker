@@ -138,3 +138,20 @@ def test_training_with_league_records_scores_and_keeps_opponent_nodes_unlearned(
 def test_training_without_league_unchanged():
     a, b = trained(60, 7), trained(60, 7)
     assert list(a.nodes.regret) == list(b.nodes.regret)
+
+
+def test_scripted_exploit_members_are_drawn_and_play_legal_actions():
+    from multiway_cfr.bots import exploit_bots
+    from multiway_cfr.league import Scripted
+
+    solver = trained()
+    league = League(2, "round-robin", 0.0)
+    league.scripted = [Scripted(n, p) for n, p in exploit_bots(random.Random(0)).items()]
+    seen = set()
+    rng = random.Random(0)
+    for c in range(60):
+        seen |= {league.name(m) for m in league.draw(rng, c, [1, 2]).values()}
+    assert seen == {"station", "nit", "maniac"}
+    solver.league = league
+    solver.train(30)  # traversals against scripted seats finish and are recorded
+    assert {"station", "nit", "maniac"} <= set(league.pending)
