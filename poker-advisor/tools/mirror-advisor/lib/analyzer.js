@@ -5,6 +5,7 @@ const amountsReader = require('../../../src/amounts.js');
 const seatsReader = require('../../../src/seats.js');
 const {ActionTracker} = require('../../../src/actions.js');
 const hudReader = require('../../../src/hud.js');
+const vpipReader = require('../../../src/vpip.js');
 const {buildSpot, buildFoldedSpot, foldedEquity, advise, summarize, POSITIONS, PROFILES} = require('./advice.js');
 const {diagnose} = require('./diagnose.js');
 const {warnings} = require('./warnings.js');
@@ -79,6 +80,7 @@ class Analyzer {
     if (chipTable && bb) amounts = toBigBlinds(amountsReader.read(img, raw, {chipStacks: true}), bb);
     const seen = seatsReader.readSeats(img, raw, {chips: chipTable && Boolean(bb)});
     if (chipTable && bb) scaleSeats(seen, bb);
+    for (const s of seen) s.vpip = s.hero ? null : vpipReader.readVpip(img, s); // the table app's own VPIP badge, null when unclear
     const badge = hudReader.mergeHole(raw.hole, hudReader.readHandBadge(img), raw.board.filter((c) => c.rank && c.suit));
     const boardCount = raw.board.filter((c) => c.rank || c.suit).length;
     let cards = {...raw, hole: this.fillCovered(badge.hole, boardCount)};
@@ -206,12 +208,12 @@ class Analyzer {
 
   /** The profile to advise against: a read of the opponents still in the hand when they have enough hands counted, else the setting. */
   opponentRead(seats, actions) {
-    if (!this.profiler || !actions) return {profile: this.settings.profile, notes: [], reads: []};
-    const stats = this.profiler.statsAt(seats.filter((s) => !s.hero));
-    const villains = seats.filter((s) => !s.hero).map((s, n) => ({n: n + 1, s, stats: stats[n]}));
+    if (!actions || (!this.profiler && !seats.some((s) => s.vpip != null))) return {profile: this.settings.profile, notes: [], reads: []};
+    const stats = this.profiler ? this.profiler.statsAt(seats.filter((s) => !s.hero)) : [];
+    const villains = seats.filter((s) => !s.hero).map((s, n) => ({n: n + 1, s, stats: stats[n] || null}));
     const live = villains.filter(({s}) => { const a = actions[seats.indexOf(s)]; return a && a.action !== 'fold'; });
-    const spot = profileForSpot(live.map((v) => ({stats: v.stats, label: v.stats?.name || `Player ${v.n}`})), this.settings.profile);
-    const reads = live.map(({s, stats}) => ({stats, action: actions[seats.indexOf(s)].action, amount: actions[seats.indexOf(s)].amount || 0}));
+    const spot = profileForSpot(live.map((v) => ({stats: v.stats, badge: v.s.vpip, label: v.stats?.name || `Player ${v.n}`})), this.settings.profile);
+    const reads = live.map(({s, stats}) => ({stats, badge: s.vpip, action: actions[seats.indexOf(s)].action, amount: actions[seats.indexOf(s)].amount || 0}));
     return {...spot, reads};
   }
 
