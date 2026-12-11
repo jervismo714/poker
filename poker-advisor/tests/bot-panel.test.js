@@ -35,3 +35,20 @@ test('a jam or huge raise, or a raise after the hero already limped, is not mapp
 });
 
 test('no bot loaded gives no panel', () => assert.equal(botView(null, preflop({posIndex: 0, facing: 'none'})), null));
+
+test('hybrid: at a 9-handed table, folded to the button or the small blind gets the same pick as the 3-handed game', () => {
+  for (const [posIndex, name] of [[6, 'BTN'], [7, 'SB']]) {
+    const nine = botView(bot, preflop({players: 9, posIndex, facing: 'none'}));
+    const three = botView(bot, preflop({players: 3, posIndex: posIndex - 6, facing: 'none'}));
+    assert.equal(nine.status, 'pick');
+    assert.equal(nine.seat, name);
+    assert.equal(nine.strippedFolds, true);
+    assert.deepEqual(nine.options, three.options);
+  }
+});
+
+test('hybrid: earlier seats, the big blind, or an entry the page cannot place go to the rules', () => {
+  for (const spot of [{posIndex: 5, facing: 'none'}, {posIndex: 8, facing: 'none'}, {posIndex: 6, facing: 'raise', raiseTo: 2.5, callers: 0}, {posIndex: 7, facing: 'limp', limpers: 1}, {posIndex: 7, facing: 'raise', raiseTo: 2.5, callers: 0}]) {
+    assert.equal(botView(bot, preflop({players: 9, ...spot})).status, 'info', JSON.stringify(spot));
+  }
+});

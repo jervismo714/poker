@@ -329,6 +329,37 @@
     return points[points.length - 1][0];
   }
 
+  const SEAT_OF = { BTN: 0, SB: 1, BB: 2 };
+
+  /**
+   * The hybrid rule: the bot plays only the 3-handed pot among BTN, SB and BB, so it is asked when everyone
+   * before the button has folded, at any table size. `inp` is a preflop spot in big blinds (`bb` = 1 unit),
+   * `names` the table's position names. Returns `{seat, line}` (seat 0..2 in the bot's game, `line` the actions
+   * so far) or `{why}` when the rules + EV advice should be used instead. Table size alone never rules it out.
+   */
+  function preflopPlan(inp, names, cfg) {
+    const pos = names[inp.posIndex], seat = SEAT_OF[pos];
+    if (seat === undefined) return { why: `you are ${pos}: the bot plays only the button and the blinds, once everyone before the button has folded` };
+    const bad = applicability({ players: cfg.players, bb: inp.bb, stack: inp.stack }, cfg.players);
+    if (bad) return { why: bad };
+    const wide = names.length > cfg.players; // an earlier seat could be the limper or raiser
+    if (seat === 0) return inp.facing === 'none' ? { seat, line: '' } : { why: 'someone before you already entered the pot' };
+    if (seat === 2) return { why: 'as the big blind it needs the order of earlier actions, which are not tracked' };
+    if (inp.facing === 'none') return { seat, line: 'f' };
+    if (wide) return { why: 'someone entered before you and the page cannot tell whether it was the button or an earlier seat' };
+    if (inp.facing === 'limp') return inp.limpers === 1 ? { seat, line: 'c' } : { why: 'more limpers than the bot\'s table has' };
+    if (inp.facing === 'raise' && !inp.callers) {
+      if (inp.heroBet > 0.75) return { why: 'you already have more than the blind in, so the raiser may be the big blind' };
+      const game = new Game(cfg);
+      const sizes = game.raiseTargets().map(([, to]) => to);
+      const to = inp.raiseTo * cfg.big_blind;
+      if (to > Math.max(...sizes) * 1.25 || to < Math.min(...sizes) * 0.75) return { why: `a raise to ${inp.raiseTo} BB is outside the sizes the bot knows (${sizes.map((t) => t / cfg.big_blind).join(' / ')} BB)` };
+      const label = translateRaise(game, Math.round(to), () => 0.5); // the nearest of the bot's sizes, no dice
+      return label ? { seat, line: label } : { why: 'the bot has no raise to match here' };
+    }
+    return { why: 'this raise pattern is outside the bot\'s tree' };
+  }
+
   /** Null when the blueprint applies, otherwise why not. */
   function applicability({ players, bb, stack }, seats = 3) {
     if (players !== seats) return `The trained bot only plays ${seats}-handed. Set "Players dealt in" to ${seats}.`;
@@ -348,7 +379,7 @@
   }
 
   return {
-    parseBlueprint, lookup, makeAbstraction, Game, replay, describeActions, advise, applicability, loadBlueprint,
+    parseBlueprint, lookup, makeAbstraction, Game, replay, describeActions, advise, applicability, preflopPlan, loadBlueprint,
     purifyProbs, DEFAULT_PURIFY, translateRaise, harmonicWeightLow,
     ACTION_NAMES, STACK_BAND, EXPECTED_ABSTRACTION, FORMAT_VERSION,
   };
