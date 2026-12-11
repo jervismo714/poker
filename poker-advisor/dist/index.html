@@ -47,9 +47,13 @@ button.big{flex:2;min-height:64px;border-radius:16px;border:0;background:linear-
 button.big:disabled{opacity:.4}
 button.reset{flex:1;min-height:64px;border-radius:14px;border:2px solid var(--line);background:transparent;font-size:18px;font-weight:600}
 #hint{color:var(--dim);text-align:center;padding:10px;font-size:17px}
-#result{border:1px solid color-mix(in srgb,var(--act,var(--accent)) 55%,var(--line));background:linear-gradient(160deg,color-mix(in srgb,var(--act,var(--accent)) 16%,var(--card)),var(--card) 62%);box-shadow:0 0 0 1px color-mix(in srgb,var(--act,var(--accent)) 25%,transparent),0 14px 34px -14px color-mix(in srgb,var(--act,var(--accent)) 45%,#000)}
-#result[data-act=RAISE],#result[data-act=BET],#result[data-act=ALL-IN]{--act:var(--good)}#result[data-act=CALL],#result[data-act=CHECK]{--act:var(--warn)}#result[data-act=FOLD]{--act:var(--bad)}
-#headline{font-size:44px;font-weight:800;line-height:1.05;letter-spacing:-.02em}
+#result,#primary{border:1px solid color-mix(in srgb,var(--act,var(--accent)) 55%,var(--line));background:linear-gradient(160deg,color-mix(in srgb,var(--act,var(--accent)) 16%,var(--card)),var(--card) 62%);box-shadow:0 0 0 1px color-mix(in srgb,var(--act,var(--accent)) 25%,transparent),0 14px 34px -14px color-mix(in srgb,var(--act,var(--accent)) 45%,#000)}
+[data-act=RAISE],[data-act=BET],[data-act=ALL-IN]{--act:var(--good)}[data-act=CALL],[data-act=CHECK]{--act:var(--warn)}[data-act=FOLD]{--act:var(--bad)}
+#duo{display:grid;gap:14px}#duo>section{margin:0}
+@media(min-width:900px){#duo{grid-template-columns:1fr 1fr;align-items:start;width:min(1040px,calc(100vw - 48px));margin-left:calc(50% - min(520px,calc(50vw - 24px)))}}
+#primary .pHead{font-size:44px;font-weight:800;line-height:1.05;letter-spacing:-.02em}#primary .pSub{color:var(--text);font-size:19px;margin-top:6px}#primary .tbNote{font-size:15px}
+#result h2,#primary h2{margin-bottom:8px}
+#headline{font-size:36px;font-weight:800;line-height:1.05;letter-spacing:-.02em}
 #sub{color:var(--text);font-size:19px;margin-top:6px}
 .act-RAISE,.act-BET,.act-ALL-IN{color:var(--good)}.act-CALL,.act-CHECK{color:var(--warn)}.act-FOLD{color:var(--bad)}
 .stats{display:flex;gap:8px;margin:12px 0}
@@ -140,13 +144,22 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   <h1><span>♠</span> Hold'em Table Advisor</h1>
   <div id="tbStamp" class="botStamp" data-time="1796947580" data-iterations="16014400"></div>
 
+  <div id="duo">
+  <section id="primary" class="hidden">
+    <h2>Main answer <span id="pSrc"></span></h2>
+    <div id="pHead" class="pHead"></div><div id="pSub" class="pSub"></div>
+    <div id="pOpts"></div>
+    <div id="pNote" class="tbNote"></div>
+  </section>
   <section id="result" class="hidden">
+    <h2>Rules + EV <span>· for reference</span></h2>
     <div id="headline"></div><div id="sub"></div>
     <div id="stats" class="stats"></div>
     <div id="bar"></div>
     <div id="ev" class="ev"></div>
     <ul id="why"></ul>
   </section>
+  </div>
   <div id="hint">Scan a screenshot to enter your cards.</div>
 
   <section>
@@ -236,7 +249,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       <li>Stack depth changes open and re-raise sizes, calling ranges and the postflop jam threshold (stack-to-pot ratio). It ignores position postflop and player history. Treat it as a second opinion, not an oracle.</li>
     </ul>
   </details>
-<footer id="built" data-built="2026-12-11T10:35Z"></footer>
+<footer id="built" data-built="2026-12-11T10:54Z"></footer>
 <footer><a href="../../dashboard/">Training dashboard →</a></footer>
 </main>
 <div class="sheet hidden" id="cardSheet" role="dialog" aria-modal="true" aria-label="Pick a card"><div class="padCard cardCard">
@@ -2535,6 +2548,37 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     return points[points.length - 1][0];
   }
 
+  const SEAT_OF = { BTN: 0, SB: 1, BB: 2 };
+
+  /**
+   * The hybrid rule: the bot plays only the 3-handed pot among BTN, SB and BB, so it is asked when everyone
+   * before the button has folded, at any table size. `inp` is a preflop spot in big blinds (`bb` = 1 unit),
+   * `names` the table's position names. Returns `{seat, line}` (seat 0..2 in the bot's game, `line` the actions
+   * so far) or `{why}` when the rules + EV advice should be used instead. Table size alone never rules it out.
+   */
+  function preflopPlan(inp, names, cfg) {
+    const pos = names[inp.posIndex], seat = SEAT_OF[pos];
+    if (seat === undefined) return { why: `you are ${pos}: the bot plays only the button and the blinds, once everyone before the button has folded` };
+    const bad = applicability({ players: cfg.players, bb: inp.bb, stack: inp.stack }, cfg.players);
+    if (bad) return { why: bad };
+    const wide = names.length > cfg.players; // an earlier seat could be the limper or raiser
+    if (seat === 0) return inp.facing === 'none' ? { seat, line: '' } : { why: 'someone before you already entered the pot' };
+    if (seat === 2) return { why: 'as the big blind it needs the order of earlier actions, which are not tracked' };
+    if (inp.facing === 'none') return { seat, line: 'f' };
+    if (wide) return { why: 'someone entered before you and the page cannot tell whether it was the button or an earlier seat' };
+    if (inp.facing === 'limp') return inp.limpers === 1 ? { seat, line: 'c' } : { why: 'more limpers than the bot\'s table has' };
+    if (inp.facing === 'raise' && !inp.callers) {
+      if (inp.heroBet > 0.75) return { why: 'you already have more than the blind in, so the raiser may be the big blind' };
+      const game = new Game(cfg);
+      const sizes = game.raiseTargets().map(([, to]) => to);
+      const to = inp.raiseTo * cfg.big_blind;
+      if (to > Math.max(...sizes) * 1.25 || to < Math.min(...sizes) * 0.75) return { why: `a raise to ${inp.raiseTo} BB is outside the sizes the bot knows (${sizes.map((t) => t / cfg.big_blind).join(' / ')} BB)` };
+      const label = translateRaise(game, Math.round(to), () => 0.5); // the nearest of the bot's sizes, no dice
+      return label ? { seat, line: label } : { why: 'the bot has no raise to match here' };
+    }
+    return { why: 'this raise pattern is outside the bot\'s tree' };
+  }
+
   /** Null when the blueprint applies, otherwise why not. */
   function applicability({ players, bb, stack }, seats = 3) {
     if (players !== seats) return `The trained bot only plays ${seats}-handed. Set "Players dealt in" to ${seats}.`;
@@ -2554,7 +2598,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   }
 
   return {
-    parseBlueprint, lookup, makeAbstraction, Game, replay, describeActions, advise, applicability, loadBlueprint,
+    parseBlueprint, lookup, makeAbstraction, Game, replay, describeActions, advise, applicability, preflopPlan, loadBlueprint,
     purifyProbs, DEFAULT_PURIFY, translateRaise, harmonicWeightLow,
     ACTION_NAMES, STACK_BAND, EXPECTED_ABSTRACTION, FORMAT_VERSION,
   };
@@ -2585,7 +2629,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   const SEATS = ['BTN', 'SB', 'BB'];
   const bb = (chips, cfg) => +(chips / cfg.big_blind).toFixed(2);
   let blueprint = null, abstraction = null, loading = null, failed = null;
-  let line = '', last = null, lastPending = false, retried = false, seatKey = null;
+  let manual = null, line = '', last = null, lastPending = false, retried = false, seatKey = null;
 
   function load() {
     if (loading) return;
@@ -2594,7 +2638,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       abstraction = T.makeAbstraction(bp.header, C.evaluate);
       $('tbMeta').textContent = bp.header.signed === false ? '(abstraction unverified)' : '';
     }).catch((e) => { failed = `Could not load the trained bot: ${e.message}.`; })
-      .then(() => { loading = null; if (last) refresh(last, lastPending); });
+      .then(() => { loading = null; if (last) refresh(last, lastPending); window.dispatchEvent(new Event('trained-ready')); });
   }
 
   function legal(game) { try { return T.describeActions(game); } catch (e) { return []; } }
@@ -2616,12 +2660,13 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   function renderAdvice(game, state, cfg) {
     const hole = state.hole.filter((c) => c !== null);
     const board = state.board.filter((c) => c !== null);
-    $('tbAdvice').innerHTML = '';
+    $('tbAdvice').innerHTML = ''; manual = null;
     if (game.done) { $('tbTurn').textContent = 'Hand over.'; return; }
     $('tbTurn').innerHTML = `Action on <b>${SEATS[game.toMove]}</b>${game.toMove === state.posIndex ? ' (you)' : ''}`;
     if (game.toMove !== state.posIndex) return;
     if (hole.length < 2) { $('tbAdvice').innerHTML = '<div class="tbNote">Enter your cards to see the trained bot\'s mix.</div>'; return; }
     const res = T.advise({ blueprint, abstraction, line, seat: state.posIndex, hole, board });
+    manual = res.fallback ? null : res;
     if (res.fallback) { $('tbAdvice').innerHTML = `<div class="tbNote">${res.fallback} Use the rules-based advice above.</div>`; return; }
     $('tbAdvice').innerHTML = res.options.map((o) => {
       const size = o.to ? ` ${bb(o.to, cfg)}bb` : '';
@@ -2636,11 +2681,12 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     const key = `${state.players}:${state.posIndex}`;
     if (seatKey !== null && key !== seatKey) line = '';
     seatKey = key;
-    if (pending) { $('tbMsg').textContent = 'Press Apply to use the scanned cards.'; $('tbBody').classList.add('hidden'); return; }
+    if (pending) { manual = null; $('tbMsg').textContent = 'Press Apply to use the scanned cards.'; $('tbBody').classList.add('hidden'); return; }
+    if (!blueprint && !failed) load(); // the main panel needs it at any table size
     const why = T.applicability({ players: +state.players, bb: state.bb, stack: state.stack }, blueprint ? blueprint.header.cfg.players : 3);
     $('tbMsg').textContent = why || (failed || (blueprint ? '' : 'Loading the trained bot (3 MB)…'));
     $('tbBody').classList.toggle('hidden', !!why || !blueprint);
-    if (why) return;
+    if (why) { manual = null; return; }
     if (failed) { if (retried) return; retried = true; failed = null; }
     if (!blueprint) return load();
     const cfg = blueprint.header.cfg;
@@ -2650,11 +2696,55 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       `<button data-a="${o.label}">${o.name}${o.to ? ' ' + bb(o.to, cfg) + 'bb' : ''}</button>`).join('');
   }
 
-  $('tbActions').onclick = (e) => { if (e.target.dataset.a) { line += e.target.dataset.a; refresh(last); } };
-  $('tbUndo').onclick = () => { line = line.slice(0, -1); refresh(last); };
-  $('tbClear').onclick = () => { line = ''; refresh(last); };
+  const ACT = (name) => (/^fold/i.test(name) ? 'FOLD' : /^(call|check)/i.test(name) ? 'CALL' : /^all/i.test(name) ? 'ALL-IN' : 'RAISE');
+  const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'}[c]));
+
+  /**
+   * The main (left) panel, the hybrid: the trained bot where it plays (3-handed pots, or folded to the button at a
+   * bigger table, via T.preflopPlan; postflop only from the hand-built 3-handed line below), otherwise the rules + EV
+   * answer `res` with the reason. Rules + EV stays in the right panel either way.
+   */
+  function primary(state, res) {
+    let pick = null, why = failed || (blueprint ? '' : 'The trained bot is still loading.');
+    if (blueprint && !failed) {
+      const cfg = blueprint.header.cfg, hole = state.hole.filter((c) => c !== null), board = state.board.filter((c) => c !== null);
+      const players = Math.min(Math.max(Math.round(+state.players) || 2, 2), 10), u = state.unit === 'bb' ? 1 : Math.max(state.bb, 1);
+      if (res.street === 'postflop') {
+        if (manual) pick = {res: manual, who: `${SEATS[state.posIndex]}, from the line you built below`};
+        else why = 'Postflop the bot needs the hand\'s betting line: build it in the trained-bot box below (3 players only).';
+      } else {
+        const names = C.positionNames(players);
+        const plan = T.preflopPlan({posIndex: state.posIndex, facing: state.facing, limpers: state.limpers, callers: state.callers, raiseTo: state.raiseTo / u, heroBet: (window.advisorHeroBet ? window.advisorHeroBet() : 0) / u, bb: 1, stack: state.stack / u}, names, cfg);
+        if (plan.why) why = `Not asked: ${plan.why}.`;
+        else {
+          const r = T.advise({blueprint, abstraction, line: plan.line, seat: plan.seat, hole, board});
+          if (r.fallback) why = r.fallback; else pick = {res: r, who: `${names[state.posIndex]}${players > cfg.players ? ', everyone before the button folded' : ''}`};
+        }
+      }
+    }
+    const sec = $('primary'), bbOf = (o) => (o.to ? ` ${bb(o.to, blueprint.header.cfg)}bb` : '');
+    if (!pick) {
+      sec.dataset.act = res.action; $('pSrc').textContent = '· Rules + EV';
+      $('pHead').textContent = res.headline; $('pHead').className = 'pHead act-' + res.action;
+      $('pSub').textContent = res.sizing || ''; $('pOpts').innerHTML = '';
+      $('pNote').textContent = `The trained bot is not used here. ${why}`;
+      return;
+    }
+    const top = pick.res.pick, act = ACT(top.name), rulesAct = ACT(res.action);
+    sec.dataset.act = act; $('pSrc').textContent = '· Trained bot';
+    $('pHead').textContent = `${top.name}${bbOf(top)}`; $('pHead').className = 'pHead act-' + act;
+    $('pSub').textContent = `${Math.round(top.prob * 100)}% of the time · ${pick.who}`;
+    $('pOpts').innerHTML = pick.res.options.map((o) => `<div class="tbOpt${o === top ? ' pick' : ''}"><b>${o.name}${bbOf(o)}</b><div class="bar"><i style="width:${o.prob * 100}%"></i></div><span>${Math.round(o.prob * 100)}%</span></div>`).join('');
+    $('pNote').innerHTML = 'About 100bb, learned by self-play. The bot picks at random using these odds, so the headline is only the most likely action.' + (act !== rulesAct ? ` Rules + EV says <b>${esc(res.headline)}</b>.` : '');
+  }
+
+  $('tbActions').onclick = (e) => { if (e.target.dataset.a) { line += e.target.dataset.a; redrawMain(); } };
+  $('tbUndo').onclick = () => { line = line.slice(0, -1); redrawMain(); };
+  $('tbClear').onclick = () => { line = ''; redrawMain(); };
+  /** The built line changed: redo this box, then the page's advice, which redraws the main panel from it. */
+  function redrawMain() { refresh(last); window.dispatchEvent(new Event('trained-ready')); }
   $('newHand').addEventListener('click', () => { line = ''; });
-  window.TrainedPanel = { refresh };
+  window.TrainedPanel = { refresh, primary };
 })();
 </script>
 <script>
@@ -2802,6 +2892,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     if (!$('pad').classList.contains('hidden')) padClose(); else if (edit) closeEditor();
   });
   document.addEventListener('click', (e) => { if (e.target.matches('input[type=number]')) padOpen(e.target); });
+  window.addEventListener('trained-ready', update); // the bot finished loading: redo the main panel
 
   // The button moves one seat left each hand, so our seat moves one position earlier (BTN -> CO ... UTG -> BB -> SB -> BTN).
   $('newHand').onclick = () => {
@@ -2823,7 +2914,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     const n = boardCount();
     const board = state.board.filter((c) => c !== null);
     const valid = !state.hole.includes(null) && [0, 3, 4, 5].includes(n) && state.board.slice(0, n).every((c) => c !== null);
-    $('result').classList.toggle('hidden', !valid || pending);
+    $('result').classList.toggle('hidden', !valid || pending); $('primary').classList.toggle('hidden', !valid || pending);
     $('hint').classList.toggle('hidden', valid && !pending);
     if (pending) { $('hint').textContent = 'Press Apply to use the scanned cards and get advice.'; return; }
     if (!valid) {
@@ -2883,6 +2974,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     renderEV(evs);
     $('headline').textContent = res.headline; $('headline').className = 'act-' + res.action; $('result').dataset.act = res.action;
     $('sub').textContent = res.sizing || '';
+    if (window.TrainedPanel) TrainedPanel.primary(state, res);
     const stats = res.street === 'postflop'
       ? [[(res.equity * 100).toFixed(0) + '%', 'your equity'], [res.needed ? (res.needed * 100).toFixed(0) + '%' : '–', 'needed to call'], [res.hand.split(' + ')[0], 'hand']]
       : [[res.handClass, 'hand'], ['top ' + (res.pct < 10 ? res.pct.toFixed(1) : Math.round(res.pct)) + '%', 'of all hands'], [res.action, 'action']];
@@ -3221,6 +3313,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   }
 
   const heroBet = () => bbOf((seatState.seats.find((s) => s.hero) || {}).bet || 0);
+  window.advisorHeroBet = () => (seatState ? heroBet() : 0); // for the main panel's bot question (limp then re-raised)
 
   /** Opponents still in always follow the seats; the bet to call / what happened before only after you edit a seat. */
   function applySeatInputs(edited) {
