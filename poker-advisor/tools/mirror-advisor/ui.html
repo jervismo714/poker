@@ -27,9 +27,9 @@
   #action:empty { display: none; }
   #action.FOLD { --act: var(--bad); } #action.CALL, #action.CHECK { --act: var(--warn); }
   #action.RAISE, #action.BET, #action.ALLIN { --act: var(--good); }
-  #live { display: none; margin: 10px 0 0; padding: 12px 14px; border-radius: 14px; border: 1px dashed var(--line); background: var(--card); max-width: 460px; }
+  #live { display: none; margin: 10px 0 0; padding: 10px 14px; border-radius: 14px; border: 1px dashed var(--line); background: var(--card); max-width: 460px; }
   #live .tag { display: inline-block; font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; }
-  #live .pct { font-size: 28px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; margin: 6px 0 2px; }
+  #live .pct { display: inline-block; font-size: 22px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; margin: 0 0 0 10px; vertical-align: middle; }
   #live .bar { height: 6px; border-radius: 999px; background: #0e1a15; border: 1px solid var(--line); overflow: hidden; } #live .bar i { display: block; height: 100%; background: #7fe3d0; }
   #live p { margin: 6px 0 0; color: var(--dim); font-size: 13px; font-variant-numeric: tabular-nums; }
   #folded { display: none; margin: 12px 0 4px; padding: 14px 16px; border-radius: 16px; border: 1px dashed var(--line); background: var(--card); max-width: 460px; }
@@ -96,10 +96,10 @@
 <div id="turn">YOUR TURN</div>
 <div id="picker" role="dialog" aria-modal="true" aria-label="Pick a card"><div class="box"><div id="pickTitle" class="muted"></div><div class="grid" id="pickGrid"></div><div class="bar"><button type="button" id="pickUse">Use what was read</button><button type="button" id="pickCancel">Cancel</button></div></div></div>
 <div id="action"></div>
-<div id="live" aria-live="off"></div>
 <div id="folded" aria-live="polite"></div>
 <div id="msg" class="muted"></div>
 <ul id="why"></ul><div id="ev"></div><div id="sizes"></div>
+<div id="live" aria-live="off"></div>
 <div id="opps"></div>
 <small id="assume"></small>
 <div id="profiling"></div>
@@ -226,7 +226,7 @@ function render({state: s, settings, frameAt: f, now}) {
 /** Live equity of the hand as it stands: a curiosity readout from assumed ranges, never advice. */
 function liveHtml(l) {
   const pct = Math.round(l.equity * 100), who = l.players === 1 ? '1 opponent' : `${l.players} opponents`;
-  return `<span class="tag">Equity right now</span><div class="pct">${pct}%</div><div class="bar" role="img" aria-label="Equity ${pct}%"><i style="width:${pct}%"></i></div>` +
+  return `<span class="tag">Equity right now</span><span class="pct">${pct}%</span><div class="bar" role="img" aria-label="Equity ${pct}%" style="margin-top:8px"><i style="width:${pct}%"></i></div>` +
     `<p>Chance to win (ties split) against ${who} still in, \u00b1${Math.round(l.margin * 100)}%. ${text(l.hand)}. Opponents assumed to hold their top ${l.rangePct}% of hands; for curiosity, not advice.</p>`;
 }
 /** The panel for a hand the hero folded: clearly after the fact, never advice. */
