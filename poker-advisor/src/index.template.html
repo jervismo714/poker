@@ -392,7 +392,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
         else why = 'Postflop the bot needs the hand\'s betting line: build it in the trained-bot box below (3 players only).';
       } else {
         const names = C.positionNames(players);
-        const plan = T.preflopPlan({posIndex: state.posIndex, facing: state.facing, limpers: state.limpers, callers: state.callers, raiseTo: state.raiseTo / u, heroBet: window.advisorHeroBet ? window.advisorHeroBet() : 0, bb: 1, stack: state.stack / u}, names, cfg);
+        const plan = T.preflopPlan({posIndex: state.posIndex, facing: state.facing, limpers: state.limpers, callers: state.callers, raiseTo: state.raiseTo / u, heroBet: (window.advisorHeroBet ? window.advisorHeroBet() : 0) / u, bb: 1, stack: state.stack / u}, names, cfg);
         if (plan.why) why = `Not asked: ${plan.why}.`;
         else {
           const r = T.advise({blueprint, abstraction, line: plan.line, seat: plan.seat, hole, board});
