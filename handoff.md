@@ -1,6 +1,6 @@
 # Project handoff
 
-Read this first if you are picking the project up cold (a person or a fresh Claude session). It is a snapshot from 2026-12-09; check `git log` and open PRs for anything newer. Per-task handoffs are a different thing: those use `docs/HANDOFF.template.md`.
+Read this first if you are picking the project up cold (a person or a fresh Claude session). It is a snapshot from 2026-12-11; check `git log` and open PRs for anything newer. Per-task handoffs are a different thing: those use `docs/HANDOFF.template.md`.
 
 ## Goal
 
@@ -14,7 +14,7 @@ Owner: Jervis (`jervismo714`), sole active author. A friend is invited as a coll
 |---|---|---|
 | `kuhn-cfr/` | Vanilla CFR on Kuhn poker, exact exploitability, browser demo | Done |
 | `holdem-cfr/` | Heads-up NLHE external-sampling MCCFR, Slumbot client | v1 -119 bb/100, v2 -62 bb/100 vs Slumbot. Remaining leaks: weak postflop jams, loose calls of shoves |
-| `multiway-cfr/` | 3-max MCCFR bot (trainer, bots, evaluation, checkpoint merge), scaling toward 6-max | Training ongoing, see below |
+| `multiway-cfr/` | 3-max MCCFR bot (trainer, bots, evaluation, checkpoint merge), scaling toward 6-max | Training ongoing, see below. v9 exploit bot (trained against the rules+EV model) scores **+143 ± 27 bb/100** at 3-max vs rules+EV; 9-max hybrid scorer (#102) |
 | `poker-advisor/` | Full-table advisor (up to ~10 seats): preflop charts, Monte Carlo equity vs ranges, pot odds, the trained 3-handed bot, screenshot scanner, and a Mac "mirror" helper that reads a mirrored phone screen | Usable and actively developed |
 | `dashboard/` | Static training/strength dashboard, rebuilt by CI | Live |
 
@@ -28,6 +28,7 @@ Each folder has its own `README.md` and `AGENTS.md`/`CLAUDE.md`; read the neares
 - **Advisor:** https://jervismo714.github.io/poker/poker-advisor/ (GitHub Pages serves `poker-advisor/dist/index.html`).
 - **Blueprint sync.** `advisor-blueprint.yml` exports the shared pool to `poker-advisor/dist/blueprint.mwb.gz` every 2 h, and only commits when the pool grew 10%. GitHub's cron is unreliable on this repo, so schedules slip. The proper fix is a cron on the training VM that triggers the workflow (`workflow_dispatch`).
 - **Mac helper.** The mirror advisor runs on Jervis's Mac and needs Screen Recording permission. Launcher: `bash poker-advisor/tools/mirror-advisor/launcher/install.sh --app` (drops an app on the Desktop). Manual run: `npm run mirror-advisor -- --open` from `poker-advisor/`; it serves a page on `127.0.0.1:8765`.
+- **Oracle services were stopped for ~9 h on 2026-12-11** (champion runner, rulesets scorer, trainer). A Mac Remote Control session was restarting them; check that they are back before trusting dashboard numbers.
 - The Mac is not needed for training any more (its 10 h run finished).
 - Slumbot (slumbot.com) is unreachable from cloud sandboxes; run Slumbot benchmarks locally.
 
@@ -61,7 +62,8 @@ Blueprints and checkpoints carry an abstraction fingerprint (`abstraction.signat
 - Logic in `poker-advisor/src/core.js`; trained 3-handed bot in `src/trained.js` (reads the blueprint, pins the abstraction signature); UI in `src/index.template.html`.
 - Screenshot scanner (`SCANNER.md`, `src/`) reads cards, pot, stacks and seats from a screenshot. Tap-to-change cards, a 52-card picker, opponent seat actions, raise-size ladder and EV display are in the UI.
 - Mirror helper (`tools/mirror-advisor/`): lists windows, captures the mirrored phone, runs the same scanner, pushes advice to a local page and a Mac overlay. It also tracks live opponent actions and reads the dealer button.
-- Opponent ranges are rule-of-thumb; the trained bot covers 3-handed 100 bb only and the page falls back to rules advice outside its abstraction.
+- **Hybrid main panel (#101):** the left panel is the hybrid (trained bot, with the rules+EV model as fallback where the bot is outside its abstraction or unsure); the right panel is plain rules+EV. Same on the web page and the mirror.
+- Opponent ranges are rule-of-thumb; the trained bot covers 3-handed 100 bb only, so at bigger tables the hybrid falls back to rules+EV (see 9-max hybrid below).
 
 ## Recent PRs worth knowing
 
@@ -72,9 +74,25 @@ Blueprints and checkpoints carry an abstraction fingerprint (`abstraction.signat
 - #45 scanner v2 (card badge, turn, checks)
 - #46 raise-size ladder
 - #47 hero all-in and badge-covered cards
-- #48 short-stack EV override (was in review when this was written)
+- #48 short-stack EV override
+- #93, #94 train against the rules+EV model (exploit vs rules)
+- #95 lint cleanup; #97 hole-card flame fix
+- #99 mirror reads VPIP badges; #100 live equity card
+- #101 hybrid advisor panel; #102 9-max hybrid and scorer
+
+## Bot strength (2026-12-11)
+
+- Goal: a bot that beats rules+EV by a lot and plays like a pro.
+- **v9 exploit bot**, trained as a best response against the rules+EV model (#93, #94): +143 ± 27 bb/100 vs rules+EV at 3-max.
+- **9-max hybrid** (#102): v9 plays when it is folded to the button, rules+EV plays everywhere else. Scores +14.3 ± 2.3 bb/100 at 9 seats, measured with the new 9-seat scorer. Jervis approved training at 9 seats directly (design: `research/9max-design-1211.md` in the shared files).
+- Jervis approved publishing v9 to the public GitHub release.
+- Earlier Slumbot numbers (heads-up, `holdem-cfr/`) are in the table above.
 
 ## Open gaps
+
+- **PR #98 (false pot-mismatch banner) is open**, waiting for Jervis's merge word.
+- **Dashboard strength tile is stale:** it still shows the old v13 at -17 bb/100; the publisher needs to point at v9 (fix queued).
+- Jervis's stated next step: simplify the codebase, review it and cut useless lines (not started; do it as a reviewed PR, not overnight).
 
 - **Chips-mode ClubGG tables are not converted to BB.** The overlay asks the user to switch the table to BB display. Probably the biggest cause of blank advice.
 - **Limpers are undetected** (1 BB chips preflop read as blinds). A pot-vs-chips guard (gap > 2.5 BB) covers missed raises only.
