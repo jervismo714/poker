@@ -113,3 +113,11 @@ test('a sitting-out player (留座離桌 overlay) is out, not "card backs unclea
   const seats = require('../src/seats.js').readSeats(img, require('../src/scanner.js').scan(img));
   require('assert').deepStrictEqual(seats.filter((s) => s.backsUnclear), []);
 });
+
+test('mirror frame: a small "17 BB" stack and chip labels with art above or a white card nearby are read (no false pot-mismatch)', () => {
+  const img = fixture('mirror-clubgg-ante-pile-17bb.png');
+  const seats = K.readSeats(img, scan(img));
+  assert.strictEqual(seats.length, 9);
+  assert.deepStrictEqual(seats.map((s) => s.bet).filter((b) => b !== null).sort(), [0.5, 1, 1]);
+  assert.deepStrictEqual(K.chipLabels(img).map((l) => l.value).sort(), [0.5, 0.8, 1, 1]);
+});
