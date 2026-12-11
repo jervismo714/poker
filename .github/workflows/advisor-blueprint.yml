@@ -1,9 +1,11 @@
 name: advisor-blueprint
 
-# Keeps the hosted advisor's trained bot current: every 2 hours (and on demand) it exports the shared pool on
-# the cotrain-data release to poker-advisor/dist/blueprint.mwb.gz, rebuilds dist/index.html and commits both to
-# main, which GitHub Pages serves. It commits only when the pool grew by 10% of its iterations since the
-# shipped blueprint (each export adds ~4 MB to git history); "force" skips that check.
+# Keeps the hosted advisor's trained bot current: every 2 hours (and on demand) it exports the bot on the
+# cotrain-data release to poker-advisor/dist/blueprint.mwb.gz, rebuilds dist/index.html and commits both to
+# main, which GitHub Pages serves. The bot trained against rules + EV (exploit-strategy.pkl.xz) wins when it is
+# there and is re-shipped when its version changes ("iterations" are then its traversals); otherwise the shared
+# pool is shipped when it grew by 10% of its iterations (each export adds ~4 MB to git history). "force" skips
+# those checks (and is the only way back to the pool once an exploit bot is shipped).
 on:
   schedule:
     - cron: "23 */2 * * *"

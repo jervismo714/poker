@@ -22,6 +22,7 @@ It fails, rather than ships, a blueprint above ``MAX_BYTES``: GitHub Pages disli
 that point the export needs down-sampling instead. Needs ``pip install -e ../multiway-cfr``.
 """
 import argparse
+import hashlib
 import json
 import os
 import sys
@@ -30,7 +31,7 @@ from datetime import datetime
 from pathlib import Path
 
 from multiway_cfr.cotrain import stats, workflow
-from multiway_cfr.cotrain.github import Release, find_token
+from multiway_cfr.cotrain.github import GitHubError, Release, find_token
 from multiway_cfr.cotrain import store
 from multiway_cfr.export import export, export_checkpoint
 
@@ -76,7 +77,12 @@ def sync_exploit(release: Release, tmp: Path, force: bool) -> dict | None:
     info = json.loads((tmp / EXPLOIT_INFO).read_text())
     if not force and shipped.get("source") == "exploit" and shipped.get("exploit_version") == info["version"]:
         return {"changed": False, "reason": f"exploit v{info['version']} already shipped"}
-    release.download(assets[EXPLOIT], tmp / EXPLOIT)
+    try:
+        release.download(assets[EXPLOIT], tmp / EXPLOIT)
+    except GitHubError:  # swapped out between listing and download
+        return {"changed": False, "reason": "exploit bot upload in progress"}
+    if info.get("sha256") and hashlib.sha256((tmp / EXPLOIT).read_bytes()).hexdigest() != info["sha256"]:
+        return {"changed": False, "reason": "exploit bot and its info are mid-swap"}
     out = tmp / "blueprint.mwb.gz"
     summary = export(tmp / EXPLOIT, out, info.get("iterations"), saved_at=int(info["at"]) if info.get("at") else None,
                      extra={"source": "exploit", "exploit_version": info["version"]})
