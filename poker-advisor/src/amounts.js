@@ -148,6 +148,12 @@
     return null;
   }
 
+  /** True when the glyph is a clear "B" (the unit's letter) and not a digit. */
+  function isUnitB(comp, cw) {
+    const [[label, score], [, second] = [null, 0]] = Scanner.matchGlyph(Scanner.normalizeGlyph(comp, cw), 'label');
+    return label === 'B' && score >= 0.7 && score - second >= 0.08;
+  }
+
   /**
    * Reads one line of coloured text such as "6.5 BB" from its glyph components. Returns
    * `{value, unit}` or null when there are no digits or one of them is unsure.
@@ -156,8 +162,12 @@
     const tall = Math.max(...comps.map(height));
     const digits = digitComponents(comps, cw, tall);
     if (!digits || !digits.length || digits.length > MAX_DIGITS || tall < 8) return null;
+    // The "BB" unit is a size or two shorter than the digits; on a small mirror frame it can reach the digit height cut.
+    const units = [];
+    while (digits.length > 1 && units.length < 2 && isUnitB(digits[digits.length - 1], cw)) units.unshift(digits.pop());
+    if (isUnitB(digits[digits.length - 1], cw)) return null; // only the unit's letters are left: no number
     const baseline = Math.max(...digits.map((c) => c.y1));
-    const rest = comps.filter((c) => height(c) < 0.88 * tall);
+    const rest = [...comps.filter((c) => height(c) < 0.88 * tall), ...units];
     const rightEdge = digits[digits.length - 1].x1;
     // Between two digits there is nothing, or exactly one separator: a small mark sitting on the baseline
     // (a comma's tail may hang below it). Any other mark means the line is not understood: never join around it.
@@ -245,9 +255,9 @@
   }
 
   /** Glyphs of one colour grouped into text lines by proximity: `{lines: [{parts, x0, x1, y0, y1}], cw, box}` (crop coordinates). */
-  function textLines(img, box, inkColour) {
+  function textLines(img, box, inkColour, maxHeight = Infinity) {
     const {comps, cw} = colourComponents(img, box, inkColour);
-    const glyphs = comps.filter((c) => c.pixels.length >= 4).sort((a, b) => a.x0 - b.x0);
+    const glyphs = comps.filter((c) => c.pixels.length >= 4 && height(c) <= maxHeight).sort((a, b) => a.x0 - b.x0);
     const lines = [];
     for (const g of glyphs) {
       const line = lines.find((l) => Math.abs((l.y0 + l.y1) / 2 - (g.y0 + g.y1) / 2) < 0.6 * (l.y1 - l.y0 + 1) &&

@@ -28,6 +28,7 @@
   // A player still in always has cards in front of the avatar. On real frames a seat without them reaches 0.13
   // grey (ClubGG's "sitting out" overlay) and one with them is at least 0.30.
   const BACKS_GONE_BELOW = 0.2;
+  const MAX_LABEL_HEIGHT = 0.09; // of the image width: a taller white blob (a card face) is never a chip label glyph
   const SEAT_SEARCH_TOP = 0.08; // seats of a full ring sit well above the 25% line the amounts reader uses
   const BET_MAX_DISTANCE = 0.28; // of the image width: farther chips are the pot pile, not a bet
 
@@ -49,7 +50,9 @@
   function readChipLabel(parts, cw) {
     const tall = Math.max(...parts.map(height));
     const big = parts.filter((c) => height(c) >= 0.8 * tall).sort((a, b) => a.x0 - b.x0);
-    const small = parts.filter((c) => !big.includes(c));
+    // Chip art (the white dots of the chip drawn just above the text) lies wholly above the glyph row: not part of the label.
+    const top = Math.min(...big.map((c) => c.y0));
+    const small = parts.filter((c) => !big.includes(c) && c.y1 >= top);
     // A fragment outside the glyph run (a split digit) must not be dropped silently: "2.5BB" would read as "5".
     if (small.some((c) => c.x1 < big[0].x0 || c.x0 > big[big.length - 1].x1)) return null;
     if (big.length < 3 || big.length > 9 || tall < 8) return null;
@@ -66,13 +69,13 @@
       }
       text += label;
     }
-    const match = /^(\d+(?:\.\d+)?)BB$/.exec(text);
+    const match = /^((?:0|[1-9]\d*)(?:\.\d+)?)BB$/.exec(text); // "05BB" is "0.5BB" with its point lost
     return match ? Number(match[1]) : null;
   }
 
   /** Every "<n>BB" chip label on the table: `{value, x, y}` with the label's centre in image pixels. */
   function chipLabels(img) {
-    const {lines, cw, box} = Amounts.textLines(img, Amounts.clampBox(img, 0, img.height * 0.25, img.width, img.height * 0.88), Amounts.white);
+    const {lines, cw, box} = Amounts.textLines(img, Amounts.clampBox(img, 0, img.height * 0.25, img.width, img.height * 0.88), Amounts.white, MAX_LABEL_HEIGHT * img.width);
     const out = [];
     for (const line of lines) {
       const value = readChipLabel(line.parts, cw);
