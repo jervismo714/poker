@@ -1,6 +1,6 @@
 # multiway-cfr
 
-3-6 player MCCFR: engine `game.py`, abstraction `abstraction.py`, trainer `train.py`, `merge.py`, `export.py`, `safe_pickle.py`, plus `table.py` (flat-array infoset storage) and `checkpoint.py` (streaming reads and writes) (under `src/multiway_cfr/`).
+3-9 player MCCFR: engine `game.py`, abstraction `abstraction.py`, trainer `train.py`, `merge.py`, `export.py`, `safe_pickle.py`, plus `table.py` (flat-array infoset storage) and `checkpoint.py` (streaming reads and writes) (under `src/multiway_cfr/`).
 
 ## Commands
 - Install and test: `pip install -e ".[dev]"`, `python -m pytest`.
@@ -8,6 +8,7 @@
 - Train: `python -m multiway_cfr.train --players 3 --minutes N --workers W --out runs/blueprint3.pkl` (resumable). `cloud/run_training.sh` does this on a fresh Linux VM.
 - Exploit the rules + EV bot: `python -m multiway_cfr.exploit --champion champion.pkl --workdir DIR` (restricted Nash response, scored hourly; its history is the purple line on the dashboard chart).
 - Dashboard: `scripts/monitor.py` writes `runs/dashboard.html`.
+- 9-max: `python -m multiway_cfr.hybrid --strategy strategy.pkl --players 9` scores the 3-max bot playing only folded-to-the-button hands (rules + EV elsewhere) against rules + EV in the same seat.
 
 - Warm start from the advisor's rules + EV model: `docs/warm-start.md` (`train.py --warm-start`, `scripts/warm_curve.py`).
 

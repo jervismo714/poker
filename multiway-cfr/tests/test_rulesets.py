@@ -238,11 +238,14 @@ def test_snapshot_retries_when_the_version_moves_during_the_copy(tmp_path, monke
     assert found["version"] == 4 and path.read_bytes() == b"v4" and len(calls) == 2
 
 
-def test_rules_bot_refuses_more_than_three_players():
+def test_rules_bot_maps_engine_seats_to_advisor_positions_at_nine_seats():
     from dataclasses import replace
-    state = State(Deal.random(random.Random(1), 4), replace(DEFAULT_CONFIG, players=4))
-    with pytest.raises(ValueError):
-        advisor_spot(state, state.to_move)
+    state = State(Deal.random(random.Random(1), 9), replace(DEFAULT_CONFIG, players=9))
+    assert advisor_spot(state, 3)[1]["posIndex"] == 0  # UTG acts first
+    for _ in range(6):
+        state = state.apply("f")
+    kind, inp = advisor_spot(state, 0)
+    assert (kind, inp["players"], inp["posIndex"], inp["facing"]) == ("pre", 9, 6, "none")  # BTN, folded to
 
 
 def test_snapshot_waits_while_a_promotion_is_half_done(tmp_path, monkeypatch):
