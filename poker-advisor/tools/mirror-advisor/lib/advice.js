@@ -187,11 +187,7 @@ function summarize(spot, advice) {
       ...(eq && {equity: +eq.equity.toFixed(3), margin: +(2 * eq.stderr).toFixed(3), rangePct: eq.pct, hand: eq.hand, players: spot.inp.opponents, pot: spot.inp.pot, share: eq.share === null ? null : +eq.share.toFixed(2)}),
     };
   }
-<<<<<<< HEAD
-  if (spot.status !== 'ready') return {status: spot.status, message: spot.reason, shown: spot.shown || null, heroTurn: Boolean(spot.heroTurn)};
-=======
   if (spot.status !== 'ready') return {status: spot.status, message: spot.reason, shown: spot.shown || null, heroTurn: Boolean(spot.heroTurn), flag: spot.flag};
->>>>>>> origin/main
   const {res, notes, evs, exploit} = advice;
   return {
     status: 'ready', street: spot.kind, shown: spot.shown, assumptions: spot.assumptions, position: spot.position || null,
