@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import bisect
 import random
-from functools import lru_cache
+from functools import cache
 
 from .cards import evaluate
 
@@ -108,7 +108,7 @@ def draw_level(hole: tuple[int, int], board: tuple[int, ...]) -> int:
     return 0 if score == 0 else 1 if score <= 2 else 2
 
 
-@lru_cache(maxsize=None)
+@cache
 def _cutoffs(board_size: int) -> list[float]:
     rng = random.Random(4321 + board_size)
     values = []

@@ -53,7 +53,7 @@ class NodeView:
 
     __slots__ = ("_table", "_off", "_n")
 
-    def __init__(self, table: "NodeTable", off: int, n: int) -> None:
+    def __init__(self, table: NodeTable, off: int, n: int) -> None:
         self._table, self._off, self._n = table, off, n
 
     @property
@@ -92,7 +92,7 @@ class NodeTable(MutableMapping):
         self.strat = array("d")
         self._alloc(_MIN_BITS)
 
-    def copy(self) -> "NodeTable":
+    def copy(self) -> NodeTable:
         """An independent table with the same contents (buffers are copied, not shared)."""
         other = NodeTable.__new__(NodeTable)
         other.groups, other.group_names = dict(self.groups), list(self.group_names)
@@ -320,7 +320,7 @@ class NodeTable(MutableMapping):
 
     # --- conversion -----------------------------------------------------------------------
     @classmethod
-    def from_legacy(cls, nodes: dict, consume: bool = False) -> "NodeTable":
+    def from_legacy(cls, nodes: dict, consume: bool = False) -> NodeTable:
         """Build from ``{key: (regrets, strategy_sums)}``; with ``consume`` the dict is emptied as it
         goes, so the two layouts are never both in memory in full."""
         table = cls()
@@ -343,7 +343,7 @@ class NodeTable(MutableMapping):
                 "regret": _swap(self.regret).tobytes(), "strategy": _swap(self.strat).tobytes()}
 
     @classmethod
-    def from_packed(cls, packed: dict, consume: bool = False) -> "NodeTable":
+    def from_packed(cls, packed: dict, consume: bool = False) -> NodeTable:
         """Rebuild from ``to_packed()``; with ``consume`` the byte strings are dropped from ``packed`` as they are
         copied in, which lowers the peak when ``packed`` is not needed afterwards."""
         if packed.get("format") != PACKED_FORMAT:
@@ -362,7 +362,7 @@ class NodeTable(MutableMapping):
         total = 0
         for node in table.nodes:
             gid = node >> BUCKET_BITS
-            if not 0 <= node or gid >= len(names):
+            if not node >= 0 or gid >= len(names):
                 raise ValueError("packed table is inconsistent")
             total += actions[gid]
         if len(names) != len(actions) or len(set(names)) != len(names) or 0 in actions \

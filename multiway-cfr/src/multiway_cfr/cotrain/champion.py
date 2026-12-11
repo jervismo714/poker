@@ -27,7 +27,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import stats, status, workflow
+from . import stats, status
 from .github import GitHubError, Release
 from .workflow import CoTrainError
 
