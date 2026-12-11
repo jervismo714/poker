@@ -63,8 +63,9 @@ class UnsignedStrategy(ValueError):
 
 
 def header(cfg: Config, iterations: int | None, nodes: int, kept: int, dropped: int, saved_at: int,
-           signed: bool = True) -> dict:
+           signed: bool = True, extra: dict | None = None) -> dict:
     return {
+        **(extra or {}),  # where the strategy came from, e.g. {"source": "exploit", "exploit_version": 9}
         "version": FORMAT_VERSION,
         "abstraction": abstraction.signature(),
         "signed": signed,
@@ -79,7 +80,7 @@ def header(cfg: Config, iterations: int | None, nodes: int, kept: int, dropped: 
 
 
 def pack(strategy: dict[str, list[float]], cfg: Config, iterations: int | None = None,
-         saved_at: int = 0, signed: bool = True) -> bytes:
+         saved_at: int = 0, signed: bool = True, extra: dict | None = None) -> bytes:
     """Serialise a strategy table (uncompressed)."""
     grouped: dict[tuple[int, str], dict[int, list[float]]] = defaultdict(dict)
     dropped = [0]
@@ -89,7 +90,7 @@ def pack(strategy: dict[str, list[float]], cfg: Config, iterations: int | None =
             dropped[0] += 1
             continue
         grouped[(int(seat), history)][int(bucket)] = probs
-    return _encode(sorted(grouped.items()), dropped, cfg, iterations, saved_at, signed)
+    return _encode(sorted(grouped.items()), dropped, cfg, iterations, saved_at, signed, extra)
 
 
 def _table_groups(table: NodeTable, dropped: list[int]):
@@ -121,7 +122,8 @@ def pack_table(table: NodeTable, cfg: Config, iterations: int | None = None,
     return _encode(_table_groups(table, dropped), dropped, cfg, iterations, saved_at, signed)
 
 
-def _encode(groups, dropped: list[int], cfg: Config, iterations: int | None, saved_at: int, signed: bool) -> bytes:
+def _encode(groups, dropped: list[int], cfg: Config, iterations: int | None, saved_at: int, signed: bool,
+            extra: dict | None = None) -> bytes:
     records = bytearray()
     kept = n_groups = 0
     for (seat, history), rows in groups:
@@ -136,7 +138,7 @@ def _encode(groups, dropped: list[int], cfg: Config, iterations: int | None, sav
             usable = probs is not None and len(probs) == n_actions
             records += _quantise(probs) if usable else empty
             kept += usable
-    head = json.dumps(header(cfg, iterations, n_groups, kept, dropped[0], saved_at, signed), separators=(",", ":"))
+    head = json.dumps(header(cfg, iterations, n_groups, kept, dropped[0], saved_at, signed, extra), separators=(",", ":"))
     return MAGIC + struct.pack("<I", len(head.encode())) + head.encode() + bytes(records)
 
 
@@ -155,11 +157,11 @@ def check_signature(state: dict, trust_unsigned: bool) -> bool:
 
 
 def export(source: Path, target: Path, iterations: int | None = None, trust_unsigned: bool = False,
-           saved_at: int | None = None) -> dict:
+           saved_at: int | None = None, extra: dict | None = None) -> dict:
     state = load_pickle(source)
     signed = check_signature(state, trust_unsigned)
     cfg = _config(state["cfg"])
-    payload = pack(state["strategy"], cfg, iterations, saved_at or int(source.stat().st_mtime), signed)
+    payload = pack(state["strategy"], cfg, iterations, saved_at or int(source.stat().st_mtime), signed, extra)
     return _write(payload, target)
 
 

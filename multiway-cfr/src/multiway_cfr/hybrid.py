@@ -68,9 +68,9 @@ class Hybrid:
         return self.agent.choose(mini, player)
 
 
-def gains(hybrid: Hybrid, baseline: Policy, cfg: Config, deals: int, seed: int,
+def gains(policy: Policy, baseline: Policy, cfg: Config, deals: int, seed: int,
           equity_samples: int = EQUITY_SAMPLES) -> list[float]:
-    """Per deal, the hybrid's gain over ``baseline`` in the same seat, in big blinds, averaged over the seats."""
+    """Per deal, ``policy``'s gain over ``baseline`` in the same seat, in big blinds, averaged over the seats."""
     rng = random.Random(seed)
     out = []
     for i in range(deals):
@@ -80,7 +80,7 @@ def gains(hybrid: Hybrid, baseline: Policy, cfg: Config, deals: int, seed: int,
         base = play(deal, [baseline] * cfg.players, cfg, settle(), equity_samples)
         total = 0.0
         for seat in range(cfg.players):
-            policies = [hybrid.choose if p == seat else baseline for p in range(cfg.players)]
+            policies = [policy if p == seat else baseline for p in range(cfg.players)]
             total += play(deal, policies, cfg, settle(), equity_samples)[seat] - base[seat]
         out.append(total / cfg.players / cfg.big_blind)
     return out
@@ -103,7 +103,7 @@ def _chunk(job: tuple[int, int, int, int]) -> dict:
     rules = RulesBot(iterations)
     try:
         hybrid = Hybrid(strategy, cfg3, rules.choose)
-        results = gains(hybrid, rules.choose, replace(cfg3, players=players), deals, seed)
+        results = gains(hybrid.choose, rules.choose, replace(cfg3, players=players), deals, seed)
     finally:
         rules.close()
     return {"results": results, "decisions": hybrid.decisions, "trained": hybrid.trained,

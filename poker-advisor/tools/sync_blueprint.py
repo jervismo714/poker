@@ -1,6 +1,9 @@
-"""Rebuild the advisor's blueprint from the shared pool on the cotrain-data release.
+"""Rebuild the advisor's blueprint from the cotrain-data release.
 
     python3 tools/sync_blueprint.py [--repo OWNER/REPO] [--min-growth 0.10] [--force]
+
+When the release holds the bot trained against rules + EV (``exploit-strategy.pkl.xz`` and its ``.json``, uploaded by
+``multiway_cfr.exploit``), that is the bot the advisor ships, re-exported whenever its version changes. Otherwise:
 
 Downloads the playable strategy of the latest shared version, exports it to ``dist/blueprint.mwb.gz`` and
 rebuilds ``dist/index.html``. ``--from-checkpoint`` exports from the latest shared checkpoint instead, straight from the
@@ -35,6 +38,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import build  # noqa: E402
 
 TAG = "cotrain-data"
+EXPLOIT, EXPLOIT_INFO = "exploit-strategy.pkl.xz", "exploit-strategy.json"
 TARGET = build.OUT / "blueprint.mwb.gz"
 MAX_BYTES = 40 * 2**20
 
@@ -56,6 +60,36 @@ def report(summary: dict) -> None:
                     f"iterations={summary.get('iterations') or 0}\n")
 
 
+def sync_exploit(release: Release, tmp: Path, force: bool) -> dict | None:
+    """Ship the exploit bot when the release has one (``None``: no exploit bot, use the pool).
+
+    Once an exploit bot is shipped the pool never replaces it without ``--force``, and half an upload is waited out."""
+    assets = release.assets()
+    shipped = build.blueprint_header(TARGET)
+    if EXPLOIT not in assets or EXPLOIT_INFO not in assets:
+        if EXPLOIT in assets or EXPLOIT_INFO in assets:
+            return {"changed": False, "reason": "exploit bot upload in progress"}
+        if shipped.get("source") == "exploit" and not force:
+            return {"changed": False, "reason": "an exploit bot is shipped and the release has none; --force ships the pool"}
+        return None
+    release.download(assets[EXPLOIT_INFO], tmp / EXPLOIT_INFO)
+    info = json.loads((tmp / EXPLOIT_INFO).read_text())
+    if not force and shipped.get("source") == "exploit" and shipped.get("exploit_version") == info["version"]:
+        return {"changed": False, "reason": f"exploit v{info['version']} already shipped"}
+    release.download(assets[EXPLOIT], tmp / EXPLOIT)
+    out = tmp / "blueprint.mwb.gz"
+    summary = export(tmp / EXPLOIT, out, info.get("iterations"), saved_at=int(info["at"]) if info.get("at") else None,
+                     extra={"source": "exploit", "exploit_version": info["version"]})
+    return {"changed": True, "version": f"exploit v{info['version']}", **summary, "out": out}
+
+
+def ship(out: Path) -> None:
+    if out.stat().st_size > MAX_BYTES:
+        raise SystemExit(f"blueprint is {out.stat().st_size >> 20} MB (limit {MAX_BYTES >> 20}); down-sample the export")
+    TARGET.write_bytes(out.read_bytes())
+    build.main()
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", "jervismo714/poker"))
@@ -66,6 +100,12 @@ def main() -> int:
     release = Release(args.repo, TAG, find_token())
     with tempfile.TemporaryDirectory() as tmp_name:
         tmp = Path(tmp_name)
+        exploit_summary = sync_exploit(release, tmp, args.force)
+        if exploit_summary is not None:
+            if exploit_summary["changed"]:
+                ship(exploit_summary.pop("out"))
+            report(exploit_summary)
+            return 0
         meta = latest_meta(release, tmp)
         iterations, shipped = int(meta.get("iteration", 0)), shipped_iterations()
         if not args.force and shipped and iterations < shipped * (1 + args.min_growth):
@@ -83,10 +123,7 @@ def main() -> int:
                 report({"changed": False, "reason": "strategy on the release is not the latest version yet"})
                 return 0
             summary = export(strategy, out, iterations, trust_unsigned=True, saved_at=saved_at)
-        if out.stat().st_size > MAX_BYTES:
-            raise SystemExit(f"blueprint is {out.stat().st_size >> 20} MB (limit {MAX_BYTES >> 20}); down-sample the export")
-        TARGET.write_bytes(out.read_bytes())
-    build.main()
+        ship(out)
     report({"changed": True, "version": meta.get("version"), **summary})
     return 0
 
