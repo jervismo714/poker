@@ -1,20 +1,14 @@
 {
  "host": {
-  "at": 1796986919.3358757,
+  "at": 1796987227.5148654,
   "cores": 2,
   "cpu_percent": 100.0,
   "memory_total_gb": 11.65,
-  "memory_used_gb": 3.38,
+  "memory_used_gb": 3.71,
   "swap_used_gb": 0.0,
-  "uptime_seconds": 209125
+  "uptime_seconds": 209434
  },
  "host_history": [
-  {
-   "at": 1796864042.4838622,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 1.41,
-   "swap_used_gb": 0.0
-  },
   {
    "at": 1796864353.189853,
    "cpu_percent": 100.0,
@@ -1736,6 +1730,12 @@
    "cpu_percent": 100.0,
    "memory_used_gb": 3.38,
    "swap_used_gb": 0.0
+  },
+  {
+   "at": 1796987227.5148654,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 3.71,
+   "swap_used_gb": 0.0
   }
  ],
  "now_running": [
@@ -1751,12 +1751,12 @@
   },
   {
    "cores": 2,
-   "cpu_percent": 199,
+   "cpu_percent": 178,
    "detail": {},
    "phase": "Training the 3-player bot against the rules + EV bot, scored every hour",
    "service": "exploit",
    "started_at": 1796986762.7606628,
-   "updated_at": 1796986882.918606
+   "updated_at": 1796987183.3076227
   },
   {
    "cores": 2,
@@ -2269,5 +2269,5 @@
   ],
   "version": 34
  },
- "updated": "2026-12-11T11:01:59+00:00"
+ "updated": "2026-12-11T11:07:07+00:00"
 }
