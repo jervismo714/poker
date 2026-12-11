@@ -106,13 +106,16 @@ def _chunk(job: tuple[int, int, int, int]) -> dict:
         results = gains(hybrid, rules.choose, replace(cfg3, players=players), deals, seed)
     finally:
         rules.close()
-    return {"results": results, "decisions": hybrid.decisions, "trained": hybrid.trained}
+    return {"results": results, "decisions": hybrid.decisions, "trained": hybrid.trained,
+            "unseen": hybrid.agent.fallbacks}
 
 
 def score(strategy: dict[str, list[float]], cfg3: Config, players: int, deals: int, workers: int, seed: int = 1000,
           iterations: int = DEFAULT_ITERATIONS) -> dict:
     """The hybrid's bb/100 over rules + EV in its seat at a ``players``-handed table of rules + EV bots."""
     global _STRATEGY
+    if cfg3.players != 3 or deals < 1:
+        raise ValueError("the hybrid needs a 3-player strategy and at least one deal")
     _STRATEGY = (strategy, cfg3)
     per = -(-deals // workers)
     jobs = [(players, min(per, deals - k * per), seed + k, iterations) for k in range(workers) if deals > k * per]
@@ -121,8 +124,10 @@ def score(strategy: dict[str, list[float]], cfg3: Config, players: int, deals: i
     results = [r for p in parts for r in p["results"]]
     mean, se = summarise(results)
     decisions, trained = sum(p["decisions"] for p in parts), sum(p["trained"] for p in parts)
+    unseen = sum(p["unseen"] for p in parts)  # 3-handed spots missing from the strategy play pot odds, as at 3-max
     return {"players": players, "deals": len(results), "mean": round(mean, 2), "se": round(se, 2),
-            "decisions": decisions, "trained_share": round(trained / max(decisions, 1), 3)}
+            "decisions": decisions, "trained_share": round(trained / max(decisions, 1), 3),
+            "unseen_share": round(unseen / max(trained, 1), 3)}
 
 
 def main() -> None:
@@ -142,6 +147,7 @@ def main() -> None:
     out = score(strategy, cfg3, args.players, args.deals, args.workers, args.seed, args.rules_iterations)
     print(f"hybrid at {out['players']} seats vs rules + EV in the same seat: {out['mean']:+.1f} ± {out['se']:.1f} bb/100 "
           f"({out['deals']:,} deals, 3-max bot played {out['trained_share']:.0%} of its decisions, "
+          f"{out['unseen_share']:.1%} of those unseen and played by pot odds, "
           f"{time.time() - t0:.0f} s)")
 
 

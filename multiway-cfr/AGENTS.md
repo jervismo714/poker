@@ -1,6 +1,6 @@
 # multiway-cfr
 
-3-6 player MCCFR: engine `game.py`, abstraction `abstraction.py`, trainer `train.py`, `merge.py`, `export.py`, `safe_pickle.py`, plus `table.py` (flat-array infoset storage) and `checkpoint.py` (streaming reads and writes) (under `src/multiway_cfr/`).
+3-9 player MCCFR: engine `game.py`, abstraction `abstraction.py`, trainer `train.py`, `merge.py`, `export.py`, `safe_pickle.py`, plus `table.py` (flat-array infoset storage) and `checkpoint.py` (streaming reads and writes) (under `src/multiway_cfr/`).
 
 ## Commands
 - Install and test: `pip install -e ".[dev]"`, `python -m pytest`.
