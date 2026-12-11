@@ -42,7 +42,7 @@ class Snapshot:
     misses: int = 0  # decisions at nodes newer than the snapshot (played by the live strategy)
 
     @classmethod
-    def take(cls, table: NodeTable, label: str) -> "Snapshot":
+    def take(cls, table: NodeTable, label: str) -> Snapshot:
         probs, strat, actions = array("f"), table.strat, table.group_actions
         off = 0
         for node in table.nodes:

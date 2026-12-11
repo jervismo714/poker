@@ -2,7 +2,7 @@ import importlib.util
 import time
 from pathlib import Path
 
-from multiway_cfr.cotrain import status, stats
+from multiway_cfr.cotrain import status
 
 MONITOR = Path(__file__).resolve().parent.parent / "scripts" / "monitor.py"
 
