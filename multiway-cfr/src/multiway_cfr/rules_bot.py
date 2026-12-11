@@ -56,8 +56,6 @@ class RulesWorker:
 def advisor_spot(state: State, player: int) -> tuple[str, dict]:
     """``("pre" | "post", input)`` describing what ``player`` faces, in chips (the advisor reads ``bb`` as the blind)."""
     cfg = state.cfg
-    if cfg.players != 3:
-        raise ValueError("the advisor mapping (seat = position) is only defined for 3 players")
     hole = list(state.deal.hole[player])
     stack = cfg.stack - state.invested[player] + state.bets[player]  # at the start of this street
     opponents = len(state.active()) - 1
@@ -72,7 +70,8 @@ def advisor_spot(state: State, player: int) -> tuple[str, dict]:
     raised = state.raises
     first = next((i for i, a in enumerate(history) if a not in (FOLD, CALL)), None)
     calls = lambda part: sum(a == CALL for a in part)  # noqa: E731
-    inp = {"hole": hole, "players": cfg.players, "posIndex": player, "bb": cfg.big_blind, "stack": stack,
+    # engine seats are 0 = button, 1 = small blind, 2 = big blind, 3.. = early; the advisor counts from the first to act
+    inp = {"hole": hole, "players": cfg.players, "posIndex": (player - 3) % cfg.players, "bb": cfg.big_blind, "stack": stack,
            "facing": "none" if raised == 0 and not calls(history) else "limp" if raised == 0
            else "raise" if raised == 1 else "threebet",
            "limpers": calls(history if first is None else history[:first]),
