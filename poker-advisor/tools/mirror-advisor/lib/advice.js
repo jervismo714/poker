@@ -103,7 +103,8 @@ function buildSpot(scan, amounts, seats, opts = {}, actions, size = null) {
       return {status: 'partial', reason: `The pot is ${potBB} BB but only ${+inFront.toFixed(1)} BB of chips were read in front of players, so a bet or raise was missed and the advice would be a guess.${turn ? ' It is your turn.' : ''}`, shown, heroTurn: turn, opponents: oppList, flag: 'pot-mismatch'};
     }
     const {opps, ...facing} = derived || {facing: 'none'};
-    return {status: 'ready', kind: 'preflop', position: {name: pos.name, fromButton: seen !== null}, inp: {...common, players, posIndex: pos.index, bb: 1, stack, heroBet: (seats.find((s) => s.hero) || {}).bet || 0, ...facing}, assumptions, shown, opponents: oppList, heroTurn: turn};
+    const live = derived ? {hole: common.hole, board: [], opponents: clamp(opps, 1, 9), pot: potBB, profile: common.profile} : null;
+    return {status: 'ready', live, kind: 'preflop', position: {name: pos.name, fromButton: seen !== null}, inp: {...common, players, posIndex: pos.index, bb: 1, stack, heroBet: (seats.find((s) => s.hero) || {}).bet || 0, ...facing}, assumptions, shown, opponents: oppList, heroTurn: turn};
   }
 
   let pot = BB_ONLY(amounts.pot), toCallBB = toCall;
@@ -128,7 +129,8 @@ function buildSpot(scan, amounts, seats, opts = {}, actions, size = null) {
   if (!derived) assumptions.push('1 opponent (no one seen holding cards)');
   const inp = {...common, board: toInts(used), opponents, pot: Math.max(pot, toCallBB), toCall: toCallBB, stack, preflopRaised: opts.preflopRaised ?? true};
   assumptions.push(`pre-flop was ${inp.preflopRaised ? 'raised' : 'limped'} (not tracked)`);
-  return {status: 'ready', kind: 'postflop', inp, assumptions, shown, opponents: oppList, heroTurn: turn};
+  const live = {hole: inp.hole, board: inp.board, opponents: inp.opponents, pot: inp.pot, profile: inp.profile};
+  return {status: 'ready', live, kind: 'postflop', inp, assumptions, shown, opponents: oppList, heroTurn: turn};
 }
 
 /**
@@ -179,7 +181,7 @@ function advise(spot, {iterations = 5000} = {}) {
 const chipOf = (kind) => ({kind, chip: `+ vs ${kind}`});
 
 /** Plain summary for the overlay and the terminal. */
-function summarize(spot, advice) {
+function summarize(spot, advice, live = null) {
   if (spot.status === 'folded') {
     const eq = advice;
     return {
@@ -195,6 +197,7 @@ function summarize(spot, advice) {
     why: Array.isArray(res.why) ? res.why : [res.why].filter(Boolean),
     notes, ev: evs ? evs.rows.map((r) => ({label: r.label, bb: +(r.ev).toFixed(2), best: r.key === evs.baseline})) : [],
     sizes: evs && evs.sizes ? evs.sizes.map((r) => ({label: r.label, tag: r.tag, bb: +r.ev.toFixed(2), advised: !!r.advised})) : [],
+    live: live && {equity: +live.equity.toFixed(3), margin: +(2 * live.stderr).toFixed(3), rangePct: live.pct, hand: live.hand, players: spot.live.opponents},
   };
 }
 

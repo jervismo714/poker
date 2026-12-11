@@ -447,3 +447,13 @@ test('a hand that left the screen preflop is not used to fill the next deal', ()
   assert.strictEqual(analyzer.holdFolded({hole: [], board: []}, 0, {}), true);
   assert.deepStrictEqual(analyzer.fillCovered([c('T', 'c'), c(null, null)], 0), [c('T', 'c'), c(null, null)]);
 });
+
+test('a ready hand also carries a live equity readout (assumed ranges, for curiosity)', () => {
+  const analyzer = new Analyzer({position: 'BTN', iterations: 500});
+  const img = decodePng(path.join(__dirname, 'fixtures', 'clubgg-QsTd-preflop.png'));
+  analyzer.analyze(img);
+  const state = analyzer.analyze(img);
+  assert.strictEqual(state.status, 'ready');
+  assert.ok(state.live && state.live.equity > 0 && state.live.equity < 1, JSON.stringify(state.live));
+  assert.ok(state.live.players >= 1 && state.live.rangePct > 0 && state.live.hand);
+});
