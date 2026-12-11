@@ -59,16 +59,19 @@ function villainProfile(stats, base = 'normal') {
  * the setting's name when no opponent has enough hands.
  */
 function profileForSpot(opponents, base = 'normal') {
-  const reads = opponents.filter((o) => o && o.stats && o.stats.reliable);
+  const own = opponents.map((o) => {
+    if (o && o.stats && o.stats.reliable) return {profile: villainProfile(o.stats, base), note: `${o.label}: ${describe(o.stats)} (${o.stats.hands} hands), ranges set from that`};
+    if (o && Number.isFinite(o.badge)) return {profile: {...atVpip(o.badge), name: `table badge: VPIP ${o.badge}%`}, note: `${o.label}: table badge shows VPIP ${o.badge}%, ranges set from that`};
+    return null;
+  });
+  const reads = own.filter(Boolean);
   if (!reads.length) return {profile: base, notes: []};
-  const own = reads.map((o) => villainProfile(o.stats, base));
   const rest = opponents.length - reads.length; // opponents without a read stay at the setting
-  const all = [...own, ...Array(rest).fill(C.PROFILES[base])];
+  const all = [...reads.map((r) => r.profile), ...Array(rest).fill(C.PROFILES[base])];
   const avg = {};
   for (const f of FIELDS) avg[f] = +(all.reduce((a, p) => a + p[f], 0) / all.length).toFixed(1);
-  const name = reads.length === 1 && !rest ? own[0].name : `read of ${reads.length} of ${opponents.length} opponents`;
-  const notes = reads.map((o) => `${o.label}: ${describe(o.stats)} (${o.stats.hands} hands), ranges set from that`);
-  return {profile: {...avg, name}, notes};
+  const name = reads.length === 1 && !rest ? reads[0].profile.name : `read of ${reads.length} of ${opponents.length} opponents`;
+  return {profile: {...avg, name}, notes: reads.map((r) => r.note)};
 }
 
 /** "plays 52% of hands, raises 8%, 3-bets 4%, aggression 0.8" */
