@@ -23,6 +23,7 @@
   .card:nth-child(2) { animation-delay: .05s; } .card:nth-child(3) { animation-delay: .1s; }
   @keyframes deal { from { transform: translateY(-8px) scale(.9); opacity: 0; } }
   #action { --act: var(--dim); font-size: 34px; font-weight: 800; letter-spacing: -.02em; line-height: 1.1; margin: 12px 0 4px; padding: 12px 16px; border-radius: 16px; color: var(--act); border: 1px solid color-mix(in srgb, var(--act) 50%, var(--line)); background: linear-gradient(160deg, color-mix(in srgb, var(--act) 18%, var(--card)), var(--card) 70%); }
+  #action .chip { font-size: 12px; font-weight: 700; letter-spacing: 0; vertical-align: middle; margin-left: 10px; padding: 2px 8px; border-radius: 999px; border: 1px solid currentColor; }
   #action:empty { display: none; }
   #action.FOLD { --act: var(--bad); } #action.CALL, #action.CHECK { --act: var(--warn); }
   #action.RAISE, #action.BET, #action.ALLIN { --act: var(--good); }
@@ -195,7 +196,7 @@ function render({state: s, settings, frameAt: f, now}) {
   lastState = s;
   const ready = s.status === 'ready';
   $('turn').style.display = s.heroTurn ? 'block' : 'none';
-  $('action').textContent = ready ? s.headline : ''; $('action').className = ready ? s.action.replace('-', '') : '';
+  $('action').textContent = ready ? s.headline : ''; if (ready && s.exploit) { const chip = document.createElement('span'); chip.className = 'chip'; chip.textContent = s.exploit.chip; chip.title = 'Adjusted for this opponent\'s counted habits'; $('action').append(chip); } $('action').className = ready ? s.action.replace('-', '') : '';
   $('folded').style.display = s.status === 'folded' ? 'block' : 'none';
   $('folded').innerHTML = s.status === 'folded' ? foldedHtml(s) : '';
   $('msg').textContent = ready || (s.status === 'folded' && s.equity !== undefined) ? '' : s.message || '';
