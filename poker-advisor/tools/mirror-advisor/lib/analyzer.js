@@ -179,18 +179,22 @@ class Analyzer {
 
   spotFor({cards, amounts, seats, actions, heroTurn, notes, size, folded}) {
     const acts = actions && this.applyOverrides(seats, actions);
-    const {profile, notes: readNotes} = this.opponentRead(seats, acts);
+    const {profile, notes: readNotes, reads} = this.opponentRead(seats, acts);
     if (folded) return buildFoldedSpot(cards, amounts, seats, {...this.settings, profile, profileNotes: readNotes}, acts, size);
-    return buildSpot(cards, amounts, seats, {...this.settings, profile, profileNotes: readNotes, heroTurn, notes, handSet: this.overrides.length > 0}, acts, size);
+    const spot = buildSpot(cards, amounts, seats, {...this.settings, profile, profileNotes: readNotes, heroTurn, notes, handSet: this.overrides.length > 0}, acts, size);
+    if (spot.status === 'ready') spot.reads = reads;
+    return spot;
   }
 
   /** The profile to advise against: a read of the opponents still in the hand when they have enough hands counted, else the setting. */
   opponentRead(seats, actions) {
-    if (!this.profiler || !actions) return {profile: this.settings.profile, notes: []};
+    if (!this.profiler || !actions) return {profile: this.settings.profile, notes: [], reads: []};
     const stats = this.profiler.statsAt(seats.filter((s) => !s.hero));
     const villains = seats.filter((s) => !s.hero).map((s, n) => ({n: n + 1, s, stats: stats[n]}));
     const live = villains.filter(({s}) => { const a = actions[seats.indexOf(s)]; return a && a.action !== 'fold'; });
-    return profileForSpot(live.map((v) => ({stats: v.stats, label: v.stats?.name || `Player ${v.n}`})), this.settings.profile);
+    const spot = profileForSpot(live.map((v) => ({stats: v.stats, label: v.stats?.name || `Player ${v.n}`})), this.settings.profile);
+    const reads = live.map(({s, stats}) => ({stats, action: actions[seats.indexOf(s)].action, amount: actions[seats.indexOf(s)].amount || 0}));
+    return {...spot, reads};
   }
 
   /** What the overlay shows about each opponent (left to right, like "Player n"): counted habits, or null for a new seat. */

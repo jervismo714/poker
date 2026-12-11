@@ -212,7 +212,7 @@ test('Analyzer: profiling feeds advice only after enough hands, and wiping goes 
   const {profile, notes} = analyzer.opponentRead(seats, [null, {action: 'in', amount: 0, certainty: 'read'}]);
   assert.strictEqual(typeof profile, 'object');
   assert.ok(profile.call > C.PROFILES.normal.call && notes.length === 1, JSON.stringify(profile));
-  assert.deepStrictEqual(analyzer.opponentRead(seats, [null, {action: 'fold', amount: 0, certainty: 'read'}]), {profile: 'normal', notes: []}, 'folded: not in the pot');
+  assert.deepStrictEqual(analyzer.opponentRead(seats, [null, {action: 'fold', amount: 0, certainty: 'read'}]), {profile: 'normal', notes: [], reads: []}, 'folded: not in the pot');
   analyzer.wipeProfiles();
   assert.strictEqual(analyzer.opponentRead(seats, [null, {action: 'in', amount: 0, certainty: 'read'}]).profile, 'normal');
   assert.ok(opps.length);

@@ -3,6 +3,7 @@
 const C = require('../../../src/core.js');
 const Table = require('../../../src/table.js');
 const Seats = require('../../../src/seats.js');
+const {applyExploit} = require('./exploit.js');
 
 const POSITIONS = ['UTG', 'UTG+1', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB'];
 const PROFILES = Object.keys(C.PROFILES);
@@ -159,17 +160,23 @@ function foldedEquity({hole, board, opponents, pot, profile}, {iterations = 5000
   return {equity, stderr, pct, share: pot === null ? null : equity * pot, hand: C.describeHand(hole, board)};
 }
 
-/** Runs the advisor's rules + Monte Carlo on a 'ready' spot. */
+/** Runs the advisor's rules + Monte Carlo on a 'ready' spot, then the exploit layer (`exploit`: {kind, chip} when it changed the pick). */
 function advise(spot, {iterations = 5000} = {}) {
   const inp = {...spot.inp, iterations};
   if (spot.kind === 'preflop') {
     const chart = C.preflopAdvice(inp);
-    const res = C.reconcilePreflop(inp, chart, C.preflopEVs(inp, chart)); // same headline as the web page
-    return {res, notes: C.preflopEquityNotes(inp), evs: C.preflopEVs(inp, res)};
+    const base = C.reconcilePreflop(inp, chart, C.preflopEVs(inp, chart)); // same headline as the web page
+    const ex = applyExploit(spot, base);
+    const res = ex ? ex.res : base;
+    return {res, notes: C.preflopEquityNotes(inp), evs: C.preflopEVs(inp, res), exploit: ex && chipOf(ex.kind)};
   }
-  const res = C.postflopAdvice(inp);
-  return {res, notes: [], evs: C.postflopEVs(inp, res)};
+  const base = C.postflopAdvice(inp);
+  const ex = applyExploit(spot, base);
+  const res = ex ? ex.res : base;
+  return {res, notes: [], evs: C.postflopEVs(inp, res), exploit: ex && chipOf(ex.kind)};
 }
+
+const chipOf = (kind) => ({kind, chip: `+ vs ${kind}`});
 
 /** Plain summary for the overlay and the terminal. */
 function summarize(spot, advice) {
@@ -181,10 +188,10 @@ function summarize(spot, advice) {
     };
   }
   if (spot.status !== 'ready') return {status: spot.status, message: spot.reason, shown: spot.shown || null, heroTurn: Boolean(spot.heroTurn)};
-  const {res, notes, evs} = advice;
+  const {res, notes, evs, exploit} = advice;
   return {
     status: 'ready', street: spot.kind, shown: spot.shown, assumptions: spot.assumptions, position: spot.position || null,
-    action: res.action, headline: res.headline, opponents: spot.opponents || [], heroTurn: Boolean(spot.heroTurn),
+    action: res.action, headline: res.headline, exploit: exploit || null, opponents: spot.opponents || [], heroTurn: Boolean(spot.heroTurn),
     why: Array.isArray(res.why) ? res.why : [res.why].filter(Boolean),
     notes, ev: evs ? evs.rows.map((r) => ({label: r.label, bb: +(r.ev).toFixed(2), best: r.key === evs.baseline})) : [],
     sizes: evs && evs.sizes ? evs.sizes.map((r) => ({label: r.label, tag: r.tag, bb: +r.ev.toFixed(2), advised: !!r.advised})) : [],
