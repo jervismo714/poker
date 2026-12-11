@@ -6,6 +6,7 @@
 - Install and test: `pip install -e ".[dev]"`, `python -m pytest`.
 - No convergence guarantee in 3+ player games; do not claim one in PRs or dashboards.
 - Train: `python -m multiway_cfr.train --players 3 --minutes N --workers W --out runs/blueprint3.pkl` (resumable). `cloud/run_training.sh` does this on a fresh Linux VM.
+- Exploit the rules + EV bot: `python -m multiway_cfr.exploit --champion champion.pkl --workdir DIR` (restricted Nash response, scored hourly; its history is the purple line on the dashboard chart).
 - Dashboard: `scripts/monitor.py` writes `runs/dashboard.html`.
 
 - Warm start from the advisor's rules + EV model: `docs/warm-start.md` (`train.py --warm-start`, `scripts/warm_curve.py`).
