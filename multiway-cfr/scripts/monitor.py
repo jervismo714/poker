@@ -1153,8 +1153,8 @@ def render_static(out: Path, entries_out: Path | None = None, stats_out: Path | 
             from multiway_cfr.exploit import other_histories
             for name in other_histories(release):
                 others[name] = fetch_history(release, Path(work), name=name)
-        except (GitHubError, OSError, ValueError):
-            pass
+        except Exception as exc:  # a side run must never stop the page from publishing
+            print(f"other runs not shown: {exc!r}", file=sys.stderr)
     now = time.time()
     body = machines_tab(entries, [], now, "")
     try:

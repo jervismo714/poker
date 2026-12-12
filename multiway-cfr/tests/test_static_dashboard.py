@@ -106,7 +106,7 @@ def test_static_page_reads_the_nine_seat_history_from_the_release(monitor, monke
     monkeypatch.setattr(workflow, "ledger_snapshot", lambda release, workdir: fake_entries())
     asked = []
 
-    def history(release, workdir, players=3):
+    def history(release, workdir, players=3, name=None):
         asked.append(players)
         return nine_scores() if players == 9 else []
 
