@@ -24,4 +24,4 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python multiway-cfr/cotrain.py --repo "$GITHUB_REPOSITORY" merge
+      - run: python multiway-cfr/cotrain.py merge --repo "$GITHUB_REPOSITORY"

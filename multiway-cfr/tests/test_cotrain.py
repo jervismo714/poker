@@ -298,6 +298,18 @@ def test_bare_options_mean_run():
     assert (args.command, args.minutes) == ("run", 60)
 
 
+def test_common_options_before_command():
+    """The cotrain-merge workflow once called ``--repo X merge``, which argparse rejected."""
+    from multiway_cfr.cotrain.__main__ import build_parser, with_default_command
+    parser = build_parser(Path("."))
+    args = parser.parse_args(with_default_command(["--repo", "a/b", "merge", "--dry-run"]))
+    assert (args.command, args.repo, args.dry_run) == ("merge", "a/b", True)
+    args = parser.parse_args(with_default_command(["--repo=a/b", "--workdir", "w", "status"]))
+    assert (args.command, args.repo, args.workdir) == ("status", "a/b", Path("w"))
+    args = parser.parse_args(with_default_command(["--repo", "a/b", "--minutes", "5"]))
+    assert (args.command, args.repo, args.minutes) == ("run", "a/b", 5)
+
+
 def _final_iteration(release, work, version, tmp_path):
     final = tmp_path / f"final{version}.ckpt"
     store.unpack(workflow._fetch(release, release.assets(), store.base_name(version), work), final)

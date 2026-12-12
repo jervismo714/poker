@@ -69,11 +69,23 @@ def build_parser(default_workdir: Path) -> argparse.ArgumentParser:
     return parser
 
 
+COMMON_OPTIONS = ("--repo", "--workdir")
+
+
 def with_default_command(argv: list[str]) -> list[str]:
-    """``python cotrain.py --minutes 60`` means ``run --minutes 60``."""
+    """``python cotrain.py --minutes 60`` means ``run --minutes 60``.
+
+    ``--repo``/``--workdir`` may also come before the command
+    (``--repo OWNER/NAME merge``); they are moved after it, where the subcommand parsers read them.
+    """
     if argv and argv[0] in ("-h", "--help"):
         return argv
-    return argv if argv and argv[0] in COMMANDS else ["run", *argv]
+    i = 0
+    while i < len(argv) and argv[i].split("=", 1)[0] in COMMON_OPTIONS:
+        i += 1 if "=" in argv[i] else 2
+    if i < len(argv) and argv[i] in COMMANDS:
+        return [argv[i], *argv[:i], *argv[i + 1:]]
+    return ["run", *argv]
 
 
 def main(argv: list[str] | None = None, default_workdir: Path = Path(".cotrain")) -> None:
