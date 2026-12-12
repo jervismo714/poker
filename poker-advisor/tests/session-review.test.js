@@ -1,0 +1,178 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const {decodePng} = require('./png.js');
+const {prepareFrame} = require('../tools/mirror-advisor/lib/frame.js');
+const {Analyzer} = require('../tools/mirror-advisor/lib/analyzer.js');
+const {HandRecorder, attachRecorder} = require('../tools/mirror-advisor/lib/recorder.js');
+const {reviewSession, heroAction, netOf, parseLog} = require('../tools/session-review/review.js');
+const {htmlReport, textSummary} = require('../tools/session-review/render.js');
+
+const c = (s) => (s === '?' ? {rank: null, suit: null} : s.length === 1 ? {rank: s, suit: null} : {rank: s[0], suit: s[1]});
+const cards = (s) => (s ? s.split(' ').map(c) : []);
+
+/** A stand-in for the analyzer after one frame: what it read and what it last advised. */
+function fakeFrame({hand, hole = 'As Kd', board = '', stack = 100, pot = 1.5, heroBet = 0, oppBets = [0, 0], folded = false, state = {}}) {
+  const seats = [{hero: true, bet: heroBet, x: 0.5, y: 0.85, hasCards: true}, ...oppBets.map((b, i) => ({hero: false, bet: b, x: 0.2 + 0.6 * i, y: 0.4, hasCards: true, plate: {}}))];
+  return {
+    tracker: {hands: hand},
+    read: {cards: {hole: cards(hole), board: cards(board)}, amounts: {hero: {value: stack, unit: 'BB'}, pot: {value: pot, unit: 'BB'}}, seats, actions: seats.map((s) => (s.hero ? null : {action: 'in'})), folded},
+    state,
+  };
+}
+
+function record(frames, opts = {}) {
+  const lines = [];
+  let t = 1000;
+  const rec = new HandRecorder({write: (l) => lines.push(l), now: () => (t += 1000), ...opts});
+  for (const f of frames) rec.frame(f, {});
+  rec.flush();
+  return lines;
+}
+
+test('recorder writes one line per hand and fills a board card from the frames that read it', () => {
+  const lines = record([
+    fakeFrame({hand: 1, stack: 99, heroBet: 1, pot: 1.5, state: {status: 'ready', street: 'preflop', heroTurn: true, action: 'RAISE', headline: 'Raise to 3', position: {name: 'BB', fromButton: true}, ev: []}}),
+    fakeFrame({hand: 1, stack: 97, heroBet: 3, oppBets: [2.5, 0]}),
+    fakeFrame({hand: 1, stack: 97, board: '2d ? 5c', pot: 7}),            // flop card 2 not read on this frame
+    fakeFrame({hand: 1, stack: 97, board: '2d 9h 5c', pot: 7}),           // ...but read on this one
+    fakeFrame({hand: 2, hole: 'Qs Qc', stack: 104}),
+  ]);
+  assert.strictEqual(lines.length, 2);
+  const h = JSON.parse(lines[0]);
+  assert.strictEqual(h.hole.card, 'AsKd');
+  assert.deepStrictEqual(h.board.map((b) => b.card), ['2d', '9h', '5c']);
+  assert.strictEqual(h.board[1].of, 1);
+  assert.strictEqual(h.startStack, 100);       // 99 behind + 1 posted
+  assert.strictEqual(h.streets[0].raised, true);
+  assert.strictEqual(h.streets[0].advice.action, 'RAISE');
+  assert.deepStrictEqual(h.position, {name: 'BB', fromButton: true});
+  assert.strictEqual(JSON.parse(lines[1]).startStack, 104);
+});
+
+test('a board slot that never read stays empty, and the review marks the hand incomplete', () => {
+  const lines = record([
+    fakeFrame({hand: 1, stack: 100}),
+    fakeFrame({hand: 1, stack: 100, board: '? 7h Jc'}),
+    fakeFrame({hand: 2, stack: 100}),
+  ]);
+  const review = reviewSession(lines.join('\n'));
+  const r = review.hands[0];
+  assert.deepStrictEqual(r.board, [null, '7h', 'Jc']);
+  assert.strictEqual(r.incomplete, true);
+  assert.deepStrictEqual(r.missing, [1]);
+  assert.strictEqual(review.summary.incomplete, 1);
+  assert.match(htmlReport(review, 'x.jsonl'), /card 1 not read/);
+});
+
+test('recorder never writes a hand with no cards read, and never throws into the advice loop', () => {
+  assert.deepStrictEqual(record([{tracker: {hands: 1}, read: null, state: {}}]), []);
+  const rec = new HandRecorder({write: () => { throw new Error('disk full'); }});
+  assert.doesNotThrow(() => { rec.frame(fakeFrame({hand: 1}), {}); rec.frame({tracker: {hands: 2}, read: {}}, {}); rec.flush(); });
+});
+
+test('showdown cards are read once per seat and stored without names', () => {
+  let calls = 0;
+  const lines = record([
+    fakeFrame({hand: 1, board: '2d 9h 5c Ts 3s', oppBets: [0, 0]}),
+    {...fakeFrame({hand: 1, board: '2d 9h 5c Ts 3s'}), read: {...fakeFrame({hand: 1, board: '2d 9h 5c Ts 3s'}).read, seats: [{hero: true, bet: 0}, {hero: false, hasCards: false, x: 0.2, y: 0.4, plate: {}, name: {image: 'x'}}]}},
+    {...fakeFrame({hand: 1, board: '2d 9h 5c Ts 3s'}), read: {...fakeFrame({hand: 1, board: '2d 9h 5c Ts 3s'}).read, seats: [{hero: true, bet: 0}, {hero: false, hasCards: false, x: 0.2, y: 0.4, plate: {}}]}},
+  ], {readReveal: () => { calls++; return 'QhQd'; }});
+  const h = JSON.parse(lines[0]);
+  assert.deepStrictEqual(h.shown, [{seat: 1, cards: 'QhQd'}]);
+  assert.strictEqual(calls, 1);
+  assert.ok(!/name|image/.test(lines[0]));
+});
+
+/** A hand record as the recorder writes it, with defaults. */
+const hand = (o = {}) => ({
+  v: 1, hand: 1, t0: 0, t1: 1000, frames: 10, hole: {card: 'AsKd', n: 5, of: 5}, board: [], boardSeen: 0, street: 0, unit: 'BB',
+  startStack: 100, lastStack: 100, pot: 10, players: 6, position: {name: 'CO', fromButton: true}, folded: null, allIn: null,
+  streets: [0, 1, 2, 3].map(() => ({bet: 0, raised: false, faced: 0, advice: null})), shown: [], ...o,
+});
+
+test('net result is the next hand\'s starting stack minus this one\'s, and refuses impossible jumps', () => {
+  const hs = [hand({startStack: 100, t1: 1000}), hand({startStack: 92, t0: 2000, pot: 3}), hand({startStack: 300, t0: 3000})];
+  assert.strictEqual(netOf(hs, 0).net, -8);
+  assert.strictEqual(netOf(hs, 1).net, null);                // +208 with a 3 BB pot: a rebuy
+  assert.match(netOf(hs, 1).why, /rebuy/);
+  const last = netOf([hand({startStack: 100, lastStack: 106})], 0);
+  assert.strictEqual(last.net, 6);
+  assert.strictEqual(last.estimated, true);
+  const gap = netOf([hand({t1: 0}), hand({t0: 10 * 60 * 1000, startStack: 50})], 0);
+  assert.strictEqual(gap.estimated, true);                   // a long pause: not trusted across it
+});
+
+test('hero actions come from the chips in front, and differences from the advice are flagged', () => {
+  const streets = [
+    {bet: 3, raised: true, faced: 0, advice: {action: 'FOLD', headline: 'Fold'}},
+    {bet: 0, raised: false, faced: 5, advice: {action: 'CALL', headline: 'Call 5'}},
+    {bet: 0, raised: false, faced: 0, advice: null},
+    {bet: 0, raised: false, faced: 0, advice: null},
+  ];
+  const h = hand({streets, street: 1, folded: 1, board: [{card: '2d'}, {card: '9h'}, {card: '5c'}], boardSeen: 3, startStack: 100, lastStack: 97});
+  assert.strictEqual(heroAction(h, 0), 'RAISE');
+  assert.strictEqual(heroAction(h, 1), 'FOLD');
+  const review = reviewSession([h, hand({t0: 2000, startStack: 97, lastStack: 97})].map((x) => JSON.stringify(x)).join('\n'));
+  const r = review.hands[0];
+  assert.deepStrictEqual(r.streets.map((s) => [s.street, s.did, s.advised, s.differs]), [['preflop', 'RAISE', 'FOLD', true], ['flop', 'FOLD', 'CALL', true]]);
+  assert.strictEqual(r.vpip, true);
+  assert.strictEqual(r.pfr, true);
+  assert.strictEqual(review.summary.differs.length, 1);
+  assert.strictEqual(review.summary.net, -3);
+});
+
+test('a big blind that only checks is not counted as VPIP; a check is told from a call', () => {
+  const streets = [{bet: 1, raised: false, faced: 0, advice: null}, {bet: 0, raised: false, faced: 0, advice: null}, {bet: 0, raised: false, faced: 0, advice: null}, {bet: 0, raised: false, faced: 0, advice: null}];
+  const h = hand({position: {name: 'BB', fromButton: true}, streets, street: 2, boardSeen: 4});
+  assert.strictEqual(reviewSession(JSON.stringify(h)).hands[0].vpip, false);
+  assert.strictEqual(heroAction(h, 0), 'CHECK');
+  assert.strictEqual(heroAction(h, 1), 'CHECK');
+});
+
+test('session summary: bb/100, positions, showdown losses with the cards that won', () => {
+  const hs = [
+    hand({startStack: 100, t0: 0, t1: 10, shown: [{seat: 2, cards: 'QhQd'}], street: 3, boardSeen: 5, board: ['2d', '9h', '5c', 'Ts', '3s'].map((x) => ({card: x})), pot: 60}),
+    hand({startStack: 70, t0: 20, t1: 30, position: {name: 'BTN', fromButton: true}, pot: 20}),
+    hand({startStack: 80, t0: 40, t1: 50}),
+  ];
+  const review = reviewSession(hs.map((x) => JSON.stringify(x)).join('\n') + '\nnot json\n');
+  const s = review.summary;
+  assert.strictEqual(review.skipped, 1);
+  assert.strictEqual(s.net, -20);                            // -30, then +10
+  assert.strictEqual(s.counted, 2);                          // the last hand's +20 exceeds its 10 BB pot: not counted
+  assert.strictEqual(s.bb100, -1000);
+  assert.strictEqual(s.showdownLosses.length, 1);
+  assert.strictEqual(s.showdownLosses[0].shown[0].cards, 'QhQd');
+  assert.strictEqual(s.byPosition.BTN.hands, 1);
+  assert.match(textSummary(review, 'x.jsonl'), /Lost at showdown: #1 As Kd vs Qh Qd/);
+  assert.match(htmlReport(review, 'x.jsonl'), /lost to/);
+});
+
+test('report escapes anything odd in the log', () => {
+  const h = hand({position: {name: '<script>', fromButton: false}});
+  const html = htmlReport(reviewSession(JSON.stringify(h)), '<b>');
+  assert.strictEqual(html.split('<script>').length, 2); // the page's own script only
+  assert.match(html, /&lt;script&gt;/);
+  assert.deepStrictEqual(parseLog('{"v":2}\n').hands, []);
+});
+
+test('attached to a real analyzer, the recorder logs a hand read from a mirrored ClubGG frame and leaves its advice alone', () => {
+  const img = prepareFrame(decodePng(path.join(__dirname, 'fixtures', 'mirror-clubgg-KsTc-2d5h5c-flop.png')), {trimTop: 0});
+  const plain = new Analyzer({iterations: 200});
+  plain.analyze(img);
+  const expected = plain.analyze(img) || plain.state;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'review-'));
+  const analyzer = new Analyzer({iterations: 200});
+  const {file, recorder} = attachRecorder(analyzer, {dir});
+  analyzer.analyze(img);
+  const got = analyzer.analyze(img) || analyzer.state;
+  assert.deepStrictEqual({...got, at: 0, live: null, ev: null, sizes: null}, {...expected, at: 0, live: null, ev: null, sizes: null});
+  recorder.flush();
+  const h = JSON.parse(fs.readFileSync(file, 'utf8').trim());
+  assert.strictEqual(h.hole.card, 'KsTc');
+  assert.deepStrictEqual(h.board.map((b) => b && b.card), ['2d', '5h', '5c']);
+  fs.rmSync(dir, {recursive: true, force: true});
+});

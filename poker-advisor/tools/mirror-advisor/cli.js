@@ -16,6 +16,7 @@ const {ProfileStore} = require('./lib/profile-store.js');
 const {recognizeName} = require('./lib/ocr.js');
 const {onShutdown} = require('./lib/shutdown.js');
 const {loadBot} = require('./lib/bot.js');
+const {attachRecorder, defaultDir} = require('./lib/recorder.js');
 
 const HELP = `Usage: node tools/mirror-advisor/cli.js [options]
   --window TEXT     mirrored window to read: part of the app or window name (default: auto-detect QuickTime / AirPlay)
@@ -35,13 +36,15 @@ const HELP = `Usage: node tools/mirror-advisor/cli.js [options]
   --profile-hours N forget an opponent after N hours without seeing them (default 4)
   --keep-profiles   keep the opponent notes file when this program ends (default: deleted on exit)
   --profile-file F  where the opponent notes are kept (default: a file in the system temp folder)
+  --session-dir DIR where the session log for review after play goes (default ~/poker-sessions; one small text line per hand)
+  --no-session-log  do not write the session log
 `;
 
 function parseArgs(argv) {
   const opts = {interval: 250, trimTop: 0, port: 8765, position: 'BTN', profile: 'normal'};
-  const flags = {'--list': 'list', '--open': 'open', '--no-profiling': 'noProfiling', '--no-bot': 'noBot', '--no-name-ocr': 'noNameOcr', '--keep-profiles': 'keepProfiles', '--help': 'help', '-h': 'help'};
+  const flags = {'--list': 'list', '--open': 'open', '--no-profiling': 'noProfiling', '--no-bot': 'noBot', '--no-name-ocr': 'noNameOcr', '--keep-profiles': 'keepProfiles', '--no-session-log': 'noSessionLog', '--help': 'help', '-h': 'help'};
   const values = {'--window': 'window', '--image': 'image', '--interval': 'interval', '--trim-top': 'trimTop',
-    '--position': 'position', '--profile': 'profile', '--bb': 'bb', '--port': 'port', '--save-frames': 'saveFrames', '--profile-hours': 'profileHours', '--profile-file': 'profileFile'};
+    '--position': 'position', '--profile': 'profile', '--bb': 'bb', '--port': 'port', '--save-frames': 'saveFrames', '--profile-hours': 'profileHours', '--profile-file': 'profileFile', '--session-dir': 'sessionDir'};
   for (let i = 0; i < argv.length; i++) {
     if (flags[argv[i]]) opts[flags[argv[i]]] = true;
     else if (values[argv[i]]) {
@@ -99,6 +102,11 @@ async function runLive(opts) {
   const {url} = started;
   broadcast = started.broadcast;
   console.log(`Overlay: ${url}`);
+  if (!opts.noSessionLog) {
+    const {file, recorder} = attachRecorder(analyzer, {dir: opts.sessionDir || defaultDir()});
+    onShutdown(() => recorder.flush());
+    console.log(`Session log (for review after play): ${file}`);
+  }
   if (opts.open) execFile('open', ['-na', 'Google Chrome', '--args', `--app=${url}`, '--window-size=780,560'], () => execFile('open', [url], () => {}));
   if (opts.saveFrames) fs.mkdirSync(opts.saveFrames, {recursive: true});
   let saved = 0;
