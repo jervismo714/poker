@@ -171,7 +171,7 @@ def choose(member, state, player: int, group: str, bucket: int, n: int, table: N
         row = anchor.rows.get(group, {}).get(bucket)
         probs = row if row is not None and len(row) == n else equity_policy(state, player)
     else:
-        off = table.find(group, bucket)
+        off = table.find(group, bucket, n)
         if off < 0 or off + n > len(member.probs):
             member.misses += 1
             return None

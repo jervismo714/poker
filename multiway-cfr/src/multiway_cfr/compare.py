@@ -17,7 +17,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 
 from .adversaries import Attacker, match_offtree_policy
-from .agent import StrategyAgent, pot_odds_action
+from .agent import StrategyAgent, lookup, pot_odds_action
 from .bots import Policy, standard_bots
 from .evaluate import match
 from .game import ALL_IN, CALL, FOLD, Config, State
@@ -140,8 +140,8 @@ class Disagreement:
 def trained_headline(agent: StrategyAgent, state: State, player: int) -> tuple[str, dict[str, float] | None]:
     """The trained bot's most likely action and its whole mix (``None`` when it has no strategy here)."""
     actions = state.legal_actions()
-    probs = agent.strategy.get(state.infoset(player))
-    if probs is None or len(probs) != len(actions):
+    probs = lookup(agent.strategy, state.infoset(player), len(actions))
+    if probs is None:
         return pot_odds_action(state, player), None
     best = max(range(len(actions)), key=probs.__getitem__)
     return actions[best], dict(zip(actions, probs))

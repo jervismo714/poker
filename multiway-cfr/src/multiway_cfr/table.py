@@ -33,6 +33,7 @@ PACKED_FORMAT = 2
 BUCKET_BITS = 12
 MAX_BUCKET = (1 << BUCKET_BITS) - 1
 MAX_ACTIONS = 255
+ALIAS = "#"  # "<seat>:<history>#<n>": the same history with another action count (see ``resolve``)
 _MULT = 0x9E3779B97F4A7C15
 _MASK64 = (1 << 64) - 1
 _MAX_OFFSET = (1 << 32) - 1
@@ -137,21 +138,30 @@ class NodeTable(MutableMapping):
             i = (i + 1) & mask
 
     # --- fast path ------------------------------------------------------------------------
+    def resolve(self, group: str, n_actions: int) -> str:
+        """The group that holds ``group``'s infosets when ``n_actions`` actions are offered.
+
+        A history's action count can change when the betting tree does (the 3bb open moved later pots, so a
+        river all-in can appear or vanish at the same labels). The table keeps the old nodes and learns the new
+        count under ``group#n`` instead of refusing to resume."""
+        gid = self.groups.get(group)
+        return group if gid is None or self.group_actions[gid] == n_actions else f"{group}{ALIAS}{n_actions}"
+
     def locate(self, group: str, bucket: int, n_actions: int) -> tuple[int, int]:
         """``(node id, offset)`` of an infoset, creating it (zeroed) if new."""
+        group = self.resolve(group, n_actions)
         gid = self.groups.get(group)
         if gid is None:
             gid = self._new_group(group, n_actions)
-        elif self.group_actions[gid] != n_actions:
-            raise ValueError(f"infoset group {group!r} has {self.group_actions[gid]} actions "
-                             f"but {n_actions} were offered")
         if not 0 <= bucket <= MAX_BUCKET:
             raise ValueError(f"bucket {bucket} out of range")
         node = gid << BUCKET_BITS | bucket
         return node, self._offset(node, n_actions)
 
-    def find(self, group: str, bucket: int) -> int:
-        """Offset of an existing infoset, or -1 (never creates)."""
+    def find(self, group: str, bucket: int, n_actions: int | None = None) -> int:
+        """Offset of an existing infoset, or -1 (never creates); with ``n_actions``, the one with that many actions."""
+        if n_actions is not None:
+            group = self.resolve(group, n_actions)
         gid = self.groups.get(group)
         return -1 if gid is None else self._find(gid << BUCKET_BITS | bucket)
 
@@ -273,7 +283,11 @@ class NodeTable(MutableMapping):
     def __setitem__(self, key: str, value) -> None:
         regrets, sums = (value.regret_sum, value.strategy_sum) if isinstance(value, NodeView) else value
         seat, bucket, history = key.split(":", 2)
-        _, off = self.locate(f"{seat}:{history}", int(bucket), len(regrets))
+        group = f"{seat}:{history}"
+        gid = self.groups.get(group)
+        if gid is not None and self.group_actions[gid] != len(regrets):  # a key names one row: never an alias
+            raise ValueError(f"infoset group {group!r} has {self.group_actions[gid]} actions, not {len(regrets)}")
+        _, off = self.locate(group, int(bucket), len(regrets))
         view = NodeView(self, off, len(regrets))
         view.regret_sum, view.strategy_sum = regrets, sums
 
