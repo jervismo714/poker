@@ -3,7 +3,6 @@
 import importlib.util
 import json
 import time
-from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -34,27 +33,6 @@ def doc(age_minutes: float = 1.0) -> dict:
         "host_history": [{"at": now - 600 + i * 300, "cpu_percent": 90.0, "memory_used_gb": 12.0, "swap_used_gb": 0.0}
                          for i in range(3)],
     }
-
-
-def test_overview_shows_strength_and_host(monitor):
-    page = monitor.overview_tab(doc(), time.time())
-    assert "Older composite index" in page and "91 %" in page and "12.3 GB" in page and "v3" in page
-    assert "out of date" not in page
-
-
-def test_shared_bot_tile_says_when_the_bot_last_changed(monitor):
-    d = doc()
-    d["pool"] = {**d.get("pool", {}), "version": 3, "iterations": 5_000_000, "created": "2026-12-09T13:00:00+00:00"}
-    now = datetime.fromisoformat("2026-12-09T13:30:00+00:00").timestamp()
-    assert "updated 14:00 Paris · 21:00 Singapore (30 min ago)" in monitor.overview_tab(d, now)
-
-
-def test_overview_warns_when_publisher_went_quiet(monitor):
-    assert "out of date" in monitor.overview_tab(doc(age_minutes=120), time.time())
-
-
-def test_overview_without_stats_explains_how_to_start(monitor):
-    assert "cotrain.py stats" in monitor.overview_tab(None, time.time())
 
 
 def test_host_sample_is_sane_on_linux():
@@ -100,7 +78,7 @@ def test_static_page_includes_stats(monitor, monkeypatch, tmp_path):
     monkeypatch.setattr(stats, "fetch", lambda release, workdir: doc())
     out = tmp_path / "index.html"
     monitor.render_static(out, None, tmp_path / "stats.json")
-    assert "Older composite index" in out.read_text()
+    assert "電腦忙碌程度" in out.read_text() and "3人-共用-v3" in out.read_text()
     assert json.loads((tmp_path / "stats.json").read_text())["pool"]["version"] == 3
 
 
@@ -237,16 +215,6 @@ def test_slumbot_result_must_be_complete(tmp_path):
     assert stats.validate_slumbot({"at": 1, "bb100": 1}) is None and stats.validate_slumbot(None) is None
 
 
-def test_overview_shows_slumbot_age_and_anchor_rows(monitor):
-    d = doc()
-    d["slumbot"] = {"at": time.time() - 3 * 3600, "bb100": -62.0, "se": 20.0, "hands": 1000, "bot": "holdem v2"}
-    d["strength"]["tables"].append({"table": "vs anchor (v1)", "role": "anchor", "mean": 8.0, "se": 4.0, "hands": 400})
-    d["strength"]["anchor"] = {"version": 1, "source": "oldest shared version"}
-    page = monitor.overview_tab(d, time.time())
-    assert "Against Slumbot" in page and "-62" in page and "3 h 00 min ago" in page and "vs anchor (v1)" in page
-    assert "heads-up" in page
-
-
 def test_second_strategy_is_not_loaded_without_free_memory(monkeypatch, tmp_path):
     big = tmp_path / "old.pkl"
     big.write_bytes(b"x" * 1024)
@@ -269,23 +237,8 @@ def test_history_records_which_anchor_it_used(monkeypatch, tmp_path):
     assert stats.build(doc(), None, tmp_path, 10)["strength"]["history"][-1]["anchor_version"] == 1
 
 
-def test_skipped_anchor_is_explained_not_counted(monitor):
-    d = doc()
-    d["strength"]["tables"].append({"table": "vs anchor (v1)", "role": "anchor", "skipped": "low memory (1.0 GB free)"})
-    d["strength"]["anchor"] = {"version": 1, "source": "test"}
-    page = monitor.overview_tab(d, time.time())
-    assert "anchor was not played" in page and "skipped: low memory" in page and "stays comparable" not in page
-
-
 def test_index_ignores_anchor_results_from_another_anchor(monitor):
     row = {"mean": 0.0, "se": 1.0, "anchor_mean": 40.0, "anchor_se": 1.0, "anchor_version": 1}
     assert monitor.score_range(row, 1)[0] > monitor.score_range(row, 2)[0]
 
 
-def test_old_slumbot_result_is_marked_and_future_clock_has_no_negative_age(monitor):
-    d = doc()
-    d["slumbot"] = {"at": time.time() - 9 * 86400, "bb100": -62.0, "se": 20.0, "hands": 1000, "bot": "b"}
-    assert "OLD" in monitor.overview_tab(d, time.time())
-    d["slumbot"]["at"] = time.time() + 7200
-    page = monitor.overview_tab(d, time.time())
-    assert "-" not in monitor.ago(-150) and "OLD" not in page

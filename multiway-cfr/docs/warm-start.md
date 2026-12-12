@@ -15,7 +15,7 @@ replaces the shared champion, and nothing here touches the Oracle pool.
 - `train.py --warm-start ev-prior.json.gz [--prior-regret 30000] [--prior-strategy 150]`. Parallel workers that create the
   same infoset in one round each seed it and the merge adds them, so such a node's prior is up to `workers` times stronger.
 - `scripts/warm_curve.py` trains a warm and a cold stream in steps, scores each against the rules + EV model with
-  `tools/bot-vs-rules.js`, and writes `curve.json` (`--publish dashboard/warm-curve.json` feeds the dashboard tile).
+  `tools/bot-vs-rules.js`, and writes `curve.json` (`--publish dashboard/warm-curve.json` keeps a copy beside the dashboard; the page no longer draws it).
 
 ## Reading the numbers
 `bot minus rules` is bb/100 for the bot compared with the rules agent on the same deals; 0 means as good as the EV model.

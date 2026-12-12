@@ -45,7 +45,7 @@ that one's; `RUN_OFFSET` in `runs.py` lists them. Add a line there when starting
 
 ## Dashboard
 
-The dashboard shows one section per run, newest first, with older runs folded under "Earlier runs". Each
-section names the run, its start date and its main settings in a few words, and charts only that run's
-versions. The bot the trainer currently plays against (the last promoted version) is marked 冠軍. Side
-histories uploaded to the release (`exploitN-<name>-history.json`) get their own sections.
+The dashboard shows one card per table for its newest run (from every history of that table, side histories
+`exploitN-<name>-history.json` included), and folds every earlier run under 舊紀錄. Each card names the latest
+version, when the run started and its main settings, and charts only that run's versions. The bot the trainer
+currently plays against (the last promoted version) is marked 冠軍. See `docs/dashboard.md`.

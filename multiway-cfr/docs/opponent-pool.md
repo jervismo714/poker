@@ -25,7 +25,7 @@ players who play differently.
 - `--stats-deals N` (default 1000): each score also records how the bot plays
   at the rules + EV table (`playstats.py`): VPIP and PFR by position, 3-bet,
   fold to 3-bet, c-bet (heads-up and multiway), went to showdown, won at
-  showdown. The dashboard's 9-player card shows them with the rule-table scores.
+  showdown. The dashboard shows them under 佢點打？ on the table's card.
 - Promotion fix: `--promote` never fired because the field's score was v0's
   from the history, taken before the rules + EV code changed (#108) and at a
   different noise level; v12 (+23.6 ± 5.3) missed v0 (+11.8 ± 2.9) by 0.2 bb/100
