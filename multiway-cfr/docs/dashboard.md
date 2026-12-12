@@ -29,3 +29,18 @@ The page is written for someone who does not know what runs behind it, in plain 
 Dropped from the page in Dec 2026: the composite strength index, the 2 TAG and per-opponent self-play
 scores, the warm vs cold start curve, the CPU / memory / swap history charts and the service table. Their
 data is still published to the release.
+
+### Leak checks and the LAG score
+
+Every scored version also reports, at the rules + EV table (`playstats.observe`), four leak checks, shown as extra
+columns in the bot table for the AI row and every rule opponent:
+
+- **盲位 3-bet** (`blind_threebet`): re-raises from the small or big blind against one raise.
+- **被 3-bet 棄牌** (`fold_to_threebet`): folds after its own raise is re-raised.
+- **對半池注棄牌** (`fold_to_half_pot`): folds after the flop to one bet of about half the pot (a menu size of 40-60%).
+- **河牌詐唬** (`river_bluff`): river bets and raises made with a hand whose cards add nothing to the board (the same
+  hand class as the board alone, at most two pair), as a share of all its river bets and raises.
+
+These have no "common range" on the page, so they are never coloured. The trainer also scores each version against
+a table of LAG players (`lag_mean`, `--lag-deals`, default the mixed-table deals; 0 skips it), drawn as a third line
+in the run chart and a score box. The LAG score is reported only: it is not a run setting and does not start a run.

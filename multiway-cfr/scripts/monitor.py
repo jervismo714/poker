@@ -828,7 +828,7 @@ def score_box(who: str, mean: float, se: float, hands: int) -> str:
 
 def score_boxes(e: dict) -> str:
     boxes = [score_box("對規則機械人", e["mean"], e["se"], e.get("hands", 0))]
-    for key, who in (("tag", "對 TAG 機械人"), ("pool", "對混合枱")):
+    for key, who in (("tag", "對 TAG 機械人"), ("lag", "對 LAG 機械人"), ("pool", "對混合枱")):
         if isinstance(e.get(f"{key}_mean"), (int, float)) and isinstance(e.get(f"{key}_se"), (int, float)):
             boxes.append(score_box(who, e[f"{key}_mean"], e[f"{key}_se"], e.get(f"{key}_hands", 0)))
     return f'<div class="scores">{"".join(boxes)}</div>'
@@ -839,6 +839,8 @@ def run_chart(rows: list[dict], champion_label: str | None = None) -> str:
     series = [("mean", "se", "c0", "對規則機械人")]
     if any(isinstance(r.get("tag_mean"), (int, float)) for r in rows):
         series.append(("tag_mean", "tag_se", "c3", "對 TAG 機械人"))
+    if any(isinstance(r.get("lag_mean"), (int, float)) for r in rows):
+        series.append(("lag_mean", "lag_se", "c2", "對 LAG 機械人"))
     points = [(r, key, se, c, name) for key, se, c, name in series for r in rows
               if isinstance(r.get(key), (int, float)) and isinstance(r.get(se), (int, float))]
     if not points:
@@ -972,7 +974,10 @@ def computer_tiles(doc: dict | None, now: float) -> str:
 BOT_NAMES = {"rules": ("規則機械人", "建議工具用嗰套"), "tag": ("TAG 機械人", "緊兇"), "lag": ("LAG 機械人", "鬆兇"),
              "nit": ("Nit 機械人", "好縮"), "station": ("跟注站", "成日跟"), "raiser": ("狂加注機械人", "測試用")}
 BOT_COLUMNS = (("vpip", "VPIP"), ("pfr", "PFR"), ("won", "贏"), ("cbet", "C-Bet"),
-               ("threebet", "3-bet"), ("wtsd", "WT"), ("wsd", "WSD"))
+               ("threebet", "3-bet"), ("wtsd", "WT"), ("wsd", "WSD"),
+               # leak checks: no "common range" on these, so they are never coloured
+               ("blind_threebet", "盲位 3-bet"), ("fold_to_threebet", "被 3-bet 棄牌"),
+               ("fold_to_half_pot", "對半池注棄牌"), ("river_bluff", "河牌詐唬"))
 # Rough ranges for a solid human regular (bb/100 trackers' rule of thumb); short-handed play is much looser.
 NORMAL = {9: {"vpip": (18, 28), "pfr": (13, 22), "cbet": (50, 75), "threebet": (4, 10), "wtsd": (22, 32), "wsd": (47, 56)},
           7: {"vpip": (20, 30), "pfr": (15, 24), "cbet": (50, 75), "threebet": (5, 11), "wtsd": (22, 33), "wsd": (47, 56)},
@@ -1066,7 +1071,10 @@ def bots_section(tables: dict[int, list[dict]], bots_doc: dict | None) -> str:
     return ('<h2 class="group">每個 bot 點打？</h2>'
             '<p class="plain">同撲克 app 一樣嘅數字：每個 bot 輪流坐每個位，其他位都係規則機械人。'
             '有顏色嘅數字即係超出真人好玩家嘅常見範圍，通常就係漏洞所在。'
-            f'C-Bet、3-bet、WT、WSD 係「有機會做嗰陣做咗幾多次」。{when}</p>' + "".join(cards))
+            f'C-Bet、3-bet、WT、WSD 係「有機會做嗰陣做咗幾多次」。'
+            '盲位 3-bet：喺 SB 或 BB 面對一個加注時再加注；被 3-bet 棄牌：自己加注後被再加注時棄牌；'
+            '對半池注棄牌：翻牌後面對大約半池嘅注時棄牌；河牌詐唬：河牌落注或加注之中，手牌冇幫到公牌（最多兩對）嘅比例。'
+            f'呢四欄冇常見範圍，所以唔會有顏色。{when}</p>' + "".join(cards))
 
 
 WORDS = (
