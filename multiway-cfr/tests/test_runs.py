@@ -1,0 +1,114 @@
+from multiway_cfr import runs
+
+
+def legacy(version, **extra):
+    return {"series": "exploit9", "version": version, "at": 1.8e9 + version, "mean": 1.0, "se": 1.0, **extra}
+
+
+SETTINGS = {"players": 9, "base": "tag", "rules_share": 0.6, "tag_share": 0.4, "pool_share": 0.0, "promote": True,
+            "league": 0, "luck": 0, "bet_sizes": "default", "score_deals": 2500, "tag_deals": 10000, "pool_deals": 0,
+            "champion": "abc"}
+
+
+def nine_max_history():
+    old = [legacy(v) for v in range(10)]  # 11 Dec: rules + EV only
+    old += [legacy(v, tag_hands=2500) for v in range(10, 13)]  # TAG share 0.2 added: still the first run
+    old += [legacy(13, tag_hands=10000, bench="9p|2500|v2"), legacy(14, tag_hands=10000, bench="9p|2500|v2")]
+    return old
+
+
+def test_old_history_is_mapped_not_rewritten():
+    history = nine_max_history()
+    before = [dict(e) for e in history]
+    labels = [e["label"] for e in runs.assign(history, "exploit9-history.json")]
+    assert labels[:13] == [f"9人-R1-v{v}" for v in range(13)]
+    assert labels[13:] == ["9人-R2-v1", "9人-R2-v2"]
+    assert history == before
+
+
+def test_recorded_settings_continue_a_run_and_a_change_starts_the_next():
+    history = nine_max_history()
+    history.append({**legacy(15, tag_hands=10000, bench="9p|2500|v2"), "settings": SETTINGS})
+    history.append({**legacy(16, tag_hands=10000, bench="9p|2500|v2"), "settings": SETTINGS})
+    luck = {**SETTINGS, "luck": 200, "league": 4}
+    history.append({**legacy(17, tag_hands=10000, bench="9p|2500|v2|luck200"), "settings": luck})
+    history.append({**legacy(18, tag_hands=10000, bench="9p|2500|v2|luck200"), "settings": luck})
+    labels = [e["label"] for e in runs.assign(history)]
+    assert labels[13:] == ["9人-R2-v1", "9人-R2-v2", "9人-R2-v3", "9人-R2-v4", "9人-R3-v1", "9人-R3-v2"]
+    grouped = runs.runs(history)
+    assert [runs.run_name(g[0]) for g in grouped] == ["9人-R1", "9人-R2", "9人-R3"]
+    assert [len(g) for g in grouped] == [13, 4, 2]
+
+
+def test_a_new_history_counts_from_v1_and_a_side_history_starts_after_the_main_one():
+    fresh = [{"series": "exploit", "version": v, "settings": {**SETTINGS, "players": 3}} for v in range(3)]
+    assert [e["label"] for e in runs.assign(fresh)] == ["3人-R1-v1", "3人-R1-v2", "3人-R1-v3"]
+    side = [{"series": "exploit", "version": v} for v in range(3)]
+    assert [e["label"] for e in runs.assign(side, "exploit3-tag-history.json")] == ["3人-R2-v0", "3人-R2-v1", "3人-R2-v2"]
+
+
+def test_champion_is_the_last_promoted_version():
+    history = nine_max_history()
+    history[11]["promoted"] = True
+    assert runs.champion(history)["label"] == "9人-R1-v11"
+    assert runs.champion(nine_max_history()) is None
+
+
+def test_describe_and_shared_label():
+    words = runs.describe(SETTINGS)
+    assert "TAG 底層" in words and "TAG 40%" in words and "會升級" in words
+    assert runs.describe(None) == "未有記錄設定（舊版）"
+    assert "減運氣評分" in runs.describe({**SETTINGS, "luck": 200}) and "聯賽 4" in runs.describe({**SETTINGS, "league": 4})
+    assert runs.shared_label(34) == "3人-共用-v34"
+
+
+def load_monitor():
+    import importlib.util
+    from pathlib import Path
+    script = Path(__file__).resolve().parent.parent / "scripts" / "monitor.py"
+    spec = importlib.util.spec_from_file_location("monitor_runs", script)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_dashboard_has_one_section_per_run_and_marks_the_champion():
+    monitor = load_monitor()
+    history = nine_max_history()
+    history[11]["promoted"] = True
+    history.append({**legacy(15, tag_hands=10000, bench="9p|2500|v2"), "settings": SETTINGS})
+    page = monitor.nine_max_card(history, history[-1]["at"] + 60)
+    newest, earlier = page.split("Earlier 9人 runs")
+    assert "9人-R2 · started" in newest and "TAG 底層" in newest and "9人-R2-v3" in newest
+    assert "9人-R1 · started" in earlier and "未有記錄設定" in earlier
+    assert "冠軍: 9人-R1-v11" in earlier and "冠軍" not in newest
+    assert newest.count('class="end"') == 3 and earlier.count('class="end"') == 13  # each run on its own chart
+
+
+def test_side_histories_are_found_by_name():
+    from multiway_cfr.exploit import other_histories
+
+    class Release:
+        def assets(self):
+            return dict.fromkeys(["exploit-history.json", "exploit9-history.json", "exploit3-tag-history.json",
+                                  "exploit-strategy.pkl.xz", "stats.json"])
+
+    assert other_histories(Release()) == ["exploit3-tag-history.json"]
+
+
+def test_run_settings_name_the_bet_menu_and_the_champion(tmp_path):
+    import argparse
+
+    from multiway_cfr.exploit import run_settings
+    from multiway_cfr.game import Config, sized_config
+
+    champion = tmp_path / "champion.pkl"
+    champion.write_bytes(b"one")
+    args = argparse.Namespace(base="tag", rules_share=0.6, tag_share=0.4, pool_share=0.0, promote=True, league=4,
+                              luck_samples=200, score_deals=2500, champion=champion)
+    first = run_settings(args, Config(players=9), 10000, 0)
+    assert first["bet_sizes"] == "default" and first["league"] == 4 and first["base"] == "tag"
+    assert run_settings(args, sized_config(9, "wide"), 10000, 0)["bet_sizes"] == "wide"
+    assert run_settings(args, Config(players=3), 10000, 0)["base"] is None  # the base only plays at bigger tables
+    champion.write_bytes(b"two")
+    assert run_settings(args, Config(players=9), 10000, 0)["champion"] != first["champion"]
