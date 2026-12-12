@@ -21,6 +21,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+from multiway_cfr import runs  # noqa: E402
 from multiway_cfr.cotrain import ledger, strength_index  # noqa: E402
 
 RUNS = ROOT / "runs"
@@ -596,24 +597,25 @@ def edge_chart(history: list[dict], exploit: list[dict] | None = None) -> str:
     marks = ""
     for r, (px, py) in zip(rows, pts):
         color = "var(--c2)" if r["mean"] >= 0 else "var(--c1)"
-        tip = (f"v{r['version']}: {r['mean']:+.0f} ± {1.96 * r['se']:.0f} bb/100 (95% range), "
+        tip = (f"{runs.shared_label(r['version'])}: {r['mean']:+.0f} ± {1.96 * r['se']:.0f} bb/100 (95% range), "
                f"{r['hands']:,} deals each way, {both(r['at'], date=True)}")
         marks += (f'<line class="err" style="stroke:{color}" x1="{px:.1f}" x2="{px:.1f}" y1="{y(r["mean"] - 1.96 * r["se"]):.1f}" '
                   f'y2="{y(r["mean"] + 1.96 * r["se"]):.1f}"/>'
                   f'<circle class="end" style="fill:{color}" cx="{px:.1f}" cy="{py:.1f}"><title>{tip}</title></circle>')
     note = ""
     if extra:  # the bot trained directly against rules + EV: its own line, purple, so it is not read as a shared version
-        path = " ".join(f"{x(r['at']):.1f},{y(r['mean']):.1f}" for r in extra)
-        marks += f'<polyline points="{path}" style="stroke:var(--c3)"/>'
+        for run in sorted({r.get("run", 1) for r in extra}):  # one line per training run, never joined across runs
+            path = " ".join(f"{x(r['at']):.1f},{y(r['mean']):.1f}" for r in extra if r.get("run", 1) == run)
+            marks += f'<polyline points="{path}" style="stroke:var(--c3)"/>'
         for r in extra:
-            tip = (f"exploit v{r['version']}: {r['mean']:+.0f} ± {1.96 * r['se']:.0f} bb/100 (95% range), "
+            tip = (f"{r.get('label') or 'exploit v' + str(r['version'])}: {r['mean']:+.0f} ± {1.96 * r['se']:.0f} bb/100 (95% range), "
                    f"{r['iterations']:,} training hands, {both(r['at'], date=True)}")
             marks += (f'<line class="err" style="stroke:var(--c3)" x1="{x(r["at"]):.1f}" x2="{x(r["at"]):.1f}" '
                       f'y1="{y(r["mean"] - 1.96 * r["se"]):.1f}" y2="{y(r["mean"] + 1.96 * r["se"]):.1f}"/>'
                       f'<circle class="end" style="fill:var(--c3)" cx="{x(r["at"]):.1f}" cy="{y(r["mean"]):.1f}" r="4"><title>{tip}</title></circle>')
         last = extra[-1]
         note = (f' Purple is the new bot trained directly against rules + EV (v0 is its starting point): '
-                f'latest exploit v{last["version"]} {last["mean"]:+.0f} ± {1.96 * last["se"]:.0f} bb/100.')
+                f'latest {last.get("label") or "exploit v" + str(last["version"])} {last["mean"]:+.0f} ± {1.96 * last["se"]:.0f} bb/100.')
     days = sorted({datetime.fromtimestamp(r["at"], PARIS).date() for r in rows + extra})
     axis = (f'<text x="{left}" y="{h - 6}">{datetime.fromtimestamp(t0, PARIS):%b %d}</text>'
             + (f'<text x="{right}" y="{h - 6}" text-anchor="end">{datetime.fromtimestamp(t1, PARIS):%b %d}</text>' if len(days) > 1 else ""))
@@ -631,7 +633,8 @@ def headline_card(compare_doc: dict | None, workers: int | None = None, exploit:
     title = "Versus the rules + EV bot"
     trained = [h for h in exploit or [] if h.get("version") and "mean" in h]  # v0 is the untrained starting point
     if trained:
-        return exploit_headline(max(trained, key=lambda h: h["at"]), compare_doc, exploit)
+        labelled = runs.assign([h for h in exploit or [] if "mean" in h and "at" in h], "exploit-history.json")
+        return exploit_headline(max((h for h in labelled if h.get("version")), key=lambda h: h["at"]), compare_doc, labelled)
     head = (compare_doc or {}).get("head_to_head")
     how = f'<details class="how"><summary>How this is measured</summary><p>{strength_index.explain_headline()}</p></details>'
     if not head:
@@ -643,7 +646,7 @@ def headline_card(compare_doc: dict | None, workers: int | None = None, exploit:
     note = f" · trained with {workers} workers" if workers else ""
     return (f'<section><h2>{title}</h2><div class="verdict {kind}">{words}</div>'
             f'<p class="plain">Smaller losses are better. 0 means a tie; above 0 means the bot is winning.</p>'
-            f'<p class="empty"><small>{edge["mean"]:+.0f} ± {1.96 * edge["se"]:.0f} bb/100 (95% range) · shared bot v{compare_doc["version"]} · '
+            f'<p class="empty"><small>{edge["mean"]:+.0f} ± {1.96 * edge["se"]:.0f} bb/100 (95% range) · {runs.shared_label(compare_doc["version"])} · '
             f'{head["hands"]:,} deals each way{note}</small></p>{how}</section>{chart}')
 
 
@@ -651,12 +654,12 @@ def exploit_headline(latest: dict, compare_doc: dict | None, exploit: list[dict]
     """The headline once the bot trained directly against rules + EV has a score: it replaces the paused self-play bot."""
     words, kind = verdict(latest)
     old = (compare_doc or {}).get("head_to_head")
-    before = (f' The earlier self-play bot (v{compare_doc["version"]}, now paused) scored {old["edge"]["mean"]:+.0f}.' if old else "")
+    before = (f' The earlier self-play bot ({runs.shared_label(compare_doc["version"])}, now paused) scored {old["edge"]["mean"]:+.0f}.' if old else "")
     chart = edge_chart((compare_doc or {}).get("edge_history") or [], exploit)
     return (f'<section><h2>Versus the rules + EV bot</h2><div class="verdict {kind}">{words}</div>'
             f'<p class="plain">3-player table. This bot trained against rules + EV itself, so the number does not say '
             f'how it does against people.{before}</p>'
-            f'<p class="empty"><small>{latest["mean"]:+.0f} ± {1.96 * latest["se"]:.0f} bb/100 (95% range) · exploit v{latest["version"]} · '
+            f'<p class="empty"><small>{latest["mean"]:+.0f} ± {1.96 * latest["se"]:.0f} bb/100 (95% range) · {html.escape(latest.get("label") or "exploit v" + str(latest["version"]))} · '
             f'{latest["hands"]:,} deals each way · scored {both(latest["at"], date=True)}</small></p></section>{chart}')
 
 
@@ -680,7 +683,9 @@ def version_chart(rows: list[dict], title: str) -> str:
     highs = [r["mean"] + 1.96 * r["se"] for r in rows] + [0.0]
     pad = (max(highs) - min(lows)) * 0.1 or 1
     y0, y1 = min(lows) - pad, max(highs) + pad
-    v0, v1 = rows[0]["version"], rows[-1]["version"]
+    at = lambda r: r.get("run_version", r["version"])  # noqa: E731  (position within its run)
+    name = lambda r: r.get("label", f"v{r['version']}")  # noqa: E731
+    v0, v1 = at(rows[0]), at(rows[-1])
     span = max(v1 - v0, 1)
 
     def x(v: float) -> float:
@@ -695,17 +700,17 @@ def version_chart(rows: list[dict], title: str) -> str:
                    for v in (y0 + pad, y1 - pad) if abs(y(v) - zero) > 14)
     grid += (f'<line class="zero" x1="{left}" x2="{right}" y1="{zero:.1f}" y2="{zero:.1f}"/>'
              f'<text x="{left - 8}" y="{zero + 4:.1f}" text-anchor="end">0</text>')
-    line = " ".join(f"{x(r['version']):.1f},{y(r['mean']):.1f}" for r in rows)
+    line = " ".join(f"{x(at(r)):.1f},{y(r['mean']):.1f}" for r in rows)
     marks = f'<polyline points="{line}" style="stroke:var(--c0)"/>' if len(rows) > 1 else ""
     for r in rows:
-        px, color = x(r["version"]), "var(--c2)" if r["mean"] >= 0 else "var(--c1)"
-        tip = (f"v{r['version']}: {r['mean']:+.1f} ± {1.96 * r['se']:.1f} bb/100 (95% range), "
+        px, color = x(at(r)), "var(--c2)" if r["mean"] >= 0 else "var(--c1)"
+        tip = (f"{name(r)}{' (' + runs.CHAMPION_MARK + ')' if r.get('champion') else ''}: {r['mean']:+.1f} ± {1.96 * r['se']:.1f} bb/100 (95% range), "
                f"{r.get('iterations', 0):,} training traversals, {both(r['at'], date=True)}")
         marks += (f'<line class="err" style="stroke:{color}" x1="{px:.1f}" x2="{px:.1f}" '
                   f'y1="{y(r["mean"] - 1.96 * r["se"]):.1f}" y2="{y(r["mean"] + 1.96 * r["se"]):.1f}"/>'
                   f'<circle class="end" style="fill:{color}" cx="{px:.1f}" cy="{y(r["mean"]):.1f}"><title>{tip}</title></circle>')
-    axis = (f'<text x="{x(v0):.1f}" y="{h - 6}" text-anchor="middle">v{v0}</text>'
-            + (f'<text x="{x(v1):.1f}" y="{h - 6}" text-anchor="middle">v{v1}</text>' if v1 != v0 else ""))
+    axis = (f'<text x="{x(v0):.1f}" y="{h - 6}" text-anchor="start">{html.escape(name(rows[0]))}</text>'
+            + (f'<text x="{x(v1):.1f}" y="{h - 6}" text-anchor="end">{html.escape(name(rows[-1]))}</text>' if v1 != v0 else ""))
     return f'<svg viewBox="0 0 {w} {h}" role="img" aria-label="{title}">{grid}{marks}{axis}</svg>'
 
 
@@ -726,49 +731,74 @@ def rule_table_lines(entry: dict) -> str:
     return "".join(f'<p class="plain">{html.escape(p)}</p>' for p in parts)
 
 
-def nine_max_card(history: list[dict] | None, now: float) -> str:
-    """The 9-seat exploit trainer's latest score and its history over versions (exploit9-history.json).
+def nine_max_card(history: list[dict] | None, now: float, name: str = "exploit9-history.json") -> str:
+    """A trainer's scores, one section per training run (``runs``), newest run first.
 
     Empty when there is no score yet or the history is malformed, so the rest of the page still publishes."""
     try:
-        return _nine_max_card(history, now)
+        return runs_card(history, now, name)
     except Exception as exc:  # a half-written history must not take the overview down with it
-        print(f"9-player scores not shown: {exc!r}", file=sys.stderr)
+        print(f"{name} not shown: {exc!r}", file=sys.stderr)
         return ""
 
 
-def _nine_max_card(history: list[dict] | None, now: float) -> str:
-    rows = sorted((r for r in history or [] if "mean" in r and "se" in r and "at" in r and "version" in r),
-                  key=lambda r: r["version"])
+def other_runs(others: dict[str, list[dict]] | None, now: float) -> str:
+    """Runs kept in their own histories (``exploit.py --history``), such as the 3-player TAG run."""
+    return "".join(nine_max_card(history, now, name) for name, history in sorted((others or {}).items()))
+
+
+def runs_card(history: list[dict] | None, now: float, name: str) -> str:
+    rows = [r for r in history or [] if "mean" in r and "se" in r and "at" in r and "version" in r]
     if not rows:
         return ""
-    title = "At a 9-player table"
-    latest = rows[-1]
-    words, kind = nine_max_verdict(latest)
+    groups = runs.runs(rows, name)
+    champ = runs.champion(rows, name)
+    out = [run_section(group, now, champ, newest=(group is groups[-1])) for group in reversed(groups)]
+    earlier = "".join(out[1:])
+    table = f"{runs.table_of(rows[-1])}人"
+    return out[0] + (f'<details class="more"><summary>Earlier {table} runs</summary>{earlier}</details>' if earlier else "")
+
+
+def run_section(group: list[dict], now: float, champ: dict | None, newest: bool) -> str:
+    """One training run: its name, start date and main settings, its latest score and a chart of only its versions."""
+    first, latest = group[0], group[-1]
+    players = runs.table_of(latest)
+    title = (f"At a {players}-player table · {runs.run_name(latest)} · started {both(first['at'], date=True)} · "
+             f"{runs.describe(latest.get('settings'))}")
+    rows = [{**r, "champion": champ is not None and r["label"] == champ["label"]} for r in group]
+    crown = ""
+    if champ is not None and any(r["champion"] for r in rows):
+        crown = f'<p class="plain">{runs.CHAMPION_MARK}: {html.escape(champ["label"])} (the bot the trainer now plays against).</p>'
+    verdict_box = ""
+    if players > 3 and newest:
+        words, kind = nine_max_verdict(latest)
+        verdict_box = f'<div class="verdict {kind}">{words}</div>'
     age = (now - latest["at"]) / 60
-    stale = (f'<p class="empty">⚠ The last 9-player score is {duration(age)} old; the trainer scores about every hour.</p>'
-             if age > NINE_STALE_HOURS * 60 else "")
-    base = rows[0] if rows[0]["version"] == 0 and latest is not rows[0] else None
-    change = (f' The starting point (v0, before any 9-seat training) scored {base["mean"]:+.0f}.' if base else "")
+    stale = (f'<p class="empty">⚠ The last {players}-player score ({html.escape(latest["label"])}) is {duration(age)} old; '
+             f'the trainer scores about every hour.</p>' if newest and age > NINE_STALE_HOURS * 60 else "")
+    start = (f' The starting point ({html.escape(first["label"])}, before any training) scored {first["mean"]:+.0f}.'
+             if first.get("run_version") == 0 and latest is not first else "")
+    how = (f'<p class="plain">The 3-player bot plays when the hand is folded to the button, the base bot plays everywhere '
+           f'else, and spots learned at {players} seats override both. Each score replays the same deals with rules + EV in '
+           f'that seat, so the number is how much more it wins than rules + EV would.{start}</p>' if players > 3 else
+           f'<p class="plain">Against rules + EV at a 3-player table, on the same deals every time.{start}</p>')
     spots = f' · {latest["spots_overridden"]:,} spots learned' if latest.get("spots_overridden") else ""
-    return (f'<section><h2>{title}</h2><div class="verdict {kind}">{words}</div>{rule_table_lines(latest)}'
-            f'<p class="plain">The 3-player bot plays when the hand is folded to the button, rules + EV plays everywhere else, '
-            f'and spots learned at 9 seats override both. Each score replays the same deals with rules + EV in that seat, '
-            f'so the number is how much more it wins than rules + EV would.{change}</p>{stale}'
-            f'<p class="empty"><small>{latest["mean"]:+.1f} ± {1.96 * latest["se"]:.1f} bb/100 (95% range) · v{latest["version"]} · '
-            f'{latest.get("hands", 0):,} deals · {latest.get("iterations", 0):,} training traversals{spots} · '
+    return (f'<section><h2>{html.escape(title)}</h2>{verdict_box}{rule_table_lines(latest)}{crown}{how}{stale}'
+            f'<p class="empty"><small>{html.escape(latest["label"])}: {latest["mean"]:+.1f} ± {1.96 * latest["se"]:.1f} bb/100 '
+            f'(95% range) · {latest.get("hands", 0):,} deals · {latest.get("iterations", 0):,} training traversals{spots} · '
             f'scored {both(latest["at"], date=True)}</small></p>'
-            + f'<p class="caption">Each dot is one scored version; the vertical lines are the 95% range. '
-              f'Above the dashed 0 line it beats rules + EV.</p>{version_chart(rows, title)}</section>')
+            f'<p class="caption">Each dot is one version of this run only; a new run starts whenever the settings change. '
+            f'The vertical lines are the 95% range; above the dashed 0 line it beats rules + EV.</p>'
+            f'{version_chart(rows, html.escape(title))}</section>')
 
 
 def overview_tab(doc: dict | None, now: float, compare_doc: dict | None = None, exploit: list[dict] | None = None,
-                 nine: list[dict] | None = None) -> str:
+                 nine: list[dict] | None = None, others: dict[str, list[dict]] | None = None) -> str:
     """Strength and host figures of the shared bot from stats.json (published by `cotrain.py stats`)."""
     if not doc:
         return ('<section><h2>Strength and host</h2><p class="empty">No stats published yet. They appear once '
                 "<code>python cotrain.py stats --every 5</code> is running on a training computer.</p></section>"
-                + nine_max_card(nine, now))
+                + nine_max_card(nine, now) + other_runs(others, now))
     pool, host = doc.get("pool") or {}, doc.get("host") or {}
     strength_doc = doc.get("strength") or {}
     history = [{**r, "table": "2 TAG"} for r in strength_doc.get("history") or []]
@@ -790,7 +820,7 @@ def overview_tab(doc: dict | None, now: float, compare_doc: dict | None = None, 
     slumbot_old = slumbot_age is not None and slumbot_age > SLUMBOT_STALE_DAYS * 1440
     hard = {r["role"]: r for r in (strength_doc.get("tables") or []) if r.get("role") in ("attacker", "offtree") and "mean" in r}
     status_tiles = "".join([
-        tile("Shared bot", f"v{int(pool['version'])}" if pool.get("version") is not None else "–", f"{pool.get('iterations', 0):,} iterations" + shared_bot_age(pool, now)),
+        tile("Shared bot", runs.shared_label(int(pool["version"])) if pool.get("version") is not None else "–", f"{pool.get('iterations', 0):,} iterations" + shared_bot_age(pool, now)),
         tile("Situations learned", f"{pool.get('infosets', 0) / 1e6:.2f} M", f"cap {CAP / 1e6:.1f} M"),
         tile("Computer busy", f"{host['cpu_percent']:.0f} %" if host else "–", f"{host.get('cores', '?')} cores" if host else ""),
         tile("Memory used", f"{host['memory_used_gb']:.1f} GB" if host else "–",
@@ -841,7 +871,7 @@ def overview_tab(doc: dict | None, now: float, compare_doc: dict | None = None, 
     return (stale
             + '<h2 class="group">How strong is the bot</h2>'
             + headline_card(compare_doc, workers if isinstance(workers, int) else None, exploit)
-            + nine_max_card(nine, now)
+            + nine_max_card(nine, now) + other_runs(others, now)
             + '<h2 class="group">What is running now</h2>'
             + now_running(doc, now) + f'<div class="tiles">{status_tiles}</div>'
             + '<details class="more"><summary>Behind the scenes: older measures and computer load</summary>'
@@ -1118,13 +1148,20 @@ def render_static(out: Path, entries_out: Path | None = None, stats_out: Path | 
             nine_history = fetch_history(release, Path(work), 9)
         except (GitHubError, OSError, ValueError):
             nine_history = []
+        others: dict[str, list[dict]] = {}
+        try:
+            from multiway_cfr.exploit import other_histories
+            for name in other_histories(release):
+                others[name] = fetch_history(release, Path(work), name=name)
+        except (GitHubError, OSError, ValueError):
+            pass
     now = time.time()
     body = machines_tab(entries, [], now, "")
     try:
-        overview = overview_tab(doc, now, compare_doc, exploit_history, nine_history)
+        overview = overview_tab(doc, now, compare_doc, exploit_history, nine_history, others)
     except Exception as exc:  # partly filled stats.json: the ledger page must still publish
         print(f"stats not shown: {exc!r}", file=sys.stderr)
-        doc, overview = None, overview_tab(None, now, compare_doc, nine=nine_history)
+        doc, overview = None, overview_tab(None, now, compare_doc, nine=nine_history, others=others)
     try:
         rulesets = rulesets_tab(compare_doc, now)
     except Exception as exc:  # a half-written comparison must not stop the rest of the page
