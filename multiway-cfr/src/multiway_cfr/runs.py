@@ -95,6 +95,8 @@ def describe(settings: dict | None) -> str:
     if not isinstance(settings, dict):
         return "未有記錄設定（舊版）"
     parts = [("TAG 底層" if settings.get("base") == "tag" else "rules + EV 底層") if settings.get("players", 3) > 3 else ""]
+    if (settings.get("rules_version") or 1) >= 2:
+        parts.append("新 rules + EV")
     for key, name in (("rules_share", "rules + EV"), ("tag_share", "TAG"), ("pool_share", "混合桌")):
         share = settings.get(key) or 0
         if share:

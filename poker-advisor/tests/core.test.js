@@ -498,3 +498,16 @@ test('calling a 3bb raise: the big blind defends with a fraction of hands, not d
   assert.ok(spot('Ad 7c') < 0, 'A7o is dominated by the raiser\'s aces');
   assert.ok(spot('9d 9c') > 0, 'a middle pair still defends');
 });
+
+test('three players: the blinds defend steals and an opener keeps playing against a re-raise', () => {
+  const spot = (h, o) => C.preflopAdvice({ hole: C.parseCards(h), bb: 100, stack: 10000, ...o }).action;
+  const bbVsOpen = (h, players) => spot(h, { players, posIndex: players - 1, facing: 'raise', raiseTo: 225, posted: 100 });
+  assert.equal(bbVsOpen('Kd 7c', 3), 'CALL'); // every 3-handed open is a steal
+  assert.equal(bbVsOpen('Kd 7c', 9), 'FOLD'); // the full-table chart is unchanged
+  assert.equal(bbVsOpen('7h 2c', 3), 'FOLD');
+  const vsThreeBet = (h, o) => spot(h, { facing: 'threebet', raiseTo: 675, ...o });
+  assert.equal(vsThreeBet('Qd Jc', { players: 3, posIndex: 0, posted: 225 }), 'CALL');
+  assert.equal(vsThreeBet('Qd Jc', { players: 3, posIndex: 0 }), 'CALL'); // the page gives no amount: the button opened
+  assert.equal(vsThreeBet('Qd Jc', { players: 9, posIndex: 6, posted: 225 }), 'FOLD');
+  assert.equal(vsThreeBet('Qd Jc', { players: 3, posIndex: 2, posted: 100 }), 'FOLD'); // a cold re-raise is not a steal
+});

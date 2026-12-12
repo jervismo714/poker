@@ -249,7 +249,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       <li>Stack depth changes open and re-raise sizes, calling ranges and the postflop jam threshold (stack-to-pot ratio). It ignores position postflop and player history. Treat it as a second opinion, not an oracle.</li>
     </ul>
   </details>
-<footer id="built" data-built="2026-12-12T03:19Z"></footer>
+<footer id="built" data-built="2026-12-12T16:19Z"></footer>
 <footer><a href="../../dashboard/">Training dashboard →</a></footer>
 </main>
 <div class="sheet hidden" id="cardSheet" role="dialog" aria-modal="true" aria-label="Pick a card"><div class="padCard cardCard">
@@ -572,6 +572,16 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
   const OPEN_PCT = { 1: 40, 2: 45, 3: 30, 4: 22, 5: 18, 6: 15, 7: 13, 8: 12 };
   const HEADS_UP_OPEN_PCT = 75;
 
+  // Three or fewer players: every open comes from the button or the small blind, so it is a steal with a wide range
+  // (OPEN_PCT 40-45%). The full-table defence (big blind about 22%, opener folding about 85% to a re-raise) lost
+  // +82 bb/100 at 3 players to a bot that raises every hand and bets the flop once. At these tables the blinds defend
+  // the top SHORT_DEFEND% (re-raising the top SHORT_3BET%) against a 2.5bb open, scaled by the open size, and an
+  // opener continues against a re-raise with SHORT_CONTINUE times the profile's share.
+  const SHORT_TABLE = 3;
+  const SHORT_DEFEND = { BB: 50, SB: 25 };
+  const SHORT_3BET = { BB: 12, SB: 10 };
+  const SHORT_CONTINUE = 3.5, SHORT_FOUR_BET = 1.6;
+
   function positionNames(players) {
     if (players === 2) return ['SB/BTN', 'BB'];
     const tail = ['HJ', 'CO', 'BTN', 'SB', 'BB'];
@@ -655,9 +665,16 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
     const needed = callCost / (pot + callCost);
     why.push(`Calling ${Math.round(callCost)} into about ${Math.round(pot)} needs ${(needed * 100).toFixed(0)}% equity.`);
 
+    const shortTable = players <= SHORT_TABLE;
     if (facing === 'raise') {
-      const threeBet = P.threeBet;
-      const callPct = P.call * clamp(3 / R, 0.5, 1.5) * (isBB ? 1.4 : isSB ? 0.8 : late ? 1.25 : 1) * (1 + 0.15 * Math.min(callers, 3));
+      const blind = isBB ? 'BB' : isSB ? 'SB' : null;
+      const steal = shortTable && blind && callers === 0; // a blind against a steal: defend wide
+      const loose = P.call / PROFILES.normal.call; // a tight or loose profile shifts the short-table ranges with it
+      const threeBet = steal ? SHORT_3BET[blind] * loose : P.threeBet;
+      const callPct = steal
+        ? SHORT_DEFEND[blind] * loose * clamp(2.5 / R, 0.6, 1.2)
+        : P.call * clamp(3 / R, 0.5, 1.5) * (isBB ? 1.4 : isSB ? 0.8 : late ? 1.25 : 1) * (1 + 0.15 * Math.min(callers, 3));
+      if (steal) why.push(`${players} players: the opener is stealing from the button or small blind, so the ${blind === 'BB' ? 'big' : 'small'} blind defends wide.`);
       // Implied odds: suited and paired hands win big pots only when stacks are deep behind the call; shallow, they are worth less.
       const speculative = cls.pair || cls.suited;
       const impliedOdds = !speculative ? 1 : depth === 'deep' && stackBB >= 80 && callCost * 15 <= stack ? 0.85 : depth !== 'deep' && stack < 15 * callCost ? 1.3 : 1;
@@ -679,13 +696,17 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       return out('FOLD', 0, 'Fold');
     }
 
-    // facing a re-raise
-    const cont = P.continue * clamp(8 / Math.max(R, 4), 0.6, 1.4);
-    why.push(`Against a re-raise: 4-bet/jam the top ${pctText(P.fourBet)}, continue with the top ${pctText(cont)}.`);
+    // facing a re-raise. At a short table the hero who opened (a raise of at most 4bb in front, or the button when the
+    // page gives no amount) stole with a wide range, and folding most of it to every re-raise gives the steal away.
+    const opened = inp.posted !== undefined ? posted > bb && posted <= 4 * bb : !isBB && !isSB;
+    const stole = shortTable && opened;
+    const cont = P.continue * (stole ? SHORT_CONTINUE : 1) * clamp(8 / Math.max(R, 4), 0.6, 1.4);
+    const fourBet = P.fourBet * (stole ? SHORT_FOUR_BET : 1);
+    why.push(`Against a re-raise${stole ? ' of your steal' : ''}: 4-bet/jam the top ${pctText(fourBet)}, continue with the top ${pctText(cont)}.`);
     if (raiseTo >= stack) {
       return cls.pct <= cont ? out('CALL', callCost, 'Call all-in') : out('FOLD', 0, 'Fold');
     }
-    if (cls.pct <= P.fourBet || (stackBB <= 30 && cls.pct <= 6)) {
+    if (cls.pct <= fourBet || (stackBB <= 30 && cls.pct <= 6)) {
       const size = raiseTo * 2.3;
       return raiseOrJam(size);
     }

@@ -19,6 +19,7 @@ entry:
 | `bet_sizes` | the champion's bet menu (`default`, `wide` or `custom`) |
 | `score_deals`, `tag_deals`, `pool_deals` | how many deals each score uses |
 | `champion` | a fingerprint of the `--champion` file |
+| `rules_version` | `rules_bot.VERSION`, recorded at 3 players or fewer only (version 2, 12 Dec 2026: the advisor's blinds defend steals and an opener continues against a re-raise at those tables; 9-max play is unchanged) |
 
 When a score's settings differ from the score before it, a new run starts and its versions count again from
 v1. So restarting the trainer with other options always opens a new run, and only scores taken under the same
