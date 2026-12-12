@@ -9,4 +9,4 @@ Scoring of a shared version (`cotrain stats`, `cotrain champion`) now has three 
 ## Gate
 `champion.composite_ev` = 0.5 field + 0.25 off-tree + 0.25 vs-attacker (parts that were skipped are dropped and weights renormalised). A candidate needs the head-to-head win and a composite not clearly below the champion's. A champion saved before this change has no composite, so it is compared on field EV (the candidate's own field result) once, then replaced. Changing `ATTACK_ITERATIONS` makes old composites incomparable.
 
-The index (`strength_index.py`) is unchanged; the dashboard shows the two new scores as separate tiles and rows. Old history values were measured on the actual board, so the first equity-scored version may step slightly (same expectation, less noise).
+The index (`strength_index.py`) is unchanged; the dashboard used to show the two new scores as separate tiles and rows (the self-play index is no longer on the page). Old history values were measured on the actual board, so the first equity-scored version may step slightly (same expectation, less noise).

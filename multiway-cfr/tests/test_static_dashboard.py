@@ -67,36 +67,9 @@ def test_both_shows_paris_and_singapore(monitor):
     assert monitor.both(winter.timestamp()) == "12:15 Paris · 19:15 Singapore"
 
 
-def test_warm_start_section_draws_both_streams(monitor):
-    curve = {"streams": {
-        "warm": [{"iterations": 1000, "botMinusRules": -3.0, "se": 10.0}, {"iterations": 5000, "botMinusRules": 4.0, "se": 9.0}],
-        "cold": [{"iterations": 1000, "botMinusRules": -80.0, "se": 12.0}, {"iterations": 5000, "botMinusRules": -50.0, "se": 11.0}]}}
-    page = monitor.warm_start_section(curve)
-    assert page.count("<polyline") == 2 and "Warm start" in page and "Cold start" in page and "5,000 iterations" in page
-
-
-def test_warm_start_section_without_data(monitor):
-    assert "No warm-start run" in monitor.warm_start_section(None)
-    assert "No warm-start run" in monitor.warm_start_section({"streams": {"warm": []}})
-
-
 def nine_scores():
     return [{"series": "exploit9", "version": v, "iterations": v * 1000, "at": 1.8e9 + v * 3600, "mean": m,
              "se": 3.0, "hands": 2500, "spots_overridden": v * 10} for v, m in ((0, 11.8), (1, 13.6), (8, 20.7))]
-
-
-def test_nine_max_card_shows_latest_score_and_history(monitor):
-    page = monitor.nine_max_card(nine_scores(), 1.8e9 + 8 * 3600 + 60)
-    assert "At a 9-player table" in page and "21 big blinds per 100 hands better" in page
-    assert "+20.7 ± 5.9 bb/100" in page and "v8" in page and "scored +12" in page
-    assert page.count('class="end"') == 3 and "<polyline" in page and "⚠" not in page
-
-
-def test_nine_max_card_warns_when_stale_and_hides_without_scores(monitor):
-    assert "⚠ The last 9-player score" in monitor.nine_max_card(nine_scores(), 1.8e9 + 8 * 3600 + 5 * 3600)
-    assert monitor.nine_max_card([], 1.8e9) == "" and monitor.nine_max_card(None, 1.8e9) == ""
-    assert monitor.nine_max_card([{"version": 0, "mean": "bad", "se": 1, "at": 1.8e9}], 1.8e9) == ""
-    assert "Level with" in monitor.nine_max_card([{**nine_scores()[0], "mean": 2.0}], 1.8e9)
 
 
 def test_static_page_reads_the_nine_seat_history_from_the_release(monitor, monkeypatch, tmp_path):
@@ -106,11 +79,11 @@ def test_static_page_reads_the_nine_seat_history_from_the_release(monitor, monke
     monkeypatch.setattr(workflow, "ledger_snapshot", lambda release, workdir: fake_entries())
     asked = []
 
-    def history(release, workdir, players=3):
+    def history(release, workdir, players=3, name=None):
         asked.append(players)
-        return nine_scores() if players == 9 else []
+        return nine_scores() if players == 9 and name is None else []
 
     monkeypatch.setattr(exploit, "fetch_history", history)
     out = tmp_path / "index.html"
     monitor.render_static(out)
-    assert 9 in asked and "At a 9-player table" in out.read_text()
+    assert 9 in asked and "9 人枱" in out.read_text() and "9人-R1-v8" in out.read_text()

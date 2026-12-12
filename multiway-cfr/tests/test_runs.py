@@ -72,19 +72,6 @@ def load_monitor():
     return module
 
 
-def test_dashboard_has_one_section_per_run_and_marks_the_champion():
-    monitor = load_monitor()
-    history = nine_max_history()
-    history[11]["promoted"] = True
-    history.append({**legacy(15, tag_hands=10000, bench="9p|2500|v2"), "settings": SETTINGS})
-    page = monitor.nine_max_card(history, history[-1]["at"] + 60)
-    newest, earlier = page.split("Earlier 9人 runs")
-    assert "9人-R2 · started" in newest and "TAG 底層" in newest and "9人-R2-v3" in newest
-    assert "9人-R1 · started" in earlier and "未有記錄設定" in earlier
-    assert "冠軍: 9人-R1-v11" in earlier and "冠軍" not in newest
-    assert newest.count('class="end"') == 3 and earlier.count('class="end"') == 13  # each run on its own chart
-
-
 def test_side_histories_are_found_by_name():
     from multiway_cfr.exploit import other_histories
 
