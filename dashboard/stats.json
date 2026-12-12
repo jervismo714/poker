@@ -1,86 +1,14 @@
 {
  "host": {
-  "at": 1797070488.475865,
+  "at": 1797074195.420878,
   "cores": 2,
   "cpu_percent": 100.0,
   "memory_total_gb": 11.65,
-  "memory_used_gb": 4.26,
+  "memory_used_gb": 4.42,
   "swap_used_gb": 0.0,
-  "uptime_seconds": 292695
+  "uptime_seconds": 296402
  },
  "host_history": [
-  {
-   "at": 1796981343.8592777,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 4.87,
-   "swap_used_gb": 0.0
-  },
-  {
-   "at": 1796981653.442271,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 4.86,
-   "swap_used_gb": 0.0
-  },
-  {
-   "at": 1796981962.0188692,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 4.88,
-   "swap_used_gb": 0.0
-  },
-  {
-   "at": 1796982270.8038785,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 4.87,
-   "swap_used_gb": 0.0
-  },
-  {
-   "at": 1796982579.9921398,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 4.86,
-   "swap_used_gb": 0.0
-  },
-  {
-   "at": 1796982888.9096763,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 4.87,
-   "swap_used_gb": 0.0
-  },
-  {
-   "at": 1796983198.3888783,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 5.08,
-   "swap_used_gb": 0.0
-  },
-  {
-   "at": 1796983508.0984466,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 5.07,
-   "swap_used_gb": 0.0
-  },
-  {
-   "at": 1796983818.85387,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 5.07,
-   "swap_used_gb": 0.0
-  },
-  {
-   "at": 1796984128.9888768,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 5.07,
-   "swap_used_gb": 0.0
-  },
-  {
-   "at": 1796984437.8647394,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 5.12,
-   "swap_used_gb": 0.0
-  },
-  {
-   "at": 1796984746.6198628,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 4.88,
-   "swap_used_gb": 0.0
-  },
   {
    "at": 1796985057.7978635,
    "cpu_percent": 100.0,
@@ -1736,6 +1664,78 @@
    "cpu_percent": 100.0,
    "memory_used_gb": 4.26,
    "swap_used_gb": 0.0
+  },
+  {
+   "at": 1797070797.021855,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 4.24,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1797071105.501462,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 4.24,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1797071413.8098555,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 4.25,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1797071723.9707973,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 4.25,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1797072032.2156491,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 4.26,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1797072341.8888648,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 4.26,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1797072650.7048602,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 4.24,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1797072959.8178632,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 4.25,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1797073268.5148504,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 4.27,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1797073577.2525473,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 4.61,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1797073884.9923522,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 4.41,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1797074195.420878,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 4.42,
+   "swap_used_gb": 0.0
   }
  ],
  "now_running": [
@@ -1751,12 +1751,12 @@
   },
   {
    "cores": 2,
-   "cpu_percent": 200,
+   "cpu_percent": 199,
    "detail": {},
    "phase": "Training the 9-player bot against the rules + EV bot, scored every hour",
    "service": "exploit",
    "started_at": 1797049558.3495436,
-   "updated_at": 1797070467.072608
+   "updated_at": 1797074192.2444997
   },
   {
    "cores": 2,
@@ -2269,5 +2269,5 @@
   ],
   "version": 34
  },
- "updated": "2026-12-12T10:14:48+00:00"
+ "updated": "2026-12-12T11:16:35+00:00"
 }
