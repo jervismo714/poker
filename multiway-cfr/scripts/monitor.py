@@ -764,6 +764,24 @@ def whole(value: float) -> str:
     return f"{v:+d}" if v else "0"
 
 
+def per_hour(rows: list[dict], window: int = 3) -> float | None:
+    """Training iterations per hour of wall time over the last few versions of one run (scoring time included).
+
+    None when the run has fewer than two versions with an iteration count, or the count did not grow."""
+    timed = [r for r in rows if isinstance(r.get("iterations"), (int, float)) and isinstance(r.get("at"), (int, float))]
+    if len(timed) < 2:
+        return None
+    first, last = timed[-1 - min(window, len(timed) - 1)], timed[-1]
+    hours = (last["at"] - first["at"]) / 3600
+    grown = last["iterations"] - first["iterations"]
+    return grown / hours if hours > 0 and grown > 0 else None
+
+
+def rate_words(rate: float) -> str:
+    """"每小時大約訓練 21,700 次", to the nearest hundred."""
+    return f"每小時大約訓練 {max(round(rate, -2), 100):,.0f} 次"
+
+
 def judge(mean: float, se: float) -> tuple[str, str]:
     """A score's colour class and a few words: clearly ahead, clearly behind, or too close to call."""
     m = margin(mean, se)
@@ -896,13 +914,18 @@ def run_card(run: dict, now: float) -> str:
         start = "暫時只有起點（今輪訓練之前）嘅分數，訓練後嘅版本評完分就會出現。"
     settings = (f'設定：{html.escape(runs.describe(latest["settings"]))}。'
                 if isinstance(latest.get("settings"), dict) else "")
+    rate = per_hour(rows)
     done = [f"已訓練 {latest['iterations']:,} 次"] if latest.get("iterations") else []
+    if rate:
+        done.append(f"{rate_words(rate)}（計埋評分時間，用最近幾個版本計）")
     if latest.get("spots_overridden"):
         done.append(f"學識 {latest['spots_overridden']:,} 個情況")
     how = (f'<details><summary>呢枱點樣訓練？</summary><p class="plain">AI 喺 {players} 人枱學打，每隔大約一個鐘出一個新版本再評分。'
            f'{settings}{start}</p>' + (f'<p class="meta">{" · ".join(done)}</p>' if done else "") + "</details>")
     return (f'<div class="card"><div class="head"><h3>{ZH_TABLE.get(players, f"{players} 人枱")}</h3>{pill}</div>'
-            f'<p class="sub">最新版本 <b>{html.escape(latest["label"])}</b> · 呢輪由 {zh_when(first["at"])} 開始</p>'
+            f'<p class="sub">最新版本 <b>{html.escape(latest["label"])}</b>'
+            + (f' · <b title="用最近幾個版本計，包埋評分時間">{rate_words(rate)}</b>' if rate else "")
+            + f' · 呢輪由 {zh_when(first["at"])} 開始</p>'
             f'{score_boxes(latest)}{crown}{run_chart(rows, champ)}{play_style(latest)}{how}'
             f'<p class="meta">最後評分：{zh_when(latest["at"])}（{zh_ago(age)}）</p></div>')
 

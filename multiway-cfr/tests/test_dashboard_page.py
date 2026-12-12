@@ -77,3 +77,14 @@ def test_computer_tiles_and_a_quiet_computer(monitor):
 def test_times_are_in_chinese_and_never_negative(monitor):
     assert monitor.zh_when(1_800_000_000) == "1月15日 09:00 巴黎 · 16:00 新加坡"
     assert monitor.zh_ago(-30) == "0 分鐘前" and monitor.zh_ago(150) == "2 小時前" and monitor.zh_ago(3 * 1440) == "3 日前"
+
+
+def test_each_current_table_shows_its_training_speed(monitor):
+    rows = nine()[12:]  # three versions half an hour apart, 1,000 iterations each
+    assert monitor.per_hour(rows) == pytest.approx(2000.0)
+    assert monitor.per_hour(rows[:1]) is None and monitor.per_hour([]) is None
+    assert monitor.per_hour([dict(r, iterations=5) for r in rows]) is None  # the count never grew
+    assert monitor.rate_words(21734.0) == "每小時大約訓練 21,700 次"
+    page = monitor.static_page({"nine": nine(), "exploit": three_old(), "entries": []}, NOW)
+    top = page.split('<h2 class="group">舊紀錄</h2>')[0]
+    assert "每小時大約訓練 2,000 次" in top
