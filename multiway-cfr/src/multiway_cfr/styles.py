@@ -41,6 +41,7 @@ STATION_THREEBET = _expand("AA KK")
 
 class LooseAggressive(BlackRainTag):
     name = "lag"
+    steals = False  # its own style, not the regular's steal and blind-defence lines
     flat_stack_share = 0.12
 
     def __init__(self, seed: int = 0) -> None:
@@ -81,6 +82,7 @@ class LooseAggressive(BlackRainTag):
 
 class Nit(BlackRainTag):
     name = "nit"
+    steals = False  # its own style, not the regular's steal and blind-defence lines
     flat_stack_share = 0.06
 
     def __init__(self, seed: int = 0) -> None:
@@ -122,6 +124,7 @@ class Nit(BlackRainTag):
 
 class CallingStation(BlackRainTag):
     name = "station"
+    steals = False  # its own style, not the regular's steal and blind-defence lines
     flat_stack_share = 0.15
 
     def __init__(self, seed: int = 0) -> None:

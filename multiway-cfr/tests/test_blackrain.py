@@ -116,3 +116,61 @@ def test_beats_simple_bots_and_is_deterministic():
     assert mean > 2 * se
     state = play(_heads_up_flop("Qh Jd", "9s 5d 2h Jc 3c"), "c")
     assert len({BlackRainTag(seed=4).choose(state, 0) for _ in range(5)}) == 1
+
+
+THREE = replace(DEFAULT_CONFIG, players=3)
+
+
+def test_steals_and_defends_the_blinds_at_a_short_table():
+    bot = BlackRainTag()
+    assert 0.39 < combos(blackrain.BUTTON_STEAL) / 1326 < 0.45 and 0.44 < combos(blackrain.SB_STEAL) / 1326 < 0.47
+    assert len(blackrain.ORDER) == len(set(blackrain.ORDER)) == 169 and blackrain.ORDER[0] == "AA"
+    button = State(deal(3, {0: "Qh 8c"}), THREE)  # 3 players: the button acts first, Q8o is a steal
+    assert button.to_move == 0 and bot.choose(button, 0) not in (FOLD, CALL)
+    sb = play(State(deal(3, {1: "Kd 5h"}), THREE), "f")  # folded to the small blind
+    assert sb.to_move == 1 and bot.choose(sb, 1) not in (FOLD, CALL)
+    bb = play(State(deal(3, {2: "Kc 7d"}), THREE), "sf")  # the button steals, the big blind defends K7o
+    assert bb.to_move == 2 and bot.choose(bb, 2) == CALL
+    bb = play(State(deal(3, {2: "7c 2d"}), THREE), "sf")
+    assert bot.choose(bb, 2) == FOLD
+    # the button's steal is re-raised by the big blind: A9o calls instead of folding, 72o folds
+    reraised = play(State(deal(3, {0: "As 9c"}), THREE), "sfs")
+    assert reraised.to_move == 0 and bot.choose(reraised, 0) == CALL
+    reraised = play(State(deal(3, {0: "7s 2c"}), THREE), "sfs")
+    assert bot.choose(reraised, 0) == FOLD
+    # a 9-player early seat keeps the cheat sheet's chart
+    assert bot.choose(State(deal(9, {3: "Qh 8c"}), NINE), 3) == FOLD
+
+
+def test_floats_a_small_flop_bet_and_stabs_when_the_bettor_gives_up():
+    bot = BlackRainTag()
+    # 3 players: button raises, small blind folds, the big blind (Ah 5c) calls; on 9s 7d 2h it checks, the button bets half
+    flop = play(State(deal(3, {2: "Ah 5c"}, "9s 7d 2h Kc 3s"), THREE), "sfc" + "c" + "h")
+    assert flop.street == 1 and flop.to_move == 2 and bot.choose(flop, 2) == CALL
+    # the big blind bets the flop, the button (55) calls, the big blind checks the turn: the button bets
+    spot = play(State(deal(3, {0: "5h 5c"}, "9s 7d 2h Kc 3s"), THREE), "sfc" + "hc" + "c")
+    assert spot.street == 2 and spot.to_move == 0 and bot.choose(spot, 0) not in (FOLD, CALL)
+
+
+def test_other_styles_keep_their_own_lines():
+    from multiway_cfr.styles import CallingStation, LooseAggressive, Nit
+    assert BlackRainTag.steals and not (Nit.steals or LooseAggressive.steals or CallingStation.steals)
+
+
+def test_raising_every_hand_no_longer_beats_it():
+    from multiway_cfr.game import ALL_IN
+    from multiway_cfr.hybrid import gains
+
+    def stealer(state, player):  # raise any hand preflop (fold if re-raised), bet the flop once, then give up
+        acts = state.legal_actions()
+        raises = [label for label, _ in state.raise_targets() if label != ALL_IN and label in acts]
+        to_call = state.top - state.bets[player]
+        if state.street == 0:
+            if raises and player not in blackrain.street_raisers(state)[0]:
+                return raises[0]
+        elif state.street == 1 and to_call == 0 and raises:
+            return raises[0]
+        return FOLD if to_call and FOLD in acts else CALL
+
+    tag = BlackRainTag(seed=7).choose
+    assert sum(gains(stealer, tag, THREE, 150, 3, equity_samples=20)) < 0
