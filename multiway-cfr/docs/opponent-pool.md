@@ -10,12 +10,10 @@ players who play differently.
 ## What changed
 
 - `styles.py`: three more rule players built on the BlackRain TAG
-  (`blackrain.py`): `LooseAggressive` (opens about 20% early to 40% on the
-  button, light 3-bets, c-bets most flops, raises draws), `Nit` (about 10%,
-  3-bets only AA/KK, never bluffs, folds weak pairs to bets) and
-  `CallingStation` (limps about a third of hands, calls raises wide, bets only
-  strong hands, calls down with any pair or draw). `Population` seats a random
-  style in each seat of each deal.
+  (`blackrain.py`): `LooseAggressive`, `Nit` and `CallingStation`, each the
+  TAG's code with its own numbers (since `blackrain.VERSION` 3; see
+  docs/blackrain-tag.md for the tracker numbers each one aims at).
+  `Population` seats a random style in each seat of each deal.
 - `exploit.py --pool-share X`: that share of training hands is played at such a
   mixed table; each score adds `pool_mean`/`pool_se` (duplicate gain over the
   player in the bot's seat). `--rules-share`, `--tag-share` and `--pool-share`

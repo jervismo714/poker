@@ -123,3 +123,10 @@ def test_a_new_tag_version_starts_a_new_run():
     after = {"settings": {"players": 9, "tag_share": 0.4, "tag_version": 2}}
     assert not runs.same_run(before, after)
     assert "新 TAG" in runs.describe(after["settings"]) and "新 TAG" not in runs.describe({"players": 9})
+
+
+def test_tag_version_three_is_its_own_run_and_label():
+    v2 = {"settings": {"players": 9, "tag_share": 0.4, "tag_version": 2}}
+    v3 = {"settings": {"players": 9, "tag_share": 0.4, "tag_version": 3}}
+    assert not runs.same_run(v2, v3)
+    assert "新 TAG v3" in runs.describe(v3["settings"]) and "v3" not in runs.describe(v2["settings"])

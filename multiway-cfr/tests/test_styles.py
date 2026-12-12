@@ -49,7 +49,7 @@ def test_every_style_plays_whole_hands_with_legal_actions_and_repeats_itself():
 
 
 def test_station_calls_down_where_the_nit_folds():
-    # pick river spots facing a bet with middle or weak pair: the station calls them all, the nit none
+    # river spots facing a bet: the station calls every middle pair, the nit folds middle and weak pairs
     cfg = replace(DEFAULT_CONFIG, players=3)
     station, nit = CallingStation(), Nit()
     from multiway_cfr.blackrain import strength
@@ -63,9 +63,11 @@ def test_station_calls_down_where_the_nit_folds():
             to_call = state.top - state.bets[p]
             if state.street == 3 and to_call > 0 and to_call < cfg.stack - state.invested[p]:
                 hand = strength(state.deal.hole[p], state.deal.board)
-                if hand in ("middle", "weak"):
+                if hand == "middle":
                     assert station(state, p) == CALL and nit(state, p) == FOLD
                     checked += 1
+                elif hand == "weak":
+                    assert nit(state, p) == FOLD
             state = state.apply(lag(state, p))
     assert checked > 5
 

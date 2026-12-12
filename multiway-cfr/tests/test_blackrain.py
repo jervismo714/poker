@@ -36,9 +36,9 @@ def play(state: State, actions: str) -> State:
 def test_charts_match_the_cheat_sheet_and_widen_by_position():
     assert round(100 * combos(blackrain.NINE_MAX) / 1326, 1) == 15.2  # "top 15%" at a 9-player table
     assert round(100 * combos(blackrain.SIX_MAX) / 1326) == 20  # "top 20%" at a 6-player table
-    widths = [combos(open_range(9, seat)) for seat in (3, 6, 8, 0)]  # UTG, LJ, CO, button
-    assert widths == sorted(widths) and widths[0] < widths[-1] / 2
-    assert open_range(6, 3) == blackrain.EARLY and open_range(6, 4) == blackrain.MIDDLE
+    widths = [combos(open_range(9, seat)) / 1326 for seat in (3, 6, 8, 0)]  # UTG, LJ, CO, button
+    assert widths == sorted(widths) and 0.1 < widths[0] < 0.13 and 0.24 < widths[2] < 0.29 and 0.44 < widths[3] < 0.5
+    assert open_range(6, 3) == open_range(9, 6)  # the same seat counted from the button plays the same range
     assert hand_label(cards("Ah Kh")) == "AKs" and hand_label(cards("Td 9c")) == "T9o" and hand_label(cards("7s 7d")) == "77"
 
 
@@ -54,17 +54,17 @@ def test_raises_first_in_to_about_3bb_and_folds_outside_the_chart():
     assert bot.choose(early, 3) == FOLD
 
 
-def test_three_bets_premiums_but_flats_tens_against_an_early_raise():
+def test_three_bets_premiums_but_flats_small_pairs_against_an_early_raise():
     bot = BlackRainTag()
-    # UTG (seat 3) raises, everyone folds to the big blind holding TT: call, as the cheat sheet's example
-    state = play(State(deal(9, {2: "Th Td"}), NINE), "s" + "f" * 7)
+    # UTG (seat 3) raises, everyone folds to the big blind holding 77: call
+    state = play(State(deal(9, {2: "7h 7d"}), NINE), "s" + "f" * 7)
     assert state.to_move == 2 and bot.choose(state, 2) == CALL
     state = play(State(deal(9, {2: "Ah Ad"}), NINE), "s" + "f" * 7)
     assert bot.choose(state, 2) not in (FOLD, CALL)
     # the button raises: 77 re-raises a steal from the big blind
     state = play(State(deal(9, {2: "7h 7d"}), NINE), "f" * 6 + "sf")
     assert state.to_move == 2 and bot.choose(state, 2) not in (FOLD, CALL)
-    state = play(State(deal(9, {2: "Kh 4c"}), NINE), "f" * 6 + "sf")
+    state = play(State(deal(9, {2: "7c 2d"}), NINE), "f" * 6 + "sf")
     assert bot.choose(state, 2) == FOLD
 
 
@@ -97,15 +97,15 @@ def test_cbets_dry_boards_and_gives_up_wet_ones_with_nothing():
 
 
 def test_raises_big_hands_calls_middle_pair_folds_air_facing_a_bet():
-    bot = BlackRainTag()
-    def facing(hole: str, board: str) -> str:
+    def facing(hole: str, board: str) -> set[str]:
         state = play(State(deal(3, {2: hole}, board), DEFAULT_CONFIG), "sfc")  # button opens, big blind calls
         state = play(state, "ch")  # big blind checks, button bets half the pot
         assert state.to_move == 2
-        return bot.choose(state, 2)
-    assert facing("3h 3d", "Ad 3s 8h Kc 2c") not in (FOLD, CALL)
-    assert facing("8c 7c", "Kd 8s 2h Jc 3d") == CALL
-    assert facing("5c 4d", "Kd 9s 2h Jc 3d") == FOLD
+        return {BlackRainTag(seed=s).choose(state, 2) for s in range(20)}
+    assert FOLD not in facing("3h 3d", "Ad 3s 8h Kc 2c") and facing("3h 3d", "Ad 3s 8h Kc 2c") - {CALL}
+    assert facing("8c 7c", "Kd 8s 2h Jc 3d") == {CALL}
+    assert facing("5c 4d", "Kd 9s 2h Jc 3d") <= {FOLD} | {a for a in "hpa"}  # air folds (or bluff-raises now and then)
+    assert FOLD in facing("5c 4d", "Kd 9s 2h Jc 3d")
 
 
 def test_beats_simple_bots_and_is_deterministic():
@@ -123,7 +123,8 @@ THREE = replace(DEFAULT_CONFIG, players=3)
 
 def test_steals_and_defends_the_blinds_at_a_short_table():
     bot = BlackRainTag()
-    assert 0.39 < combos(blackrain.BUTTON_STEAL) / 1326 < 0.45 and 0.44 < combos(blackrain.SB_STEAL) / 1326 < 0.47
+    assert 0.44 < combos(open_range(3, 0)) / 1326 < 0.5 and 0.42 < combos(open_range(3, 1)) / 1326 < 0.47
+    assert open_range(3, 0) == open_range(9, 0)  # folded to the button is the same spot at any table size
     assert len(blackrain.ORDER) == len(set(blackrain.ORDER)) == 169 and blackrain.ORDER[0] == "AA"
     button = State(deal(3, {0: "Qh 8c"}), THREE)  # 3 players: the button acts first, Q8o is a steal
     assert button.to_move == 0 and bot.choose(button, 0) not in (FOLD, CALL)
@@ -152,9 +153,16 @@ def test_floats_a_small_flop_bet_and_stabs_when_the_bettor_gives_up():
     assert spot.street == 2 and spot.to_move == 0 and bot.choose(spot, 0) not in (FOLD, CALL)
 
 
-def test_other_styles_keep_their_own_lines():
-    from multiway_cfr.styles import CallingStation, LooseAggressive, Nit
-    assert BlackRainTag.steals and not (Nit.steals or LooseAggressive.steals or CallingStation.steals)
+def test_an_opener_continues_against_a_re_raise_with_a_share_of_its_range():
+    bot = BlackRainTag()
+    # 9 players: UTG opens and the button re-raises; QQ continues, ATo (in the opening range) folds
+    for hole, wanted in (("Qh Qd", "continue"), ("Ah Tc", FOLD)):
+        state = play(State(deal(9, {3: hole}), NINE), "s" + "f" * 5 + "s")
+        assert state.to_move == 1
+        state = play(state, "ff")
+        assert state.to_move == 3
+        action = bot.choose(state, 3)
+        assert action != FOLD if wanted == "continue" else action == FOLD
 
 
 def test_raising_every_hand_no_longer_beats_it():
