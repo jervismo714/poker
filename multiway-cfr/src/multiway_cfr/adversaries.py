@@ -148,7 +148,8 @@ def translate(real: State, shadow: State, action: str, mode: str = "harmonic",
     if mode == "harmonic":
         points = [(label, _fraction(shadow, target)) for label, target in shadow.raise_targets()]
         return translate_size(points, frac, rng or _TRANSLATION_RNG)
-    sizes = dict(shadow.cfg.preflop_sizes if shadow.street == 0 else shadow.cfg.postflop_sizes)
+    # the shares of the pot the abstract sizes stand for here (the open is a fixed number of big blinds, not a share)
+    sizes = {label: _fraction(shadow, target) for label, target in shadow.raise_targets() if label != ALL_IN}
     sized = [a for a in raises if a in sizes]
     if not sized:
         return raises[-1]

@@ -71,3 +71,27 @@ def test_training_creates_nodes_and_stays_valid():
     assert solver.nodes
     for probs in solver.average_strategy().values():
         assert sum(probs) == pytest.approx(1.0)
+
+
+def test_an_unraised_pot_opens_to_three_big_blinds_plus_one_per_limper():
+    from multiway_cfr.game import Config, initial_state, size_menu
+    import random
+    cfg = Config(players=6)
+    state = initial_state(random.Random(1), cfg)
+    assert dict(state.raise_targets())["s"] == 300  # UTG: 3bb, not 2.25bb
+    state = state.apply("c")  # UTG limps
+    assert dict(state.raise_targets())["s"] == 400  # 3bb plus the limper
+    raised = state.apply("s")
+    assert dict(raised.raise_targets())["s"] == 400 + int(round(0.5 * (raised.pot + 400 - raised.bets[raised.to_move])))  # re-raises stay pot shares
+    old = Config(players=6, open_bb=0)
+    assert dict(initial_state(random.Random(1), old).raise_targets())["s"] == 225
+    assert size_menu(old) == size_menu({"preflop_sizes": [["s", 0.5], ["l", 1.5]], "postflop_sizes": [["h", 0.5], ["p", 1.0]],
+                                        "max_raises": [3, 2], "shove_threshold": 0.6, "allin_spr": 2.0})  # a file from before
+    assert size_menu(cfg) != size_menu(old)
+
+
+def test_the_open_size_starts_a_new_run_and_names_it():
+    from multiway_cfr import runs
+    before = {"settings": {"players": 3, "tag_share": 0.4}}
+    after = {"settings": {"players": 3, "tag_share": 0.4, "open_bb": 3.0}}
+    assert not runs.same_run(before, after) and "開局 3bb" in runs.describe(after["settings"])

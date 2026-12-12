@@ -18,10 +18,13 @@ def preflop(prev_line, hero_pos, holding, decision):
 
 
 def test_open_size_splits_between_the_two_nearest_tree_sizes():
-    d = preflop("", "UTG", "AhAs", "2.5bb")
+    # in the tree with a pot-share open (2.25bb or 4.75bb); the 3bb open tree is below
+    d = pb.preflop_decision({"prev_line": "", "hero_pos": "UTG", "hero_holding": "AhAs", "correct_decision": "2.5bb"},
+                            Config(players=6, open_bb=0), random.Random(0))
     assert d.group == "3:" and d.n_legal == 4
     assert set(d.votes) == {2, 3} and sum(d.votes.values()) == pytest.approx(1.0)
     assert d.votes[2] > d.votes[3]  # 2.5bb is nearer the small size than the large one
+    assert preflop("", "UTG", "AhAs", "3.0bb").votes == {2: 1.0}  # the 3bb open is the small size itself
 
 
 def test_label_raise_at_a_capped_node_counts_as_a_call_but_history_raises_are_dropped():

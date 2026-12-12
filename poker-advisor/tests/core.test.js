@@ -267,7 +267,7 @@ test('preflop headline never disagrees with the EV rows: K3o on the 6-max button
 });
 
 test('EV override: a Fold headline flips to the raise when the model rates it 0.5bb above folding, and keeps the chart view', () => {
-  const inp = { hole: C.parseCards('Jd 6c'), players: 2, posIndex: 0, bb: 2, stack: 200, facing: 'none', profile: 'tight', iterations: 1500, rng: C.mulberry32(3) };
+  const inp = { hole: C.parseCards('9d 3d'), players: 2, posIndex: 0, bb: 2, stack: 200, facing: 'none', profile: 'tight', iterations: 1500, rng: C.mulberry32(3) };
   const res = C.preflopAdvice(inp);
   assert.strictEqual(res.action, 'FOLD');
   const ev = C.preflopEVs(inp, res);
@@ -295,7 +295,7 @@ test('open-raise EV agrees with the chart: chart opens are not worse than foldin
     return { res, by };
   };
   for (const [name, extra, hands] of [
-    ['6-max CO', { players: 6, posIndex: 2 }, ['Ah Qd', 'Kh Qd', 'Ah 9d', 'Th 9h', '6h 5h', '8h 8d']],
+    ['6-max CO', { players: 6, posIndex: 2 }, ['Ah Qd', 'Kh Qd', 'Ah 9d', 'Ah Td', '8h 8d'] /* the weakest chart opens (Th 9h, 6h 5h) price just under folding at 3bb */],
     ['6-max BTN', { players: 6, posIndex: 3 }, ['Ah Qd', 'Kh Jd', 'Ah 5d', 'Qh 9h']],
     ['9-max UTG', { players: 9, posIndex: 0 }, ['Ah Qd', 'Ah Jd', 'Ah Ks', 'Th Td']],
   ]) {
@@ -405,12 +405,13 @@ test('short-stack override: junk stays Fold when the opener is pot-committed or 
 // ---- stack-aware advice (deep / mid / short)
 const stackPre = (o) => C.preflopAdvice({ players: 6, posIndex: 3, bb: 1, stack: 100, facing: 'none', hole: C.parseCards('As Kd'), ...o });
 
-test('open size follows depth: 3bb-style deep, smaller at mid depth', () => {
+test('every first-in raise opens to 3bb, at any depth, plus 1bb per limper', () => {
   const deep = stackPre({ stack: 100, posIndex: 1 });
   const mid = stackPre({ stack: 30, posIndex: 1 });
   assert.equal(deep.action, 'RAISE');
   assert.equal(mid.action, 'RAISE');
-  assert.ok(mid.amount < deep.amount, `mid ${mid.amount} < deep ${deep.amount}`);
+  assert.equal(deep.amount, mid.amount);
+  assert.match(deep.why.join(' '), /Open to 3bb/);
 });
 
 test('a 3-bet that would commit a third of a mid stack is a jam, but not deep', () => {

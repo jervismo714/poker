@@ -38,3 +38,16 @@ about 1.7 GB per process. On the 12 GB training VM that fits beside the exploit 
 
 A wide champion needs a full retrain, which on the VM takes days, and the exploit runs restart after it. It pays
 off only if the bot's play is limited by having two sizes; test that with the off-tree adversaries first.
+
+## The 3bb open (`open_bb`)
+
+Every first-in raise opens to `Config.open_bb` big blinds (3 by default) plus one per limper, from any seat: the
+first preflop size ("s") stands for that open when nobody has raised yet, and is half the pot as before for every
+re-raise. Before this the open was half the pot, 2.25bb, while people open to about 3bb.
+
+It changes the tree but not its shape: infoset keys hold action labels, not chips, so a strategy trained with the
+2.25bb open still has a row for about 98% of its decisions at the 3bb table (the rest play the equity fallback).
+Strategy files from before have no `open_bb` and are played at 3bb; `size_menu` reads a missing `open_bb` as the old
+pot-share open, so `train.py` does not resume an old checkpoint into the new tree. Exploit runs record `open_bb` in
+their settings, so the first run after this starts a new run (`開局 3bb` on the dashboard). `Config(open_bb=0)` is the
+old tree.
