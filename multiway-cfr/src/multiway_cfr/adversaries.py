@@ -114,8 +114,11 @@ def sizer(rng: random.Random) -> Policy:
 
 
 def offtree_config(cfg: Config) -> Config:
-    return dataclasses.replace(cfg, preflop_sizes=cfg.preflop_sizes + OFF_PREFLOP,
-                               postflop_sizes=cfg.postflop_sizes + OFF_POSTFLOP)
+    def widen(sizes, extra):  # a menu that already has a label (the wide one has t, w and o) keeps its own size
+        taken = {label for label, _ in sizes}
+        return sizes + tuple((label, frac) for label, frac in extra if label not in taken)
+    return dataclasses.replace(cfg, preflop_sizes=widen(cfg.preflop_sizes, OFF_PREFLOP),
+                               postflop_sizes=widen(cfg.postflop_sizes, OFF_POSTFLOP))
 
 
 # Fallback for callers that pass no rng: one shared stream, so a size is not read the same way every time.
