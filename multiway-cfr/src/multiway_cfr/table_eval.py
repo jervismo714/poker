@@ -30,7 +30,7 @@ from .bots import Policy
 from .evaluate import summarise
 from .exploit import BASES, SCORE_EQUITY, SCORE_SEED, Overlay, fallback
 from .game import FOLD, Config, Deal, State
-from .hybrid import Hybrid, gains, load
+from .hybrid import Hybrid, gains_adjusted, load
 from .rules_bot import DEFAULT_ITERATIONS, RulesBot
 from .styles import Population
 
@@ -89,7 +89,7 @@ class BiggerTable:
 _JOB: dict = {}
 
 
-def _chunk(job: tuple[str, int, int, int]) -> list[float]:
+def _chunk(job: tuple[str, int, int, int]) -> tuple[list[float], list[float]]:
     table, players, index, deals = job
     champion, cfg3, learned, big_cfg, iterations = (_JOB[k] for k in ("champion", "cfg3", "learned", "big_cfg", "iterations"))
     rules = RulesBot(iterations)
@@ -99,7 +99,7 @@ def _chunk(job: tuple[str, int, int, int]) -> list[float]:
         cfg = replace(big_cfg, players=players)
         baseline = {"rules": rules.choose, "tag": BlackRainTag(seed=7).choose, "pool": Population(seed=11).choose}[table]
         seed = {"rules": SCORE_SEED, "tag": SCORE_SEED + 1, "pool": SCORE_SEED + 2}[table] * 1000 + index
-        return gains(bot.choose, baseline, cfg, deals, seed, SCORE_EQUITY)
+        return gains_adjusted(bot.choose, baseline, cfg, deals, seed, SCORE_EQUITY, _JOB.get("luck", 0))
     finally:
         rules.close()
 
@@ -129,8 +129,14 @@ def score_table(table: str, players: int, deals: int, workers: int) -> dict:
             parts = pool.map(_chunk, jobs)
     else:
         parts = [_chunk(job) for job in jobs]
-    mean, se = summarise([g for part in parts for g in part])
-    return {"mean": round(mean, 2), "se": round(se, 2), "hands": deals}
+    raw = [g for part in parts for g in part[0]]
+    adjusted = [g for part in parts for g in part[1]]
+    mean, se = summarise(adjusted if _JOB.get("luck") else raw)
+    out = {"mean": round(mean, 2), "se": round(se, 2), "hands": deals}
+    if _JOB.get("luck"):  # luck-adjusted figures lead; the raw ones stay beside them
+        raw_mean, raw_se = summarise(raw)
+        out.update(raw_mean=round(raw_mean, 2), raw_se=round(raw_se, 2))
+    return out
 
 
 def main() -> None:
@@ -145,6 +151,8 @@ def main() -> None:
     parser.add_argument("--pool-deals", type=int, default=0, help="deals for the mixed-table score (0 skips)")
     parser.add_argument("--base", choices=BASES, default="rules",
                         help="what plays where nothing was learned at the bigger table (use the trainer's --base)")
+    parser.add_argument("--luck-samples", type=int, default=0,
+                        help="take board luck out of the scores with this many equity samples (e.g. 200); raw kept too")
     parser.add_argument("--stats-deals", type=int, default=1000, help="deals to measure VPIP, PFR, 3-bet, c-bet (0 skips)")
     parser.add_argument("--workers", type=int, default=1, help="processes to score with (each starts its own node)")
     parser.add_argument("--rules-iterations", type=int, default=DEFAULT_ITERATIONS)
@@ -167,7 +175,8 @@ def main() -> None:
         raise SystemExit(f"--players must be between 3 and the trained table size ({trained})")
     big_cfg = replace(cfg3, players=trained)
     _JOB.update(champion=champion, cfg3=cfg3, learned=learned if trained != cfg3.players else {**champion, **learned},
-                big_cfg=big_cfg, iterations=args.rules_iterations, base=args.base)
+                big_cfg=big_cfg, iterations=args.rules_iterations, base=args.base,
+                luck=max(args.luck_samples, 0))
     tag_deals = args.deals if args.tag_deals is None else args.tag_deals
     results = []
     for players in sizes:
@@ -176,10 +185,10 @@ def main() -> None:
                "spots_learned": len(learned), **score_table("rules", players, args.deals, args.workers)}
         if tag_deals > 0:
             tag = score_table("tag", players, tag_deals, args.workers)
-            row.update(tag_mean=tag["mean"], tag_se=tag["se"], tag_hands=tag["hands"])
+            row.update({f"tag_{k}": v for k, v in tag.items()})
         if args.pool_deals > 0:
             pool = score_table("pool", players, args.pool_deals, args.workers)
-            row.update(pool_mean=pool["mean"], pool_se=pool["se"], pool_hands=pool["hands"])
+            row.update({f"pool_{k}": v for k, v in pool.items()})
         if args.stats_deals > 0:
             row["stats"] = _stats((players, args.stats_deals))
         row["minutes"] = round((time.time() - started) / 60, 1)
@@ -187,6 +196,7 @@ def main() -> None:
         print(f"{players} seats: vs rules + EV {row['mean']:+.1f} ± {row['se']:.1f} bb/100"
               + (f", vs BlackRain regulars {row['tag_mean']:+.1f} ± {row['tag_se']:.1f}" if "tag_mean" in row else "")
               + (f", vs mixed table {row['pool_mean']:+.1f} ± {row['pool_se']:.1f}" if "pool_mean" in row else "")
+              + (f" (luck-adjusted; raw vs rules + EV {row['raw_mean']:+.1f} ± {row['raw_se']:.1f})" if "raw_mean" in row else "")
               + f" ({row['minutes']:.0f} min)"
               + (f"\n  plays {playstats.line(row['stats'])}" if "stats" in row else ""), flush=True)
     if args.out:

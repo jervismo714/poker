@@ -24,7 +24,7 @@ from pathlib import Path
 from . import abstraction, safe_pickle
 from .agent import StrategyAgent
 from .bots import Policy
-from .evaluate import play, summarise
+from .evaluate import play_adjusted, summarise
 from .game import FOLD, Config, Deal, State
 from .rules_bot import DEFAULT_ITERATIONS, RulesBot
 from .train import _config
@@ -71,19 +71,30 @@ class Hybrid:
 def gains(policy: Policy, baseline: Policy, cfg: Config, deals: int, seed: int,
           equity_samples: int = EQUITY_SAMPLES) -> list[float]:
     """Per deal, ``policy``'s gain over ``baseline`` in the same seat, in big blinds, averaged over the seats."""
+    return gains_adjusted(policy, baseline, cfg, deals, seed, equity_samples)[0]
+
+
+def gains_adjusted(policy: Policy, baseline: Policy, cfg: Config, deals: int, seed: int,
+                   equity_samples: int = EQUITY_SAMPLES, luck_samples: int = 0) -> tuple[list[float], list[float]]:
+    """``gains`` and, with ``luck_samples``, the same gains with board luck taken out (``play_adjusted``): same
+    expectation, smaller spread. Without it the second list equals the first."""
     rng = random.Random(seed)
-    out = []
+    raw, adjusted = [], []
     for i in range(deals):
         deal = Deal.random(rng, cfg.players)
         # the same equity draws for every replay of a deal, so identical play settles identically
         settle = lambda: random.Random(seed * 1_000_003 + i)  # noqa: E731
-        base = play(deal, [baseline] * cfg.players, cfg, settle(), equity_samples)
-        total = 0.0
+        luck = seed * 1_000_003 + i
+        base, base_adj = play_adjusted(deal, [baseline] * cfg.players, cfg, settle(), equity_samples, luck_samples, luck)
+        total = total_adj = 0.0
         for seat in range(cfg.players):
             policies = [policy if p == seat else baseline for p in range(cfg.players)]
-            total += play(deal, policies, cfg, settle(), equity_samples)[seat] - base[seat]
-        out.append(total / cfg.players / cfg.big_blind)
-    return out
+            mine, mine_adj = play_adjusted(deal, policies, cfg, settle(), equity_samples, luck_samples, luck)
+            total += mine[seat] - base[seat]
+            total_adj += mine_adj[seat] - base_adj[seat]
+        raw.append(total / cfg.players / cfg.big_blind)
+        adjusted.append(total_adj / cfg.players / cfg.big_blind)
+    return raw, adjusted
 
 
 def load(path: Path, trust_unsigned: bool = False) -> tuple[dict[str, list[float]], Config]:
