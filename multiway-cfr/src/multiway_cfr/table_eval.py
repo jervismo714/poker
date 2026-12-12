@@ -95,9 +95,10 @@ def _chunk(job: tuple[str, int, int, int]) -> tuple[list[float], list[float]]:
     rules = RulesBot(iterations)
     try:
         base = _base_policy(champion, cfg3, big_cfg, rules)
-        bot = BiggerTable(Overlay(learned, base).choose, big_cfg)
         cfg = replace(big_cfg, players=players)
         baseline = {"rules": rules.choose, "tag": BlackRainTag(seed=7).choose, "pool": Population(seed=11).choose}[table]
+        model = baseline if _JOB.get("river_ranges") == "opponent" and table != "rules" else None
+        bot = BiggerTable(_searching(Overlay(learned, base).choose, index, model), big_cfg)
         seed = {"rules": SCORE_SEED, "tag": SCORE_SEED + 1, "pool": SCORE_SEED + 2}[table] * 1000 + index
         return gains_adjusted(bot.choose, baseline, cfg, deals, seed, SCORE_EQUITY, _JOB.get("luck", 0))
     finally:
@@ -111,12 +112,23 @@ def _base_policy(champion: dict, cfg3: Config, big_cfg: Config, rules: RulesBot)
     return Hybrid(champion, cfg3, fallback(rules.choose, _JOB.get("base"))).choose
 
 
+def _searching(policy: Policy, seed: int = 0, model: Policy | None = None) -> Policy:
+    """``policy`` with river search on the heads-up rivers of the 3-player game, when ``--river-search`` asks."""
+    iterations = _JOB.get("river_search", 0)
+    if iterations <= 0:
+        return policy
+    from .river_search import RiverSearch, SearchFirst
+    cfg3, big_cfg = _JOB["cfg3"], _JOB["big_cfg"]
+    ranges = _JOB["learned"] if big_cfg.players == cfg3.players else _JOB["champion"]  # the strategy that plays them
+    return SearchFirst(policy, RiverSearch(ranges, iterations, seed=seed), cfg3, model).choose
+
+
 def _stats(job: tuple[int, int]) -> dict:
     players, deals = job
     champion, cfg3, learned, big_cfg, iterations = (_JOB[k] for k in ("champion", "cfg3", "learned", "big_cfg", "iterations"))
     rules = RulesBot(iterations)
     try:
-        bot = BiggerTable(Overlay(learned, _base_policy(champion, cfg3, big_cfg, rules)).choose, big_cfg)
+        bot = BiggerTable(_searching(Overlay(learned, _base_policy(champion, cfg3, big_cfg, rules)).choose), big_cfg)
         return playstats.observe(bot.choose, rules.choose, replace(big_cfg, players=players), deals)
     finally:
         rules.close()
@@ -153,6 +165,12 @@ def main() -> None:
                         help="what plays where nothing was learned at the bigger table (use the trainer's --base)")
     parser.add_argument("--luck-samples", type=int, default=0,
                         help="take board luck out of the scores with this many equity samples (e.g. 200); raw kept too")
+    parser.add_argument("--river-search", type=int, default=0, metavar="ITERATIONS",
+                        help="solve heads-up rivers of the 3-player game exactly with this many CFR iterations "
+                             "(e.g. 200; needs numpy; about half a second per searched spot)")
+    parser.add_argument("--river-ranges", choices=("blueprint", "opponent"), default="blueprint",
+                        help="with --river-search, read the opponent's range from the 3-player bot (blueprint) or, at the "
+                             "regulars and mixed tables, from those rule players' own play (opponent: a known-opponent test)")
     parser.add_argument("--stats-deals", type=int, default=1000, help="deals to measure VPIP, PFR, 3-bet, c-bet (0 skips)")
     parser.add_argument("--workers", type=int, default=1, help="processes to score with (each starts its own node)")
     parser.add_argument("--rules-iterations", type=int, default=DEFAULT_ITERATIONS)
@@ -176,12 +194,17 @@ def main() -> None:
     big_cfg = replace(cfg3, players=trained)
     _JOB.update(champion=champion, cfg3=cfg3, learned=learned if trained != cfg3.players else {**champion, **learned},
                 big_cfg=big_cfg, iterations=args.rules_iterations, base=args.base,
-                luck=max(args.luck_samples, 0))
+                luck=max(args.luck_samples, 0), river_search=max(args.river_search, 0),
+                river_ranges=args.river_ranges)
+    if args.river_search > 0:
+        from .river_search import _numpy
+        _numpy()  # fail now, not in a worker, when numpy is missing
     tag_deals = args.deals if args.tag_deals is None else args.tag_deals
     results = []
     for players in sizes:
         started = time.time()
         row = {"players": players, "trained_players": trained, "strategy": str(args.strategy or "hybrid alone"),
+               "river_search": max(args.river_search, 0), "river_ranges": args.river_ranges,
                "spots_learned": len(learned), **score_table("rules", players, args.deals, args.workers)}
         if tag_deals > 0:
             tag = score_table("tag", players, tag_deals, args.workers)
