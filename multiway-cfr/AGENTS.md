@@ -12,6 +12,7 @@
 
 - Warm start from the advisor's rules + EV model: `docs/warm-start.md` (`train.py --warm-start`, `scripts/warm_curve.py`).
 - Version names (`9人-R2-v3`: table, run, version) and when a new run starts: `docs/run-names.md` (`runs.py`).
+- Bump `rules_bot.VERSION` whenever a `poker-advisor/src/core.js` change alters how the rules + EV bot plays at 3 players or fewer: it is saved in 3-player run settings, so the next score starts a new run.
 
 ## Checkpoints
 - Live under `runs/` (gitignored with `*.pkl`, `*.ckpt`, `.cotrain/`). Never commit them without explicit opt-in; shared ones travel as GitHub release assets (see `cotrain/`).

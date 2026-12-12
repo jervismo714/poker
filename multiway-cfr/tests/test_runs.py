@@ -72,6 +72,23 @@ def load_monitor():
     return module
 
 
+def test_a_new_rules_version_starts_a_new_short_table_run_only(tmp_path):
+    import argparse
+
+    from multiway_cfr.exploit import run_settings
+    from multiway_cfr.game import Config
+    from multiway_cfr.rules_bot import VERSION
+
+    champion = tmp_path / "champion.pkl"
+    champion.write_bytes(b"one")
+    args = argparse.Namespace(base="tag", rules_share=1.0, tag_share=0.0, pool_share=0.0, promote=False, league=0,
+                              luck_samples=0, score_deals=2500, champion=champion)
+    three = run_settings(args, Config(players=3), 0, 0)
+    assert three["rules_version"] == VERSION >= 2 and "新 rules + EV" in runs.describe(three)
+    assert not runs.same_run({"settings": {k: v for k, v in three.items() if k != "rules_version"}}, {"settings": three})
+    assert "rules_version" not in run_settings(args, Config(players=9), 0, 0)  # 9-max rules + EV play is unchanged
+
+
 def test_side_histories_are_found_by_name():
     from multiway_cfr.exploit import other_histories
 

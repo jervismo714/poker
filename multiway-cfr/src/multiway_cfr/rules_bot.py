@@ -21,6 +21,7 @@ from pathlib import Path
 from .game import ALL_IN, CALL, FOLD, State
 
 WORKER = Path(os.environ.get("RULES_WORKER", Path(__file__).resolve().parents[3] / "poker-advisor" / "tools" / "rules-worker.js"))
+VERSION = 2  # 2: the blinds defend steals and an opener continues against a re-raise at 3 players or fewer (core.js SHORT_*)
 DEFAULT_ITERATIONS = 1500  # Monte Carlo draws per equity estimate; the web page itself uses 6,000 to 10,000
 CACHE_SIZE = 200_000
 
