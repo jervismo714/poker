@@ -694,6 +694,11 @@ details.big>summary{font-size:15px;color:var(--ink)}
 table{width:100%;border-collapse:collapse;margin-top:8px;font-size:13.5px}
 th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--grid);vertical-align:top}
 th{color:var(--muted);font-weight:500}.n{text-align:right;font-variant-numeric:tabular-nums}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+table.bots{min-width:640px}table.bots td,table.bots th{white-space:nowrap}
+table.bots tr.ai td{font-weight:650;background:rgba(42,120,214,.07)}
+table.bots td.odd{color:var(--bad);font-weight:650}table.bots td.odd::after{content:" ▲"}table.bots td.low::after{content:" ▼"}
+table.bots tr.norm td{color:var(--muted);font-size:12.5px;border-bottom:none}
 dl.words{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px 22px;margin:4px 0 0}
 dl.words div{margin:0}dl.words dt{font-weight:700;margin-bottom:2px}dl.words dd{margin:0;color:var(--muted);font-size:14px}
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
@@ -809,23 +814,6 @@ def score_boxes(e: dict) -> str:
     return f'<div class="scores">{"".join(boxes)}</div>'
 
 
-PLAY_STATS = (("vpip", "入池率（VPIP）", "有落錢玩嘅手牌"), ("pfr", "翻牌前加注（PFR）", "翻牌前主動加注"),
-              ("threebet", "再加注（3-bet）", "對手加注之後再加注"), ("cbet", "持續下注（c-bet）", "翻牌前加注咗，翻牌再落注"),
-              ("wtsd", "去到開牌（WTSD）", "睇到翻牌之後一路打到開牌"), ("wsd", "開牌贏（W$SD）", "開牌嗰陣贏"))
-
-
-def play_style(e: dict) -> str:
-    stats = e.get("stats")
-    if not isinstance(stats, dict):
-        return ""
-    rows = "".join(f'<tr><td>{name}</td><td class="n">{stats[k]:.0f}%</td><td>{what}</td></tr>'
-                   for k, name, what in PLAY_STATS if isinstance(stats.get(k), (int, float)))
-    if not rows:
-        return ""
-    return ('<details><summary>佢點打？</summary><table><tr><th>習慣</th><th class="n">比例</th><th>意思</th></tr>'
-            f'{rows}</table><p class="meta">喺規則機械人枱打 {stats.get("hands", 0):,} 手度量。</p></details>')
-
-
 def run_chart(rows: list[dict], champion_label: str | None = None) -> str:
     """Each version of one run on x; its score against rules + EV (blue) and, when scored, against TAG (purple)."""
     series = [("mean", "se", "c0", "對規則機械人")]
@@ -926,7 +914,7 @@ def run_card(run: dict, now: float) -> str:
             f'<p class="sub">最新版本 <b>{html.escape(latest["label"])}</b>'
             + (f' · <b title="用最近幾個版本計，包埋評分時間">{rate_words(rate)}</b>' if rate else "")
             + f' · 呢輪由 {zh_when(first["at"])} 開始</p>'
-            f'{score_boxes(latest)}{crown}{run_chart(rows, champ)}{play_style(latest)}{how}'
+            f'{score_boxes(latest)}{crown}{run_chart(rows, champ)}{how}'
             f'<p class="meta">最後評分：{zh_when(latest["at"])}（{zh_ago(age)}）</p></div>')
 
 
@@ -961,6 +949,95 @@ def computer_tiles(doc: dict | None, now: float) -> str:
     return stale + (f'<div class="tiles">{"".join(tiles)}</div>' if tiles else "")
 
 
+BOT_NAMES = {"rules": "規則機械人", "tag": "TAG 機械人（緊兇）", "lag": "LAG 機械人（鬆兇）", "nit": "Nit 機械人（好縮）",
+             "station": "跟注站（成日跟）", "raiser": "狂加注測試機械人"}
+BOT_COLUMNS = (("hands", "牌局"), ("vpip", "VPIP"), ("pfr", "PFR"), ("won", "贏"), ("cbet", "C-Bet"),
+               ("threebet", "3-bet"), ("wtsd", "WT"), ("wsd", "WSD"))
+# Rough ranges for a solid human regular (bb/100 trackers' rule of thumb); short-handed play is much looser.
+NORMAL = {9: {"vpip": (18, 28), "pfr": (13, 22), "cbet": (50, 75), "threebet": (4, 10), "wtsd": (22, 32), "wsd": (47, 56)},
+          3: {"vpip": (40, 65), "pfr": (30, 50), "cbet": (50, 75), "threebet": (10, 22), "wtsd": (22, 35), "wsd": (47, 57)}}
+
+
+def strongest(groups: list[dict]) -> tuple[dict, str] | None:
+    """The version of one table size whose play stats to show: the champion when it has stats, otherwise the
+    version with the best average of the scores it has (rules + EV, TAG, mixed table)."""
+    champs = {g["champion"] for g in groups if g.get("champion")}
+    rows = [r for g in groups for r in g["rows"] if isinstance(r.get("stats"), dict)]
+    if not rows:
+        return None
+    for r in reversed(rows):
+        if r.get("label") in champs:
+            return r, "冠軍"
+    def avg(r: dict) -> float:
+        got = [r[k] for k in ("mean", "tag_mean", "pool_mean") if isinstance(r.get(k), (int, float))]
+        return sum(got) / len(got)
+    best = max(rows, key=avg)
+    return best, "未有冠軍，揀咗對三種對手平均分最高嘅版本"
+
+
+def stat_cells(stats: dict, players: int) -> str:
+    cells = []
+    for key, _ in BOT_COLUMNS:
+        v = stats.get(key)
+        if not isinstance(v, (int, float)):
+            cells.append('<td class="n">–</td>')
+            continue
+        if key == "hands":
+            cells.append(f'<td class="n">{v:,.0f}</td>')
+            continue
+        lo, hi = NORMAL.get(players, {}).get(key, (None, None))
+        odd = ' class="n odd"' if hi is not None and v > hi else ' class="n odd low"' if lo is not None and v < lo else ' class="n"'
+        cells.append(f"<td{odd}>{v:.1f}%</td>")
+    return "".join(cells)
+
+
+def bot_table(players: int, ai: tuple[dict, str] | None, bots: dict | None) -> str:
+    """One table size: the strongest AI version first, then every rule opponent, then the usual range."""
+    head = "".join(f'<th class="n">{name}</th>' for _, name in BOT_COLUMNS)
+    rows = []
+    if ai:
+        row, why = ai
+        rows.append(f'<tr class="ai"><td>AI {html.escape(row.get("label") or "")}<br><small>{why}</small></td>'
+                    f'{stat_cells(row["stats"], players)}</tr>')
+    for key, name in BOT_NAMES.items():
+        stats = (bots or {}).get(key)
+        if isinstance(stats, dict):
+            rows.append(f"<tr><td>{name}</td>{stat_cells(stats, players)}</tr>")
+    if not rows:
+        return ""
+    norm = NORMAL.get(players, {})
+    rows.append('<tr class="norm"><td>真人好玩家大約</td>' + "".join(
+        f'<td class="n">{norm[k][0]}–{norm[k][1]}%</td>' if k in norm else '<td class="n"></td>' for k, _ in BOT_COLUMNS) + "</tr>")
+    notes = []
+    if ai:
+        notes.append(f'AI 嗰行喺 {zh_when(ai[0]["at"])} 評分時量度。')
+    return (f'<div class="card"><div class="head"><h3>{ZH_TABLE.get(players, f"{players} 人枱")}</h3></div>'
+            f'<div class="scroll"><table class="bots"><tr><th>邊個</th>{head}</tr>{"".join(rows)}</table></div>'
+            + (f'<p class="meta">{" ".join(notes)}</p>' if notes else "") + "</div>")
+
+
+def bots_section(tables: dict[int, list[dict]], bots_doc: dict | None) -> str:
+    """Every bot's play stats side by side, per table size, so a leak shows as an odd number."""
+    measured = (bots_doc or {}).get("tables") if isinstance(bots_doc, dict) else None
+    measured = measured if isinstance(measured, dict) else {}
+    sizes = sorted({int(n) for n in measured if str(n).isdigit()} | set(tables), reverse=True)
+    cards = []
+    for n in sizes:
+        try:
+            cards.append(bot_table(n, strongest(tables.get(n, [])), measured.get(str(n))))
+        except Exception as exc:  # odd stats must not stop the page
+            print(f"bot stats for {n} not shown: {exc!r}", file=sys.stderr)
+    cards = [c for c in cards if c]
+    if not cards:
+        return ""
+    when = (f'機械人嗰幾行喺 {zh_when(bots_doc["at"])} 用最新程式量度，每個打 {bots_doc.get("deals", 0):,} 局；程式一改就會自動重新量。'
+            if isinstance(bots_doc, dict) and isinstance(bots_doc.get("at"), (int, float)) else "")
+    return ('<h2 class="group">每個 bot 點打？</h2>'
+            '<p class="plain">同撲克 app 一樣嘅數字：每個 bot 輪流坐每個位，其他位都係規則機械人。'
+            '<b class="bad">▲ ▼</b> 即係高過或者低過真人好玩家嘅常見範圍，通常就係漏洞所在。'
+            f'C-Bet、3-bet、WT、WSD 係「有機會做嗰陣做咗幾多次」。{when}</p>' + "".join(cards))
+
+
 WORDS = (
     ("bb/100", "每打 100 手牌，平均贏（+）或者輸（−）幾多個大盲注。數字越大越好，0 即係打和。"),
     ("± 誤差", "評分只打咗幾千局，有運氣成份。± 後面係誤差範圍：真實數字有 95% 機會喺呢個範圍入面。範圍包埋 0 就係「未分勝負」。"),
@@ -968,6 +1045,10 @@ WORDS = (
     ("規則機械人", "用固定出牌表加勝率計算嚟出手嘅電腦玩家，即係網上撲克建議工具用緊嗰套。"),
     ("TAG 機械人", "照「緊兇」教學表寫成嘅電腦玩家：揀牌好嚴，一入池就加注。佢唔識調整，大盲好少防守，被人再加注多數棄牌，所以好易被狂加注嘅打法食住，尤其喺 3 人枱。呢個分數只啱用嚟比較唔同版本，唔代表贏到真人好玩家。"),
     ("混合枱", "一枱有齊幾種常見玩家：TAG、亂打嘅 LAG、好縮嘅 nit、成日跟注嘅 calling station。"),
+    ("VPIP / PFR", "VPIP：有落錢玩嘅手牌比例（盲注唔計）。PFR：翻牌前主動加注嘅比例。"),
+    ("贏", "贏到錢嘅手牌比例（包括對手棄牌）。"),
+    ("C-Bet / 3-bet", "C-Bet：翻牌前加注咗，翻牌再落注。3-bet：對手加注之後再加注。"),
+    ("WT / WSD", "WT：睇到翻牌之後一路打到開牌嘅比例。WSD：開牌嗰陣贏嘅比例。"),
     ("唔同枱", "3 人枱同 9 人枱嘅數字唔好直接比較：人少嘅枱每個人玩多好多手，贏輸都大好多。"),
 )
 
@@ -1031,7 +1112,8 @@ def static_page(data: dict, now: float) -> str:
             f'<p class="stamp">更新時間：{zh_when(now)} · 每 10 分鐘自動更新 · <a href="../poker-advisor/dist/">撲克建議工具</a></p>'
             '</div></header><main><p class="warn" id="stale" hidden></p>'
             f'<h2 class="group">而家訓練緊</h2><div class="runs">{cards}</div>'
-            f'<details class="big"><summary>點睇啲數字？</summary><dl class="words">{words}</dl></details>'
+            + bots_section(tables, data.get("bots"))
+            + f'<details class="big"><summary>點睇啲數字？</summary><dl class="words">{words}</dl></details>'
             + (f'<h2 class="group">訓練電腦</h2>{computer}' if computer else "")
             + f'<h2 class="group">舊紀錄</h2><details class="big"><summary>已經停咗嘅訓練（{len(older) + 1} 項）</summary>{archive}</details>'
             + "</main>" + PAGE_SCRIPT + STALE_SCRIPT)
@@ -1079,11 +1161,17 @@ def fetch_static() -> dict:
     return data
 
 
-def render_static(out: Path, entries_out: Path | None = None, stats_out: Path | None = None) -> None:
+def render_static(out: Path, entries_out: Path | None = None, stats_out: Path | None = None,
+                  bots_in: Path | None = None) -> None:
     """The hosted page, built from the GitHub release alone (times in Paris and Singapore).
 
     `entries_out` also gets the raw ledger as JSON, to tell whether anything changed; `stats_out` the stats.json."""
     data = fetch_static()
+    if bots_in:  # the rule bots' play stats, measured by multiway_cfr.botstats (may be missing or half written)
+        try:
+            data["bots"] = json.loads(bots_in.read_text())
+        except (OSError, ValueError) as exc:
+            print(f"bot stats not shown: {exc!r}", file=sys.stderr)
     page = static_page(data, time.time())
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(page)
@@ -1097,10 +1185,11 @@ def main() -> None:
     if "--static" in sys.argv:
         arg = sys.argv.index("--static") + 1
         if arg >= len(sys.argv):
-            sys.exit("usage: monitor.py --static OUT.html [--entries OUT.json] [--stats OUT.json]")
+            sys.exit("usage: monitor.py --static OUT.html [--entries OUT.json] [--stats OUT.json] [--bot-stats IN.json]")
         extra = Path(sys.argv[sys.argv.index("--entries") + 1]) if "--entries" in sys.argv else None
         stats_out = Path(sys.argv[sys.argv.index("--stats") + 1]) if "--stats" in sys.argv else None
-        render_static(Path(sys.argv[arg]), extra, stats_out)
+        bots_in = Path(sys.argv[sys.argv.index("--bot-stats") + 1]) if "--bot-stats" in sys.argv else None
+        render_static(Path(sys.argv[arg]), extra, stats_out, bots_in)
         return
     RUNS.mkdir(exist_ok=True)
     while True:

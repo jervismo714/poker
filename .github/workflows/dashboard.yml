@@ -40,12 +40,12 @@ jobs:
         with:
           python-version: "3.12"
       - name: Build the page
-        run: python multiway-cfr/scripts/monitor.py --static /tmp/site/index.html --entries /tmp/site/ledger.json --stats /tmp/site/stats.json
+        run: python multiway-cfr/scripts/monitor.py --static /tmp/site/index.html --entries /tmp/site/ledger.json --stats /tmp/site/stats.json --bot-stats dashboard/bot-stats.json
       - name: Commit if changed
         run: |
           mkdir -p dashboard
           age=$(( $(date +%s) - $(cat dashboard/built-at.txt 2>/dev/null || echo 0) ))
-          code=$(sha256sum multiway-cfr/scripts/monitor.py | cut -c1-16)
+          code=$(cat multiway-cfr/scripts/monitor.py dashboard/bot-stats.json 2>/dev/null | sha256sum | cut -c1-16)
           if cmp -s /tmp/site/ledger.json dashboard/ledger.json && [ "$age" -lt 3600 ] \
              && [ "$code" = "$(cat dashboard/built-from.txt 2>/dev/null)" ]; then
             echo "nothing new"; exit 0

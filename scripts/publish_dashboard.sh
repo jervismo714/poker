@@ -30,9 +30,10 @@ git fetch -q origin main && git reset -q --hard origin/main && git checkout -q -
 mkdir -p dashboard /tmp/dashboard-site
 
 if python3 multiway-cfr/scripts/monitor.py --static /tmp/dashboard-site/index.html \
-     --entries /tmp/dashboard-site/ledger.json --stats /tmp/dashboard-site/stats.json 2>/tmp/dashboard-site/err.txt; then
+     --entries /tmp/dashboard-site/ledger.json --stats /tmp/dashboard-site/stats.json \
+     --bot-stats dashboard/bot-stats.json 2>/tmp/dashboard-site/err.txt; then
   built=$(cat dashboard/built-at.txt 2>/dev/null); age=$(( $(now) - ${built:-0} ))
-  code=$(sha256sum multiway-cfr/scripts/monitor.py | cut -c1-16)
+  code=$(cat multiway-cfr/scripts/monitor.py dashboard/bot-stats.json 2>/dev/null | sha256sum | cut -c1-16)
   if ! cmp -s /tmp/dashboard-site/ledger.json dashboard/ledger.json || [ "$age" -ge 3600 ] \
      || [ "$code" != "$(cat dashboard/built-from.txt 2>/dev/null)" ]; then
     cp /tmp/dashboard-site/index.html /tmp/dashboard-site/ledger.json dashboard/

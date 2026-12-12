@@ -1,5 +1,5 @@
 """How a bot plays, in the usual tracker numbers: VPIP and PFR by position, 3-bet, c-bet, went to showdown and
-won at showdown. Offline only: the bot plays simulated deals against rule bots, one seat per deal in turn.
+won at showdown, and the share of hands that won chips. Offline only: the bot plays simulated deals against rule bots, one seat per deal in turn.
 
 The numbers make leaks visible per scored version (a bot that raises preflop and never c-bets, or never 3-bets),
 next to the bb/100 scores that only say how much it wins.
@@ -79,17 +79,19 @@ def observe(bot: Policy, others: Policy, cfg: Config, deals: int, seed: int = 42
         count["hands"] += 1
         count["vpip"] += vpip
         count["pfr"] += pfr
+        won = final_utilities(state, random.Random(i), equity_samples)[seat] > 0
+        count["won"] += won
         if saw_flop:
             count["saw_flop"] += 1
             live = [q for q in range(cfg.players) if not state.folded >> q & 1]
             if seat in live and len(live) > 1:
                 count["showdowns"] += 1
-                won = final_utilities(state, random.Random(i), equity_samples)[seat] > 0
                 count["showdown_wins"] += won
     return {
         "hands": deals,
         "vpip": _pct(count["vpip"], count["hands"]),
         "pfr": _pct(count["pfr"], count["hands"]),
+        "won": _pct(count["won"], count["hands"]),  # hands that won chips, as poker apps count "won"
         "threebet": _pct(count["threebets"], count["threebet_chances"]),
         "fold_to_threebet": _pct(count["fold_to_threebet"], count["facing_threebet"]),
         "cbet": _pct(count["cbets"], count["cbet_chances"]),

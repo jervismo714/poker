@@ -42,7 +42,7 @@ def test_page_leads_with_the_current_run_of_each_table(monitor):
     page = monitor.static_page({"nine": nine(), "exploit": three_old(), "entries": []}, NOW)
     top, rest = page.split('<h2 class="group">舊紀錄</h2>')
     assert "撲克 AI 訓練進度" in top and "9人-R2-v3" in top and "比規則機械人坐同一個位，每 100 手多贏 32" in top
-    assert "訓練緊" in top and "TAG 底層" in top and "對 TAG 機械人" in top and "入池率（VPIP）" in top
+    assert "訓練緊" in top and "TAG 底層" in top and "對 TAG 機械人" in top and "每個 bot 點打？" in top and "VPIP" in top
     assert "點睇啲數字？" in top and "bb/100" in top and "± 誤差" in top
     assert "3人-R1-v2" in top and "之後冇新分數" in top  # the 3-player run stopped 18 hours ago
     assert "9人-R1" in rest and "冠軍 9人-R1-v11" in rest and "舊系統" in rest
@@ -88,3 +88,37 @@ def test_each_current_table_shows_its_training_speed(monitor):
     page = monitor.static_page({"nine": nine(), "exploit": three_old(), "entries": []}, NOW)
     top = page.split('<h2 class="group">舊紀錄</h2>')[0]
     assert "每小時大約訓練 2,000 次" in top
+
+
+def bot_doc():
+    one = {"hands": 999, "vpip": 15.0, "pfr": 12.0, "won": 9.0, "threebet": 3.0, "cbet": 60.0, "wtsd": 25.0, "wsd": 50.0}
+    return {"code": "x", "deals": 999, "at": NOW - 600,
+            "tables": {"9": {"rules": dict(one, vpip=26.0), "tag": one, "raiser": dict(one, vpip=100.0, pfr=100.0)},
+                       "3": {"tag": one}}}
+
+
+def test_every_bot_gets_a_row_of_play_stats_with_odd_numbers_marked(monitor):
+    page = monitor.static_page({"nine": nine(), "exploit": three_old(), "entries": [], "bots": bot_doc()}, NOW)
+    section = page.split('<h2 class="group">每個 bot 點打？</h2>')[1].split("點睇啲數字？")[0]
+    assert "AI 9人-R2-v3" in section and "未有冠軍" in section  # the only version with stats, picked by its scores
+    assert "TAG 機械人（緊兇）" in section and "狂加注測試機械人" in section and "規則機械人" in section
+    assert '<td class="n odd">100.0%</td>' in section  # far above a regular's VPIP
+    assert '<td class="n odd low">15.0%</td>' in section  # TAG's 15% VPIP at 3 seats is far below
+    assert "真人好玩家大約" in section and "18–28%" in section and "牌局" in section and "贏" in section
+    assert section.index("9 人枱") < section.index("3 人枱")
+
+
+def test_the_champion_wins_over_a_better_scored_version(monitor):
+    rows = [score(1, 50.0, 1, stats={"vpip": 20.0}, label="9人-R1-v1"),
+            score(2, 10.0, 2, stats={"vpip": 30.0}, label="9人-R1-v2")]
+    picked, why = monitor.strongest([{"rows": rows, "champion": "9人-R1-v2"}])
+    assert picked["label"] == "9人-R1-v2" and why == "冠軍"
+    picked, _ = monitor.strongest([{"rows": rows, "champion": None}])
+    assert picked["label"] == "9人-R1-v1"
+    assert monitor.strongest([{"rows": [score(1, 5.0, 1)], "champion": None}]) is None
+
+
+def test_missing_or_broken_bot_stats_leave_the_page_standing(monitor):
+    for bots in (None, {}, {"tables": "x"}, {"tables": {"9": {"tag": {"vpip": "x"}}}, "at": "y"}):
+        page = monitor.static_page({"nine": nine(), "exploit": three_old(), "entries": [], "bots": bots}, NOW)
+        assert "撲克 AI 訓練進度" in page
