@@ -12,6 +12,7 @@
 
 - Warm start from the advisor's rules + EV model: `docs/warm-start.md` (`train.py --warm-start`, `scripts/warm_curve.py`).
 - River search (exact re-solve of heads-up rivers, eval only, needs numpy): `docs/river-search.md` (`river_search.py`, `table_eval.py --river-search`).
+- Version names (`9人-R2-v3`: table, run, version) and when a new run starts: `docs/run-names.md` (`runs.py`).
 
 ## Checkpoints
 - Live under `runs/` (gitignored with `*.pkl`, `*.ckpt`, `.cotrain/`). Never commit them without explicit opt-in; shared ones travel as GitHub release assets (see `cotrain/`).
