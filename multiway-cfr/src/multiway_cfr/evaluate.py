@@ -66,11 +66,55 @@ def final_utilities(state: State, rng: random.Random | None = None, samples: int
 
 def play(deal: Deal, policies: list[Policy], cfg: Config, rng: random.Random | None = None,
          equity_samples: int = 0) -> list[float]:
+    return play_adjusted(deal, policies, cfg, rng, equity_samples)[0]
+
+
+def equity(deal: Deal, contenders: list[int], street: int, rng: random.Random, samples: int) -> dict[int, float]:
+    """Each contender's share of the pot at showdown over the boards that can still come, with the board known up
+    to ``street`` (0 preflop .. 3 river). Every dealt hole card is dead, folded ones too: the real board is drawn
+    from the rest of the deck, so this is the true expectation (exact when few boards remain, else a sample)."""
+    known = deal.board[: (0, 3, 4, 5)[street]]
+    dead = set(known) | {c for hole in deal.hole for c in hole}
+    share = dict.fromkeys(contenders, 0.0)
+    boards = runouts(known, dead, rng, samples)
+    for board in boards:
+        scores = {p: evaluate(deal.hole[p] + board) for p in contenders}
+        best = max(scores.values())
+        winners = [p for p, s in scores.items() if s == best]
+        for p in winners:
+            share[p] += 1 / len(winners)
+    return {p: v / len(boards) for p, v in share.items()}
+
+
+def play_adjusted(deal: Deal, policies: list[Policy], cfg: Config, rng: random.Random | None = None,
+                  equity_samples: int = 0, luck_samples: int = 0, luck_seed: int = 0) -> tuple[list[float], list[float]]:
+    """``(net chips per seat, the same with board luck taken out)``.
+
+    The luck term is a control variate in the spirit of AIVAT, with all-in equity as the value estimate: each time
+    new board cards fall with two or more players in the hand, every contender is charged the change in their pot
+    equity that the cards brought (``pot * (equity after - equity before)``, the pot and contenders as they stand
+    when the cards fall). Given everything before the cards, that change averages exactly zero over the cards that
+    could fall, so the adjusted result has the same expectation as the raw one, whatever the policies do; what it
+    removes is the swing from who the board happened to favour. Identical play on the same deal gets identical
+    corrections (the equity sample is seeded by ``luck_seed`` and the action history), so a duplicate comparison
+    still cancels exactly. With ``luck_samples`` 0 the second list equals the first."""
     state = State(deal, cfg)
+    n = cfg.players
+    correction = [0.0] * n
     while not state.is_terminal():
         p = state.to_move
+        before = state
         state = state.apply(policies[p](state, p))
-    return final_utilities(state, rng, equity_samples)
+        if luck_samples > 0 and state.street > before.street:
+            contenders = state.active()
+            if len(contenders) >= 2:
+                draw = random.Random(f"{luck_seed}|{state.history}")
+                was = equity(deal, contenders, before.street, draw, luck_samples)
+                now = equity(deal, contenders, state.street, draw, luck_samples)
+                for c in contenders:
+                    correction[c] += state.pot * (now[c] - was[c])
+    raw = final_utilities(state, rng, equity_samples)
+    return raw, [r - c for r, c in zip(raw, correction)]
 
 
 def summarise(results: list[float]) -> tuple[float, float]:
