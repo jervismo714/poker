@@ -46,9 +46,15 @@ It cannot read everything off the screen yet:
 - When the window disappears, capture fails, or the window is too small, the page says so and shows no advice rather than the last hand's.
 - It only works for the portrait ClubGG-style layout the scanner was built on.
 
+## Session log (for review after play)
+
+While it runs, the helper writes one short text line per hand to `~/poker-sessions/session-DATE-TIME.jsonl` (a few hundred bytes a hand, no pictures): your cards, the board, your stack at the start of the hand, the chips you put in on each street, the advice it showed on your turn, and any opponent's cards turned face up at showdown (stored as a seat number only: no names, no counted habits). A board card that was read on any frame of the hand is kept, so a flop the live overlay missed can still show in the review; a card that never read is left empty and the review marks the hand incomplete. The log only watches what was already read and advised: it never changes the advice. `--session-dir DIR` writes it elsewhere, `--no-session-log` turns it off.
+
+After the session: `npm run review -- --open` (from `poker-advisor/`) opens a report on the newest log. See `tools/session-review/README.md`.
+
 ## Options
 
-`--window TEXT`, `--list`, `--interval MS` (250, at least 100), `--trim-top PX` (cuts that many pixels off the top before the black bars are cropped; for a window title bar that is part of the capture, about 56 on a Retina Mac. Start with 0: if QuickTime draws its title bar over the picture, cutting would remove real table), `--position` (UTG, UTG+1, LJ, HJ, CO, BTN, SB, BB), `--profile` (tight, normal, loose), `--port`, `--open`, `--help`.
+`--window TEXT`, `--list`, `--interval MS` (250, at least 100), `--trim-top PX` (cuts that many pixels off the top before the black bars are cropped; for a window title bar that is part of the capture, about 56 on a Retina Mac. Start with 0: if QuickTime draws its title bar over the picture, cutting would remove real table), `--position` (UTG, UTG+1, LJ, HJ, CO, BTN, SB, BB), `--profile` (tight, normal, loose), `--port`, `--open`, `--session-dir DIR`, `--no-session-log`, `--help`.
 
 - `--image FILE.png` advises on one screenshot and exits. It runs anywhere, with no mirroring.
 - `--save-frames DIR` keeps every changed frame as a PNG. If the helper misreads a hand, send that frame: every misread becomes a scanner test fixture (see `SCANNER.md`).

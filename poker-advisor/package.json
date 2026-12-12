@@ -3,6 +3,7 @@
   "private": true,
   "scripts": {
     "test": "node --test tests/*.test.js",
-    "mirror-advisor": "node tools/mirror-advisor/cli.js"
+    "mirror-advisor": "node tools/mirror-advisor/cli.js",
+    "review": "node tools/session-review/cli.js"
   }
 }
