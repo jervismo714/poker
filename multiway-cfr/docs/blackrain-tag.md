@@ -101,3 +101,83 @@ changed is that raising every hand no longer works against it.
 Scores against version 2 are not comparable with scores against version 1.
 `exploit.py` records `tag_version` in each score's settings, so the first score
 under version 2 starts a new run (`9人-R3`, `3人-R3`) on its own.
+
+## Version 3: tracker numbers that look like real players (12 Dec 2026)
+
+A review of the dashboard's play statistics (999 hands per bot) found numbers
+no real player of the style shows:
+
+- TAG at 9 players called almost every flop bet (fold to a c-bet 6%, 2% at a
+  TAG table) and reached showdown in 41-51% of the hands it saw a flop. A
+  sound TAG folds to 40-50% of c-bets and goes to showdown 25-30% of the time.
+  Cause: the call thresholds compared the bet with the pot including the bet,
+  so a half-pot bet looked like a third and weak pairs, gutshots and overcards
+  floated.
+- LAG folded about 90% of its opens to a re-raise and was tighter than TAG at
+  3 players (28/24 against 36/28), because it kept the old non-steal lines.
+  A LAG plays 45-55% at 3 players, 20-25% at 9, and folds 50-55% to a re-raise.
+- Nit c-bet only with strong hands (16%), folded 94% of its blinds to a steal
+  and almost never re-raised; a real nit still c-bets about half the time and
+  defends the big blind against a button steal.
+- Calling station: right in spirit, but limped 33% everywhere and called river
+  bets with no pair.
+- Every style reached showdown 45-55% at 9 players: TAG floats plus a rules +
+  EV table that rarely bets.
+
+Version 3 (`blackrain.VERSION = 3`) rewrites the TAG and gives each style its
+own numbers instead of its own code paths:
+
+- Preflop by share of `ORDER`, not by hand lists: TAG opens about 11-13% from
+  early seats, 15-19% middle, 26% cutoff, 46% button, 44% small blind; LAG and
+  nit scale these (`styles.py`). Re-raise and defend shares depend on the
+  opener's seat and the defender's seat (`TAG_THREEBET`, `TAG_DEFEND`), shrink
+  with the raise size and against callers (squeezes). An opener that is
+  re-raised 4-bets about 10% and calls about 42% of its opening range.
+- After the flop, thresholds use the price (`to_call / (pot + to_call)`):
+  weak pairs and draws call a half-pot bet heads-up, give up on the turn
+  without a price, and catch on the river mostly against one player who bet
+  every street. C-bets: TAG about 70% heads-up with air on dry boards 35%,
+  turn barrels, probes and stabs when the bettor checks.
+- Every number is a class attribute (`continue_share`, `cbet_air`,
+  `bluff_catch`, ...), so `LooseAggressive`, `Nit` and `CallingStation` only
+  change numbers; the `steals` flag is gone.
+
+Play statistics (VPIP / PFR / 3bet / c-bet / WTSD, 2,997 deals, each style at a
+table of itself; main → version 3):
+
+| Style | 3 players | 9 players |
+|---|---|---|
+| TAG | 36/28/11/82/40 → 38/29/11/71/24 | 17/11/4/73/50 → 16/13/5/68/30 |
+| LAG | 26/23/11/88/31 → 52/38/20/81/22 | 20/16/11/78/37 → 20/15/8/76/28 |
+| Nit | 9/9/2/26/35 → 23/18/8/57/21 | 9/7/1/36/47 → 12/9/2/48/25 |
+| Calling station | 27/2/1/67/90 → 40/3/1/57/74 | 35/3/1/67/82 → 37/3/0/60/66 |
+
+Fold to a c-bet: TAG 2-12% → 36-41%, LAG 8-18% → 34-41%. Fold to a re-raise:
+LAG 88-90% → 52-54%, TAG 58% → 58-60%.
+
+The dashboard's "raise-everything" bot (raises every hand preflop, bets the
+flop once when checked to, then gives up), bb/100 against a table of each
+style, 3,000 deals:
+
+| Table | 3 players, main | 3 players, v3 | 9 players, main | 9 players, v3 |
+|---|---|---|---|---|
+| TAG | -55 ± 8 | -30 ± 8 | -80 ± 9 | -17 ± 8 |
+| LAG | +91 | -110 | +18 | -79 |
+| Nit | +116 | +40 ± 6 | +144 | +48 ± 7 |
+| Calling station | -29 | -65 | -375 | -381 |
+
+The nit still loses to it: folding most hands to a raise is what a nit does,
+and stopping it would make the nit play like a TAG.
+
+A bot that also bets the turn and river whenever checked to wins more against
+version 3 than version 2 (TAG table: 3 players +34 ± 18 → +48 ± 18, 9 players
+-16 ± 21 → +29 ± 17), because the TAG now folds weak pairs to a second and
+third bet instead of calling down. Real regulars face the same trade-off; a
+next step is a little more turn and river bluff-catching against one player
+who has bet every street.
+
+Scores against TAG, the pool and the styles are not comparable with version 2.
+The first score under version 3 starts a new run on its own (`tag_version`).
+At 9 players the exploit bot's untrained seats play the TAG (`--base tag`), so
+its own play changes too. The rules + EV bot is unchanged, so scores against
+it keep their meaning.
