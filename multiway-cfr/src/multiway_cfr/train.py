@@ -20,7 +20,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from . import abstraction, checkpoint, safe_pickle
-from .game import Config, initial_state
+from .game import BET_SIZES, Config, initial_state, size_menu, sized_config
 from .bots import exploit_bots
 from .league import POLICIES, League, Scripted
 from .mccfr import MCCFR
@@ -153,6 +153,9 @@ def main() -> None:
     parser.add_argument("--league-exploit", action="store_true",
                         help="add scripted station, nit and maniac opponents to the league pool, so value bets "
                              "against callers and folds against nits are learned instead of washed out")
+    parser.add_argument("--bet-sizes", choices=sorted(BET_SIZES), default="default",
+                        help="bet-size menu: default (half pot, pot after the flop) or wide (a third, two thirds, pot, "
+                             "one and a half pots); a new menu is a new game, so it needs a fresh --out/--checkpoint")
     parser.add_argument("--max-infosets", type=int, default=3_000_000)
     args = parser.parse_args()
 
@@ -163,7 +166,7 @@ def main() -> None:
     if args.seed is None:
         args.seed = random.SystemRandom().randrange(1 << 30)
     print(f"seed {args.seed}")
-    cfg = _CFG = Config(players=args.players)
+    cfg = _CFG = sized_config(args.players, args.bet_sizes)
     ckpt = args.checkpoint or args.out.with_suffix(".ckpt")
     abstraction.warm_up()  # build bucket tables once so forked workers inherit them
     solver = _SOLVER = MCCFR(lambda: None, cfg.players, seed=args.seed)
@@ -185,6 +188,9 @@ def main() -> None:
     base_fp = None
     if ckpt.exists():
         head, solver.nodes = checkpoint.load_table(ckpt)
+        if "cfg" in head and size_menu(head["cfg"]) != size_menu(cfg):
+            raise SystemExit(f"{ckpt} was trained with another bet-size menu; resume it with the same --bet-sizes "
+                             "or train the new menu into a fresh --out/--checkpoint")
         solver.iteration = head["iteration"]
         # Keep the original root when resuming our own checkpoint after an interruption.
         base_fp = head.get("base_fp") or table_fingerprint(solver.iteration, solver.nodes)

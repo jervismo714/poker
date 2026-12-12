@@ -43,6 +43,27 @@ class Config:
 
 DEFAULT_CONFIG = Config()
 
+# Bet-size menus for training (``train.py --bet-sizes``). Labels are one letter and must not clash with f, c, a.
+# "wide" bets about a third, two thirds, the pot or one and a half pots after the flop instead of half or the pot;
+# a strategy records its sizes in its cfg, so the bots and the advisor read them back from the file.
+BET_SIZES = {
+    "default": (DEFAULT_CONFIG.preflop_sizes, DEFAULT_CONFIG.postflop_sizes),
+    "wide": (DEFAULT_CONFIG.preflop_sizes, (("t", 1 / 3), ("w", 2 / 3), ("p", 1.0), ("o", 1.5))),
+}
+
+
+def sized_config(players: int, bet_sizes: str = "default") -> Config:
+    """A ``Config`` for ``players`` seats with one of the ``BET_SIZES`` menus."""
+    preflop, postflop = BET_SIZES[bet_sizes]
+    return Config(players=players, preflop_sizes=preflop, postflop_sizes=postflop)
+
+
+def size_menu(cfg) -> tuple:
+    """The parts of a config (a ``Config`` or its dict) that shape the betting tree, comparable across JSON."""
+    get = cfg.get if isinstance(cfg, dict) else lambda k: getattr(cfg, k)
+    plain = lambda v: tuple(plain(x) for x in v) if isinstance(v, (list, tuple)) else v  # noqa: E731
+    return tuple(plain(get(k)) for k in ("preflop_sizes", "postflop_sizes", "max_raises", "shove_threshold", "allin_spr"))
+
 
 @dataclass
 class Deal:
