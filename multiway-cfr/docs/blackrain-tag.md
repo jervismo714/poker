@@ -155,8 +155,9 @@ table of itself; main → version 3):
 Fold to a c-bet: TAG 2-12% → 36-41%, LAG 8-18% → 34-41%. Fold to a re-raise:
 LAG 88-90% → 52-54%, TAG 58% → 58-60%.
 
-A bot that raises every hand and bets every street (the dashboard's
-"raise-everything" bot), bb/100 against a table of each style, 3,000 deals:
+The dashboard's "raise-everything" bot (raises every hand preflop, bets the
+flop once when checked to, then gives up), bb/100 against a table of each
+style, 3,000 deals:
 
 | Table | 3 players, main | 3 players, v3 | 9 players, main | 9 players, v3 |
 |---|---|---|---|---|
@@ -168,8 +169,12 @@ A bot that raises every hand and bets every street (the dashboard's
 The nit still loses to it: folding most hands to a raise is what a nit does,
 and stopping it would make the nit play like a TAG.
 
-TAG lost less to raise-everything in version 3 because it now folds weak hands
-to bets instead of calling down with them; it still beats it at both sizes.
+A bot that also bets the turn and river whenever checked to wins more against
+version 3 than version 2 (TAG table: 3 players +34 ± 18 → +48 ± 18, 9 players
+-16 ± 21 → +29 ± 17), because the TAG now folds weak pairs to a second and
+third bet instead of calling down. Real regulars face the same trade-off; a
+next step is a little more turn and river bluff-catching against one player
+who has bet every street.
 
 Scores against TAG, the pool and the styles are not comparable with version 2.
 The first score under version 3 starts a new run on its own (`tag_version`).
