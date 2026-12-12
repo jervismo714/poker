@@ -16,6 +16,7 @@ on:
       - multiway-cfr/src/multiway_cfr/cotrain/stats.py
       - multiway-cfr/src/multiway_cfr/cotrain/strength_index.py
       - multiway-cfr/src/multiway_cfr/cotrain/rulesets.py
+      - multiway-cfr/src/multiway_cfr/exploit.py
       - .github/workflows/dashboard.yml
   workflow_dispatch:
   repository_dispatch:

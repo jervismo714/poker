@@ -78,3 +78,39 @@ def test_warm_start_section_draws_both_streams(monitor):
 def test_warm_start_section_without_data(monitor):
     assert "No warm-start run" in monitor.warm_start_section(None)
     assert "No warm-start run" in monitor.warm_start_section({"streams": {"warm": []}})
+
+
+def nine_scores():
+    return [{"series": "exploit9", "version": v, "iterations": v * 1000, "at": 1.8e9 + v * 3600, "mean": m,
+             "se": 3.0, "hands": 2500, "spots_overridden": v * 10} for v, m in ((0, 11.8), (1, 13.6), (8, 20.7))]
+
+
+def test_nine_max_card_shows_latest_score_and_history(monitor):
+    page = monitor.nine_max_card(nine_scores(), 1.8e9 + 8 * 3600 + 60)
+    assert "At a 9-player table" in page and "21 big blinds per 100 hands better" in page
+    assert "+20.7 ± 5.9 bb/100" in page and "v8" in page and "scored +12" in page
+    assert page.count('class="end"') == 3 and "<polyline" in page and "⚠" not in page
+
+
+def test_nine_max_card_warns_when_stale_and_hides_without_scores(monitor):
+    assert "⚠ The last 9-player score" in monitor.nine_max_card(nine_scores(), 1.8e9 + 8 * 3600 + 5 * 3600)
+    assert monitor.nine_max_card([], 1.8e9) == "" and monitor.nine_max_card(None, 1.8e9) == ""
+    assert monitor.nine_max_card([{"version": 0, "mean": "bad", "se": 1, "at": 1.8e9}], 1.8e9) == ""
+    assert "Level with" in monitor.nine_max_card([{**nine_scores()[0], "mean": 2.0}], 1.8e9)
+
+
+def test_static_page_reads_the_nine_seat_history_from_the_release(monitor, monkeypatch, tmp_path):
+    from multiway_cfr import exploit
+
+    monkeypatch.setattr(github, "find_token", lambda: "x")
+    monkeypatch.setattr(workflow, "ledger_snapshot", lambda release, workdir: fake_entries())
+    asked = []
+
+    def history(release, workdir, players=3):
+        asked.append(players)
+        return nine_scores() if players == 9 else []
+
+    monkeypatch.setattr(exploit, "fetch_history", history)
+    out = tmp_path / "index.html"
+    monitor.render_static(out)
+    assert 9 in asked and "At a 9-player table" in out.read_text()
