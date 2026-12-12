@@ -1,0 +1,57 @@
+name: bot-stats
+
+# Measures how every rule opponent plays (VPIP, PFR, won, c-bet, 3-bet, WTSD, W$SD at 3 and 9 seats) with the code
+# on main, for the dashboard's bot table, and commits dashboard/bot-stats.json. Runs when the code that decides
+# how those bots play changes; a file that already matches the code is left alone (multiway_cfr.botstats).
+on:
+  push:
+    branches: [main]
+    paths:
+      - multiway-cfr/src/multiway_cfr/botstats.py
+      - multiway-cfr/src/multiway_cfr/playstats.py
+      - multiway-cfr/src/multiway_cfr/blackrain.py
+      - multiway-cfr/src/multiway_cfr/styles.py
+      - multiway-cfr/src/multiway_cfr/rules_bot.py
+      - multiway-cfr/src/multiway_cfr/game.py
+      - multiway-cfr/src/multiway_cfr/cards.py
+      - multiway-cfr/src/multiway_cfr/evaluate.py
+      - multiway-cfr/src/multiway_cfr/bots.py
+      - poker-advisor/src/**
+      - poker-advisor/tools/rules-worker.js
+      - .github/workflows/bot-stats.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: bot-stats
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Measure
+        working-directory: multiway-cfr/src
+        run: |
+          mkdir -p ../../dashboard
+          python -m multiway_cfr.botstats --out ../../dashboard/bot-stats.json --workers "$(nproc)"
+      - name: Commit if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add dashboard/bot-stats.json
+          git diff --cached --quiet && { echo "already up to date"; exit 0; }
+          git commit -m "Measure the rule bots' play stats"
+          for i in 1 2 3 4 5; do
+            git pull -q --rebase origin main && git push -q origin HEAD:main && exit 0
+            sleep $((i * 10))
+          done
+          exit 1

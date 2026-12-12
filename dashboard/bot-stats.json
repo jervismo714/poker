@@ -1,0 +1,565 @@
+{
+ "at": 1797089999,
+ "code": "22e79ad521b507fc",
+ "deals": 999,
+ "minutes": 8.4,
+ "opponents": "rules",
+ "tables": {
+  "3": {
+   "lag": {
+    "by_position": {
+     "BB": {
+      "hands": 333,
+      "pfr": 9.3,
+      "vpip": 16.5
+     },
+     "BTN": {
+      "hands": 333,
+      "pfr": 43.2,
+      "vpip": 43.2
+     },
+     "SB": {
+      "hands": 333,
+      "pfr": 19.5,
+      "vpip": 23.7
+     }
+    },
+    "cbet": 76.7,
+    "cbet_chances": 30,
+    "cbet_hu": 79.3,
+    "cbet_multi": 0.0,
+    "fold_to_threebet": 100.0,
+    "hands": 999,
+    "pfr": 24.0,
+    "threebet": 9.1,
+    "vpip": 27.8,
+    "won": 32.5,
+    "wsd": 54.0,
+    "wtsd": 48.5
+   },
+   "nit": {
+    "by_position": {
+     "BB": {
+      "hands": 333,
+      "pfr": 0.6,
+      "vpip": 3.6
+     },
+     "BTN": {
+      "hands": 333,
+      "pfr": 16.8,
+      "vpip": 16.8
+     },
+     "SB": {
+      "hands": 333,
+      "pfr": 6.6,
+      "vpip": 8.4
+     }
+    },
+    "cbet": 16.7,
+    "cbet_chances": 12,
+    "cbet_hu": 18.2,
+    "cbet_multi": 0.0,
+    "fold_to_threebet": 100.0,
+    "hands": 999,
+    "pfr": 8.0,
+    "threebet": 0.3,
+    "vpip": 9.6,
+    "won": 16.3,
+    "wsd": 56.4,
+    "wtsd": 59.1
+   },
+   "raiser": {
+    "by_position": {
+     "BB": {
+      "hands": 333,
+      "pfr": 77.5,
+      "vpip": 77.5
+     },
+     "BTN": {
+      "hands": 333,
+      "pfr": 100.0,
+      "vpip": 100.0
+     },
+     "SB": {
+      "hands": 333,
+      "pfr": 100.0,
+      "vpip": 100.0
+     }
+    },
+    "cbet": 100.0,
+    "cbet_chances": 145,
+    "cbet_hu": 100.0,
+    "cbet_multi": 100.0,
+    "fold_to_threebet": 100.0,
+    "hands": 999,
+    "pfr": 92.5,
+    "threebet": 100.0,
+    "vpip": 92.5,
+    "won": 83.6,
+    "wsd": 56.9,
+    "wtsd": 37.1
+   },
+   "rules": {
+    "by_position": {
+     "BB": {
+      "hands": 333,
+      "pfr": 0.6,
+      "vpip": 15.6
+     },
+     "BTN": {
+      "hands": 333,
+      "pfr": 45.9,
+      "vpip": 45.9
+     },
+     "SB": {
+      "hands": 333,
+      "pfr": 26.4,
+      "vpip": 39.0
+     }
+    },
+    "cbet": 23.3,
+    "cbet_chances": 43,
+    "cbet_hu": 23.8,
+    "cbet_multi": 0.0,
+    "fold_to_threebet": 100.0,
+    "hands": 999,
+    "pfr": 24.3,
+    "threebet": 0.8,
+    "vpip": 33.5,
+    "won": 34.9,
+    "wsd": 53.7,
+    "wtsd": 53.1
+   },
+   "station": {
+    "by_position": {
+     "BB": {
+      "hands": 333,
+      "pfr": 0.3,
+      "vpip": 24.9
+     },
+     "BTN": {
+      "hands": 333,
+      "pfr": 2.7,
+      "vpip": 37.5
+     },
+     "SB": {
+      "hands": 333,
+      "pfr": 1.5,
+      "vpip": 39.0
+     }
+    },
+    "cbet": null,
+    "cbet_chances": 0,
+    "cbet_hu": null,
+    "cbet_multi": null,
+    "fold_to_threebet": null,
+    "hands": 999,
+    "pfr": 1.5,
+    "threebet": 0.3,
+    "vpip": 33.8,
+    "won": 29.4,
+    "wsd": 56.1,
+    "wtsd": 82.4
+   },
+   "tag": {
+    "by_position": {
+     "BB": {
+      "hands": 333,
+      "pfr": 4.8,
+      "vpip": 11.1
+     },
+     "BTN": {
+      "hands": 333,
+      "pfr": 28.2,
+      "vpip": 28.2
+     },
+     "SB": {
+      "hands": 333,
+      "pfr": 10.8,
+      "vpip": 12.9
+     }
+    },
+    "cbet": 78.3,
+    "cbet_chances": 23,
+    "cbet_hu": 81.8,
+    "cbet_multi": 0.0,
+    "fold_to_threebet": 100.0,
+    "hands": 999,
+    "pfr": 14.6,
+    "threebet": 4.5,
+    "vpip": 17.4,
+    "won": 22.8,
+    "wsd": 47.6,
+    "wtsd": 48.8
+   }
+  },
+  "9": {
+   "lag": {
+    "by_position": {
+     "BB": {
+      "hands": 111,
+      "pfr": 7.2,
+      "vpip": 16.2
+     },
+     "BTN": {
+      "hands": 111,
+      "pfr": 18.0,
+      "vpip": 28.8
+     },
+     "CO": {
+      "hands": 111,
+      "pfr": 23.4,
+      "vpip": 31.5
+     },
+     "HJ": {
+      "hands": 111,
+      "pfr": 19.8,
+      "vpip": 26.1
+     },
+     "LJ": {
+      "hands": 111,
+      "pfr": 13.5,
+      "vpip": 16.2
+     },
+     "SB": {
+      "hands": 111,
+      "pfr": 20.7,
+      "vpip": 28.8
+     },
+     "UTG": {
+      "hands": 111,
+      "pfr": 12.6,
+      "vpip": 12.6
+     },
+     "UTG+1": {
+      "hands": 111,
+      "pfr": 28.8,
+      "vpip": 28.8
+     },
+     "UTG+2": {
+      "hands": 111,
+      "pfr": 14.4,
+      "vpip": 17.1
+     }
+    },
+    "cbet": 73.2,
+    "cbet_chances": 71,
+    "cbet_hu": 91.7,
+    "cbet_multi": 34.8,
+    "fold_to_threebet": 93.8,
+    "hands": 999,
+    "pfr": 17.6,
+    "threebet": 11.6,
+    "vpip": 22.9,
+    "won": 13.1,
+    "wsd": 47.5,
+    "wtsd": 44.5
+   },
+   "nit": {
+    "by_position": {
+     "BB": {
+      "hands": 111,
+      "pfr": 0.0,
+      "vpip": 4.5
+     },
+     "BTN": {
+      "hands": 111,
+      "pfr": 5.4,
+      "vpip": 9.9
+     },
+     "CO": {
+      "hands": 111,
+      "pfr": 4.5,
+      "vpip": 9.0
+     },
+     "HJ": {
+      "hands": 111,
+      "pfr": 6.3,
+      "vpip": 8.1
+     },
+     "LJ": {
+      "hands": 111,
+      "pfr": 4.5,
+      "vpip": 7.2
+     },
+     "SB": {
+      "hands": 111,
+      "pfr": 1.8,
+      "vpip": 6.3
+     },
+     "UTG": {
+      "hands": 111,
+      "pfr": 6.3,
+      "vpip": 6.3
+     },
+     "UTG+1": {
+      "hands": 111,
+      "pfr": 10.8,
+      "vpip": 12.6
+     },
+     "UTG+2": {
+      "hands": 111,
+      "pfr": 9.0,
+      "vpip": 11.7
+     }
+    },
+    "cbet": 16.0,
+    "cbet_chances": 25,
+    "cbet_hu": 7.1,
+    "cbet_multi": 27.3,
+    "fold_to_threebet": 75.0,
+    "hands": 999,
+    "pfr": 5.4,
+    "threebet": 0.4,
+    "vpip": 8.4,
+    "won": 5.1,
+    "wsd": 56.7,
+    "wtsd": 50.8
+   },
+   "raiser": {
+    "by_position": {
+     "BB": {
+      "hands": 111,
+      "pfr": 86.5,
+      "vpip": 86.5
+     },
+     "BTN": {
+      "hands": 111,
+      "pfr": 94.6,
+      "vpip": 94.6
+     },
+     "CO": {
+      "hands": 111,
+      "pfr": 98.2,
+      "vpip": 98.2
+     },
+     "HJ": {
+      "hands": 111,
+      "pfr": 98.2,
+      "vpip": 98.2
+     },
+     "LJ": {
+      "hands": 111,
+      "pfr": 98.2,
+      "vpip": 98.2
+     },
+     "SB": {
+      "hands": 111,
+      "pfr": 93.7,
+      "vpip": 93.7
+     },
+     "UTG": {
+      "hands": 111,
+      "pfr": 100.0,
+      "vpip": 100.0
+     },
+     "UTG+1": {
+      "hands": 111,
+      "pfr": 100.0,
+      "vpip": 100.0
+     },
+     "UTG+2": {
+      "hands": 111,
+      "pfr": 100.0,
+      "vpip": 100.0
+     }
+    },
+    "cbet": 100.0,
+    "cbet_chances": 381,
+    "cbet_hu": 100.0,
+    "cbet_multi": 100.0,
+    "fold_to_threebet": 100.0,
+    "hands": 999,
+    "pfr": 96.6,
+    "threebet": 100.0,
+    "vpip": 96.6,
+    "won": 48.9,
+    "wsd": 40.4,
+    "wtsd": 36.4
+   },
+   "rules": {
+    "by_position": {
+     "BB": {
+      "hands": 111,
+      "pfr": 1.8,
+      "vpip": 18.0
+     },
+     "BTN": {
+      "hands": 111,
+      "pfr": 14.4,
+      "vpip": 26.1
+     },
+     "CO": {
+      "hands": 111,
+      "pfr": 13.5,
+      "vpip": 24.3
+     },
+     "HJ": {
+      "hands": 111,
+      "pfr": 12.6,
+      "vpip": 16.2
+     },
+     "LJ": {
+      "hands": 111,
+      "pfr": 9.9,
+      "vpip": 16.2
+     },
+     "SB": {
+      "hands": 111,
+      "pfr": 9.0,
+      "vpip": 25.2
+     },
+     "UTG": {
+      "hands": 111,
+      "pfr": 8.1,
+      "vpip": 8.1
+     },
+     "UTG+1": {
+      "hands": 111,
+      "pfr": 16.2,
+      "vpip": 18.9
+     },
+     "UTG+2": {
+      "hands": 111,
+      "pfr": 11.7,
+      "vpip": 15.3
+     }
+    },
+    "cbet": 22.2,
+    "cbet_chances": 45,
+    "cbet_hu": 21.4,
+    "cbet_multi": 23.5,
+    "fold_to_threebet": 88.9,
+    "hands": 999,
+    "pfr": 10.8,
+    "threebet": 2.7,
+    "vpip": 18.7,
+    "won": 10.5,
+    "wsd": 50.0,
+    "wtsd": 46.6
+   },
+   "station": {
+    "by_position": {
+     "BB": {
+      "hands": 111,
+      "pfr": 0.0,
+      "vpip": 32.4
+     },
+     "BTN": {
+      "hands": 111,
+      "pfr": 1.8,
+      "vpip": 30.6
+     },
+     "CO": {
+      "hands": 111,
+      "pfr": 1.8,
+      "vpip": 39.6
+     },
+     "HJ": {
+      "hands": 111,
+      "pfr": 0.9,
+      "vpip": 39.6
+     },
+     "LJ": {
+      "hands": 111,
+      "pfr": 0.9,
+      "vpip": 44.1
+     },
+     "SB": {
+      "hands": 111,
+      "pfr": 0.0,
+      "vpip": 41.4
+     },
+     "UTG": {
+      "hands": 111,
+      "pfr": 1.8,
+      "vpip": 33.3
+     },
+     "UTG+1": {
+      "hands": 111,
+      "pfr": 3.6,
+      "vpip": 47.7
+     },
+     "UTG+2": {
+      "hands": 111,
+      "pfr": 3.6,
+      "vpip": 36.0
+     }
+    },
+    "cbet": 30.0,
+    "cbet_chances": 10,
+    "cbet_hu": 20.0,
+    "cbet_multi": 40.0,
+    "fold_to_threebet": 0.0,
+    "hands": 999,
+    "pfr": 1.6,
+    "threebet": 0.4,
+    "vpip": 38.3,
+    "won": 15.9,
+    "wsd": 40.6,
+    "wtsd": 77.4
+   },
+   "tag": {
+    "by_position": {
+     "BB": {
+      "hands": 111,
+      "pfr": 2.7,
+      "vpip": 10.8
+     },
+     "BTN": {
+      "hands": 111,
+      "pfr": 8.1,
+      "vpip": 16.2
+     },
+     "CO": {
+      "hands": 111,
+      "pfr": 9.9,
+      "vpip": 18.9
+     },
+     "HJ": {
+      "hands": 111,
+      "pfr": 8.1,
+      "vpip": 13.5
+     },
+     "LJ": {
+      "hands": 111,
+      "pfr": 4.5,
+      "vpip": 9.0
+     },
+     "SB": {
+      "hands": 111,
+      "pfr": 8.1,
+      "vpip": 21.6
+     },
+     "UTG": {
+      "hands": 111,
+      "pfr": 6.3,
+      "vpip": 6.3
+     },
+     "UTG+1": {
+      "hands": 111,
+      "pfr": 10.8,
+      "vpip": 13.5
+     },
+     "UTG+2": {
+      "hands": 111,
+      "pfr": 9.9,
+      "vpip": 13.5
+     }
+    },
+    "cbet": 61.3,
+    "cbet_chances": 31,
+    "cbet_hu": 80.0,
+    "cbet_multi": 27.3,
+    "fold_to_threebet": 83.3,
+    "hands": 999,
+    "pfr": 7.6,
+    "threebet": 3.1,
+    "vpip": 13.7,
+    "won": 8.1,
+    "wsd": 51.3,
+    "wtsd": 40.6
+   }
+  }
+ }
+}
