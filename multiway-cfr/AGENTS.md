@@ -11,6 +11,7 @@
 - 9-max: `python -m multiway_cfr.hybrid --strategy strategy.pkl --players 9` scores the 3-max bot playing only folded-to-the-button hands (rules + EV elsewhere) against rules + EV in the same seat.
 
 - Warm start from the advisor's rules + EV model: `docs/warm-start.md` (`train.py --warm-start`, `scripts/warm_curve.py`).
+- River search (exact re-solve of heads-up rivers, eval only, needs numpy): `docs/river-search.md` (`river_search.py`, `table_eval.py --river-search`).
 - Version names (`9人-R2-v3`: table, run, version) and when a new run starts: `docs/run-names.md` (`runs.py`).
 
 ## Checkpoints
