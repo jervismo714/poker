@@ -124,3 +124,31 @@ def test_missing_or_broken_bot_stats_leave_the_page_standing(monitor):
     for bots in (None, {}, {"tables": "x"}, {"tables": {"9": {"tag": {"vpip": "x"}}}, "at": "y"}):
         page = monitor.static_page({"nine": nine(), "exploit": three_old(), "entries": [], "bots": bots}, NOW)
         assert "撲克 AI 訓練進度" in page
+
+
+def test_replace_checklist_for_every_table_size(monitor):
+    page = monitor.static_page({"nine": nine(), "exploit": three_old(), "entries": []}, NOW)
+    section = page[page.index("幾時可以取代 rules+EV"):page.index("每個 bot 點打")]
+    assert section.index("<h3>7 人枱") < section.index("<h3>9 人枱") < section.index("<h3>3 人枱")
+    assert "呢個枱未有訓練" in section  # no 7-seat run yet
+    assert "未有混合枱分數" in section and "全部喺範圍內" in section and "未量" in section
+
+
+def test_a_version_passes_all_five_only_with_enough_deals_and_a_streak(monitor):
+    settings = SETTINGS
+    good = dict(mean=12.0, hands=10000, pool_mean=20.0, pool_se=3.0, pool_hands=10000, raiser_mean=-30.0, raiser_se=5.0, own_share=0.97,
+                stats={"vpip": 24.0, "pfr": 18.0, "threebet": 6.0})
+    rows = [score(v, **{**good, "mean": 12.0}, hours=v, settings=settings) for v in range(3)]
+    checks = monitor.replace_checks(rows[-1], 9)
+    assert all(ok for _, ok, _ in checks)
+    card = monitor.replace_card(9, {"rows": rows})
+    assert "達標" in card and "5/5" not in card and "而家連續 3 個" in card
+    short = monitor.replace_checks({**rows[-1], "hands": 2500}, 9)
+    assert short[0][1] is False and "2,500" in short[0][2]
+    loose = monitor.replace_checks({**rows[-1], "stats": {"vpip": 90.0, "pfr": 60.0, "threebet": 27.0}}, 9)
+    assert loose[2][1] is False and "3-bet 27%" in loose[2][2]
+    beaten = monitor.replace_checks({**rows[-1], "raiser_mean": 40.0}, 9)
+    assert beaten[1][1] is False
+    assert monitor.replace_checks({**rows[-1], "own_share": 0.6}, 9)[3][1] is False
+    card = monitor.replace_card(9, {"rows": rows[:2]})
+    assert "4/5 項達標" in card and "而家連續 2 個" in card

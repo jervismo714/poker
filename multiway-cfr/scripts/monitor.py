@@ -673,6 +673,7 @@ h2.group{font-size:13px;font-weight:700;letter-spacing:.08em;color:var(--muted);
 .score .pm{font-size:12px;color:var(--muted)}
 .score .say{font-size:13px;font-weight:600;margin-top:2px}
 .good{color:var(--good)}.bad{color:var(--bad)}.even{color:var(--even)}
+.checks{list-style:none;padding:0;margin:10px 0 0}.checks li{margin:6px 0;line-height:1.5}
 .plain{margin:6px 0 0}
 .meta{color:var(--muted);font-size:12.5px;margin:10px 0 0}
 svg{width:100%;height:auto;display:block;margin-top:8px}
@@ -974,6 +975,7 @@ BOT_COLUMNS = (("vpip", "VPIP"), ("pfr", "PFR"), ("won", "贏"), ("cbet", "C-Bet
                ("threebet", "3-bet"), ("wtsd", "WT"), ("wsd", "WSD"))
 # Rough ranges for a solid human regular (bb/100 trackers' rule of thumb); short-handed play is much looser.
 NORMAL = {9: {"vpip": (18, 28), "pfr": (13, 22), "cbet": (50, 75), "threebet": (4, 10), "wtsd": (22, 32), "wsd": (47, 56)},
+          7: {"vpip": (20, 30), "pfr": (15, 24), "cbet": (50, 75), "threebet": (5, 11), "wtsd": (22, 33), "wsd": (47, 56)},
           3: {"vpip": (40, 65), "pfr": (30, 50), "cbet": (50, 75), "threebet": (10, 22), "wtsd": (22, 35), "wsd": (47, 57)}}
 
 
@@ -1082,6 +1084,93 @@ WORDS = (
 )
 
 
+# The bar the user set (12 Dec) for the AI to replace rules + EV in their study tool, checked on every new version.
+REPLACE_TABLES = (7, 9, 3)  # every table size they play or train
+REPLACE_DEALS = 10_000  # deals behind the rules + EV and mixed-table scores
+REPLACE_STATS = ("vpip", "pfr", "threebet")  # inside a good regular's range (NORMAL)
+REPLACE_OWN = 0.95  # share of decisions the AI makes itself (not rules + EV, not the no-row fallback)
+REPLACE_STREAK = 3  # versions in a row that pass the other four
+
+
+def _clear_win(row: dict, prefix: str) -> bool | None:
+    mean, se = row.get(f"{prefix}mean"), row.get(f"{prefix}se")
+    if not isinstance(mean, (int, float)) or not isinstance(se, (int, float)):
+        return None
+    return mean - margin(mean, se) > 0
+
+
+def replace_checks(row: dict, players: int) -> list[tuple[str, bool | None, str]]:
+    """The first four criteria for one scored version: (what, passed — None when not measured —, detail)."""
+    checks = []
+    rules, pool = _clear_win(row, ""), _clear_win(row, "pool_")
+    deals = min(row.get("hands") or 0, row.get("pool_hands") or 0)
+    if rules is None or pool is None:
+        checks.append(("贏 rules+EV 同混合枱", None, "未有混合枱分數"))
+    elif not (rules and pool):
+        checks.append(("贏 rules+EV 同混合枱", False, "誤差範圍下限未大過 0"))
+    else:
+        ok = deals >= REPLACE_DEALS
+        checks.append(("贏 rules+EV 同混合枱", ok, "明顯贏" if ok else f"明顯贏，但只打咗 {deals:,} 局（要 {REPLACE_DEALS:,}）"))
+    mean, se = row.get("raiser_mean"), row.get("raiser_se")
+    if isinstance(mean, (int, float)) and isinstance(se, (int, float)):
+        ok = mean - margin(mean, se) <= 0
+        checks.append(("唔輸俾狂加注 bot", ok, f"狂加注 bot {whole(mean)} bb/100" + ("" if ok else "，明顯贏 AI")))
+    else:
+        checks.append(("唔輸俾狂加注 bot", None, "未量"))
+    stats, norm = row.get("stats"), NORMAL.get(players, {})
+    if isinstance(stats, dict) and all(isinstance(stats.get(k), (int, float)) for k in REPLACE_STATS):
+        names = dict(BOT_COLUMNS)
+        out = [f"{names[k]} {stats[k]:.0f}%（常見 {norm[k][0]}–{norm[k][1]}）" for k in REPLACE_STATS
+               if not norm[k][0] <= stats[k] <= norm[k][1]]
+        checks.append(("VPIP、PFR、3-bet 喺正常範圍", not out, "、".join(out) if out else "全部喺範圍內"))
+    else:
+        checks.append(("VPIP、PFR、3-bet 喺正常範圍", None, "未量"))
+    own = row.get("own_share")
+    if isinstance(own, (int, float)):
+        checks.append(("每個位都由 AI 自己打", own >= REPLACE_OWN, f"{own:.0%} 決定由 AI 自己做（要 {REPLACE_OWN:.0%}）"))
+    else:
+        checks.append(("每個位都由 AI 自己打", None, "未量"))
+    return checks
+
+
+def replace_card(players: int, run: dict | None) -> str:
+    """One table size against the five criteria, for its newest version."""
+    name = ZH_TABLE.get(players, f"{players} 人枱")
+    if run is None:
+        return (f'<div class="card"><div class="head"><h3>{name}</h3><span class="pill off">未開始</span></div>'
+                f'<p class="plain">呢個枱未有訓練，所以五項都未達標。</p></div>')
+    rows = run["rows"]
+    latest = rows[-1]
+    checks = replace_checks(latest, players)
+    streak = 0
+    for r in reversed(rows):
+        if all(ok for _, ok, _ in replace_checks(r, players)):
+            streak += 1
+        else:
+            break
+    checks.append((f"連續 {REPLACE_STREAK} 個版本過關", streak >= REPLACE_STREAK, f"而家連續 {streak} 個"))
+    passed = sum(1 for _, ok, _ in checks if ok)
+    mark = {True: ('good', '✓'), False: ('bad', '✗'), None: ('even', '–')}
+    items = "".join(f'<li><span class="say {mark[ok][0]}">{mark[ok][1]}</span> <b>{what}</b>：{html.escape(detail)}</li>'
+                    for what, ok, detail in checks)
+    pill = ('<span class="pill live">達標</span>' if passed == len(checks)
+            else f'<span class="pill off">{passed}/{len(checks)} 項達標</span>')
+    return (f'<div class="card"><div class="head"><h3>{name}</h3>{pill}</div>'
+            f'<p class="sub">最新版本 <b>{html.escape(latest.get("label") or run.get("name") or "")}</b></p><ul class="checks">{items}</ul></div>')
+
+
+def replace_section(tables: dict[int, list[dict]]) -> str:
+    cards = []
+    for n in REPLACE_TABLES:
+        try:
+            cards.append(replace_card(n, tables[n][-1] if tables.get(n) else None))
+        except Exception as exc:  # a half-written score must not stop the page
+            print(f"replace checklist for {n} not shown: {exc!r}", file=sys.stderr)
+    return ('<h2 class="group">幾時可以取代 rules+EV？</h2>'
+            '<p class="plain">AI 要喺 7、9、3 人枱全部過晒呢五項，先可以取代建議工具用緊嘅 rules+EV。'
+            '每個新版本評完分都會自動再檢查。✓ 過關，✗ 未過，– 未量。</p>' + "".join(c for c in cards if c))
+
+
 def headline(run: dict) -> str:
     """One table's newest score, large, for the band at the top of the page."""
     latest = run["rows"][-1]
@@ -1141,6 +1230,7 @@ def static_page(data: dict, now: float) -> str:
             f'<p class="stamp">更新時間：{zh_when(now)} · 每 10 分鐘自動更新 · <a href="../poker-advisor/dist/">撲克建議工具</a></p>'
             '</div></header><main><p class="warn" id="stale" hidden></p>'
             f'<h2 class="group">而家訓練緊</h2><div class="runs">{cards}</div>'
+            + replace_section(tables)
             + bots_section(tables, data.get("bots"))
             + f'<details class="big"><summary>點睇啲數字？</summary><dl class="words">{words}</dl></details>'
             + (f'<h2 class="group">訓練電腦</h2>{computer}' if computer else "")
