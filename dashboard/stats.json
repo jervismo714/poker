@@ -1,44 +1,14 @@
 {
  "host": {
-  "at": 1797081613.310998,
+  "at": 1797083160.9378638,
   "cores": 2,
   "cpu_percent": 100.0,
   "memory_total_gb": 11.65,
-  "memory_used_gb": 7.72,
+  "memory_used_gb": 7.05,
   "swap_used_gb": 0.0,
-  "uptime_seconds": 303819
+  "uptime_seconds": 305367
  },
  "host_history": [
-  {
-   "at": 1796992610.8679795,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 3.35,
-   "swap_used_gb": 0.0
-  },
-  {
-   "at": 1796992919.7558863,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 3.37,
-   "swap_used_gb": 0.0
-  },
-  {
-   "at": 1796993228.7108295,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 3.37,
-   "swap_used_gb": 0.0
-  },
-  {
-   "at": 1796993537.0308805,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 3.4,
-   "swap_used_gb": 0.0
-  },
-  {
-   "at": 1796993850.8752587,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 3.4,
-   "swap_used_gb": 0.0
-  },
   {
    "at": 1796994160.1280231,
    "cpu_percent": 100.0,
@@ -1736,6 +1706,36 @@
    "cpu_percent": 100.0,
    "memory_used_gb": 7.72,
    "swap_used_gb": 0.0
+  },
+  {
+   "at": 1797081923.5312214,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 7.87,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1797082232.8226671,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 6.99,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1797082541.5348566,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 7.12,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1797082850.4982634,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 6.95,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1797083160.9378638,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 7.05,
+   "swap_used_gb": 0.0
   }
  ],
  "now_running": [
@@ -1751,12 +1751,12 @@
   },
   {
    "cores": 2,
-   "cpu_percent": 54,
+   "cpu_percent": 100,
    "detail": {},
-   "phase": "Training the 3-player bot against the rules + EV bot, scored every hour",
+   "phase": "Training the 9-player bot against the rules + EV bot, scored every hour",
    "service": "exploit",
-   "started_at": 1797077811.6798942,
-   "updated_at": 1797081607.1646113
+   "started_at": 1797077804.8385427,
+   "updated_at": 1797083157.3716052
   },
   {
    "cores": 2,
@@ -2269,5 +2269,5 @@
   ],
   "version": 34
  },
- "updated": "2026-12-12T13:20:13+00:00"
+ "updated": "2026-12-12T13:46:00+00:00"
 }
