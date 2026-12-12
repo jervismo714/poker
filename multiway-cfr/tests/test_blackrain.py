@@ -182,3 +182,23 @@ def test_raising_every_hand_no_longer_beats_it():
 
     tag = BlackRainTag(seed=7).choose
     assert sum(gains(stealer, tag, THREE, 150, 3, equity_samples=20)) < 0
+
+
+def test_the_big_blind_facing_a_reraise_after_raising_limpers_does_not_crash():
+    import random
+    from multiway_cfr.game import Config, Deal, State
+    from multiway_cfr.blackrain import BlackRainTag
+    from multiway_cfr.styles import LooseAggressive as LAG, Nit, CallingStation as Station
+    for players in (3, 6, 9):
+        cfg = Config(players=players)
+        for seed in range(200):
+            state = State(Deal.random(random.Random(seed), players), cfg)
+            while state.to_move != 2:
+                state = state.apply("c")  # everyone limps to the big blind
+            if "s" not in state.legal_actions():
+                continue
+            state = state.apply("s")  # the big blind raises the limpers
+            while state.to_move != 2:  # first limper re-raises, the rest fold
+                state = state.apply("s" if state.raises == 1 and "s" in state.legal_actions() else "f")
+            for bot in (BlackRainTag(seed=1), LAG(seed=1), Nit(seed=1), Station(seed=1)):
+                assert bot.choose(state, 2) in state.legal_actions()
