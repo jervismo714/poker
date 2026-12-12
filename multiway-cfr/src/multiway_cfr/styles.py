@@ -40,6 +40,7 @@ def _scaled(table: dict, factor: float, cap: float = 0.75) -> dict:
 class LooseAggressive(BlackRainTag):
     name = "lag"
     open_share = {1: 0.58, 2: 0.62, 3: 0.36, 4: 0.27, 5: 0.22, 6: 0.19, 7: 0.17, 8: 0.16}
+    full_ring_open: dict = {}  # the TAG's tighter full-ring cutoff is the TAG's alone
     threebet_share = _scaled(TAG_THREEBET, 1.6)
     defend_share = _scaled(TAG_DEFEND, 1.45)
     iso_factor = 0.8
@@ -70,6 +71,7 @@ class LooseAggressive(BlackRainTag):
 class Nit(BlackRainTag):
     name = "nit"
     open_share = {1: 0.26, 2: 0.27, 3: 0.15, 4: 0.12, 5: 0.10, 6: 0.09, 7: 0.08, 8: 0.08}
+    full_ring_open: dict = {}  # the TAG's tighter full-ring cutoff is the TAG's alone
     # tight everywhere, but the blinds still defend a steal like a careful player rather than give it away
     threebet_share = {**_scaled(TAG_THREEBET, 0.5), "sb": {**_scaled(TAG_THREEBET["sb"], 0.5), "btn": 0.08},
                       "bb": {**_scaled(TAG_THREEBET["bb"], 0.5), "btn": 0.08, "sb": 0.09}}
@@ -115,6 +117,7 @@ STATION_LIMP = {1: 0.65, 2: 0.5}  # limp share by players behind; a third of han
 
 class CallingStation(BlackRainTag):
     name = "station"
+    full_ring_open: dict = {}
     flat_stack_share = 0.15
     cbet_air = (0.0, 0.0)
 

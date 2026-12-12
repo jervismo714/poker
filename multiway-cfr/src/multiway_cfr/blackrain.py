@@ -99,6 +99,10 @@ def opener_group(players: int, seat: int) -> str:
 
 # Open-raise share by players behind (folded to): sound low-stakes 9-max and short-handed charts.
 TAG_OPEN = {1: 0.44, 2: 0.46, 3: 0.26, 4: 0.19, 5: 0.15, 6: 0.13, 7: 0.12, 8: 0.11}
+# At 8 or 9 seats the cutoff opens tighter: 23% stops at QTo, so K9o and A5o fold there (v1 and v2 folded K9o;
+# 26% opened it). Short-handed cutoffs and the big blind's raise over limpers keep TAG_OPEN.
+FULL_RING = 8
+TAG_FULL_RING_OPEN = {3: 0.23}
 # Re-raise share and total defence (call or re-raise) against one raise of about 2.5bb with nobody in between,
 # by the opener's group, for a player in position ("ip"), in the small blind and in the big blind.
 TAG_THREEBET = {"ip": {"early": 0.035, "mid": 0.055, "co": 0.085},
@@ -252,6 +256,7 @@ class BlackRainTag:
 
     name = "tag"
     open_share = TAG_OPEN
+    full_ring_open = TAG_FULL_RING_OPEN  # overrides open_share at FULL_RING seats or more
     threebet_share = TAG_THREEBET
     defend_share = TAG_DEFEND
     iso_factor = 0.7  # raise over limpers with this share of the opening range
@@ -297,9 +302,14 @@ class BlackRainTag:
     __call__ = choose
 
     # -- ranges -------------------------------------------------------------------------------------------------
+    def opening_share(self, players: int, seat: int) -> float:
+        """Share of hands ``seat`` opens when folded to (before the limper adjustment)."""
+        b = min(behind(players, seat), 8)
+        return self.full_ring_open.get(b, self.open_share[b]) if players >= FULL_RING else self.open_share[b]
+
     def open_range(self, players: int, seat: int) -> frozenset[str]:
         """Raise first in, folded to ``seat``."""
-        return top(self.open_share[min(behind(players, seat), 8)]) if seat != 2 else frozenset()
+        return top(self.opening_share(players, seat)) if seat != 2 else frozenset()
 
     def unopened_other(self, state: State, label: str, to_call: int) -> str:
         """A hand outside the raising range when nobody has raised: check the big blind, fold the rest."""
@@ -334,7 +344,7 @@ class BlackRainTag:
             if player == 2:  # the big blind with only limpers in front: raise them with about the cutoff's range
                 chart = top(self.open_share[3] * self.iso_factor)
             else:
-                share = self.open_share[min(behind(cfg.players, player), 8)]
+                share = self.opening_share(cfg.players, player)
                 chart = top(share * (self.iso_factor if limpers else 1.0))
             if label in chart:
                 return _raise_to(state, 3 * bb + limpers * bb)
@@ -351,7 +361,7 @@ class BlackRainTag:
             return _fold(state)
         if state.raises == 2 and raisers[0] == player and len(raisers) == 2:
             # the big blind's first raise was over limpers, with the cutoff's range (it has no seat behind it to look up)
-            share = self.open_share[3] * self.iso_factor if player == 2 else self.open_share[min(behind(cfg.players, player), 8)]
+            share = self.open_share[3] * self.iso_factor if player == 2 else self.opening_share(cfg.players, player)
             share *= 0.7 if state.history.count(CALL) > state.history[:first].count(CALL) else 1.0  # a caller in too
             if label in top(max(share * self.four_bet_share, 0.025)):
                 return _raise_to(state, 2.3 * state.top)
