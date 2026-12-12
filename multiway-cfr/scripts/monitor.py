@@ -709,6 +709,23 @@ def version_chart(rows: list[dict], title: str) -> str:
     return f'<svg viewBox="0 0 {w} {h}" role="img" aria-label="{title}">{grid}{marks}{axis}</svg>'
 
 
+def rule_table_lines(entry: dict) -> str:
+    """The scores against the rule players (TAG regulars, mixed table) and how the bot plays, when recorded."""
+    parts = []
+    for key, label in (("tag", "a table of TAG regulars"), ("pool", "a mixed table (TAG, LAG, nit, calling station)")):
+        if f"{key}_mean" in entry and f"{key}_se" in entry:
+            parts.append(f'Against {label}: {entry[f"{key}_mean"]:+.1f} ± {1.96 * entry[f"{key}_se"]:.1f} bb/100 '
+                         f'(95% range, {entry.get(f"{key}_hands", 0):,} deals).')
+    stats = entry.get("stats")
+    if isinstance(stats, dict):
+        def f(k: str) -> str:
+            v = stats.get(k)
+            return "-" if v is None else f"{v:.0f}%"
+        parts.append(f'How it plays: VPIP {f("vpip")}, PFR {f("pfr")}, 3-bet {f("threebet")}, c-bet {f("cbet")}, '
+                     f'went to showdown {f("wtsd")}, won at showdown {f("wsd")}.')
+    return "".join(f'<p class="plain">{html.escape(p)}</p>' for p in parts)
+
+
 def nine_max_card(history: list[dict] | None, now: float) -> str:
     """The 9-seat exploit trainer's latest score and its history over versions (exploit9-history.json).
 
@@ -734,7 +751,7 @@ def _nine_max_card(history: list[dict] | None, now: float) -> str:
     base = rows[0] if rows[0]["version"] == 0 and latest is not rows[0] else None
     change = (f' The starting point (v0, before any 9-seat training) scored {base["mean"]:+.0f}.' if base else "")
     spots = f' · {latest["spots_overridden"]:,} spots learned' if latest.get("spots_overridden") else ""
-    return (f'<section><h2>{title}</h2><div class="verdict {kind}">{words}</div>'
+    return (f'<section><h2>{title}</h2><div class="verdict {kind}">{words}</div>{rule_table_lines(latest)}'
             f'<p class="plain">The 3-player bot plays when the hand is folded to the button, rules + EV plays everywhere else, '
             f'and spots learned at 9 seats override both. Each score replays the same deals with rules + EV in that seat, '
             f'so the number is how much more it wins than rules + EV would.{change}</p>{stale}'

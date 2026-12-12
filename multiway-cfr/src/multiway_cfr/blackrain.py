@@ -200,8 +200,27 @@ def _fold(state: State) -> str:
 class BlackRainTag:
     """The cheat sheet's tight-aggressive regular. ``choose(state, player)`` is the policy."""
 
+    name = "tag"
+    flat_stack_share = 0.1  # the most of the starting stack it flat-calls a single raise with
+
     def __init__(self, seed: int = 0, bluff_dry: float = 0.33, scare_barrel: float = 0.3) -> None:
         self.seed, self.bluff_dry, self.scare_barrel = seed, bluff_dry, scare_barrel
+
+    # -- ranges (the other styles in ``styles.py`` override these) ---------------------------------------
+    def open_range(self, players: int, seat: int) -> frozenset[str]:
+        return open_range(players, seat)
+
+    def unopened_other(self, state: State, label: str, to_call: int) -> str:
+        """A hand outside the opening range when nobody has raised: check the big blind, fold the rest."""
+        return CALL if to_call == 0 else _fold(state)
+
+    def threebet_range(self, opener_kind: str) -> frozenset[str]:
+        if opener_kind == "early":
+            return VS_EARLY_THREEBET
+        return PREMIUM | LIGHT_THREEBET if opener_kind == "late" else PREMIUM
+
+    def flat_range(self, big_raise: bool) -> frozenset[str]:
+        return BIG_RAISE_FLAT if big_raise else FLAT
 
     def _rng(self, state: State, player: int) -> random.Random:
         board = state.deal.board[: BIG_STREET[state.street]]
@@ -225,20 +244,17 @@ class BlackRainTag:
         to_call = state.top - state.bets[player]
         if state.raises == 0:
             limpers = state.history.count(CALL)
-            if label in open_range(cfg.players, player):
+            if label in self.open_range(cfg.players, player):
                 return _raise_to(state, 3 * bb + limpers * bb)
-            return CALL if to_call == 0 else _fold(state)
+            return self.unopened_other(state, label, to_call)
         raisers = street_raisers(state)[0]
         if state.raises == 1:
             opener = raisers[0]
             first = next(i for i, a in enumerate(state.history) if a not in (FOLD, CALL))
             callers = state.history[first + 1:].count(CALL)
-            kind = seat_kind(cfg.players, opener)
-            threebet = VS_EARLY_THREEBET if kind == "early" else PREMIUM | LIGHT_THREEBET if kind == "late" else PREMIUM
-            if label in threebet:
+            if label in self.threebet_range(seat_kind(cfg.players, opener)):
                 return _raise_to(state, 3 * state.top + callers * state.top)
-            flat = FLAT if state.top <= BIG_RAISE_BB * bb else BIG_RAISE_FLAT
-            if label in flat and to_call <= 0.1 * cfg.stack:
+            if label in self.flat_range(state.top > BIG_RAISE_BB * bb) and to_call <= self.flat_stack_share * cfg.stack:
                 return CALL
             return _fold(state)
         remaining = cfg.stack - state.invested[player]
