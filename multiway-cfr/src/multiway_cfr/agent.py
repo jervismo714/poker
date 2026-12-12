@@ -33,6 +33,14 @@ def pot_odds_action(state: State, player: int) -> str:
 DEFAULT_PURIFY = 0.2  # 0.1 gained ~23, 0.2 ~30, 0.3 ~33 bb/100 against the rules + EV model; more is closer to always playing the top action, which a fixed opponent cannot punish but an adaptive one could
 
 
+def lookup(strategy: dict[str, list[float]], key: str, n: int) -> list[float] | None:
+    """The row for infoset ``key`` with ``n`` actions: the plain key, or ``key#n`` when the tree changed its count."""
+    probs = strategy.get(key)
+    if probs is None or len(probs) != n:
+        probs = strategy.get(f"{key}#{n}")
+    return probs if probs is not None and len(probs) == n else None
+
+
 def purify(probs: list[float], threshold: float) -> list[float]:
     """Zero every probability below ``threshold`` and renormalise (the largest is kept if all fall below)."""
     if threshold <= 0.0:
@@ -61,8 +69,8 @@ class StrategyAgent:
         if len(actions) == 1:
             return actions[0]
         self.decisions += 1
-        probs = self.strategy.get(state.infoset(player))
-        if probs is None or len(probs) != len(actions):
+        probs = lookup(self.strategy, state.infoset(player), len(actions))
+        if probs is None:
             self.fallbacks += 1
             return pot_odds_action(state, player)
         return self.rng.choices(actions, weights=purify(probs, self.purify_below))[0]
