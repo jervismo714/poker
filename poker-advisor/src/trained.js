@@ -173,8 +173,15 @@
       const sizes = this.street === 0 ? cfg.preflop_sizes : cfg.postflop_sizes;
       const floor = top + Math.max(this.lastRaise, cfg.big_blind);
       const targets = [], seen = new Set();
-      for (const [label, frac] of sizes) {
-        const target = Math.max(roundHalfEven(top + frac * (pot + toCall)), floor);
+      // game.Config.open_bb: the first size of an unraised pot opens to that many big blinds plus one per limper
+      // (a blueprint exported before it has none and gets the engine's default, 3)
+      const openBB = cfg.open_bb ?? 3;
+      const opening = this.street === 0 && this.raises === 0 && openBB > 0;
+      const limpers = opening ? [...Array(cfg.players).keys()].filter((p) => p !== 2 && this.bets[p] === top).length : 0;
+      for (const [i, [label, frac]] of sizes.entries()) {
+        const target = opening && i === 0
+          ? Math.max(roundHalfEven((openBB + limpers) * cfg.big_blind), floor)
+          : Math.max(roundHalfEven(top + frac * (pot + toCall)), floor);
         if (target > cfg.shove_threshold * cap || seen.has(target)) continue;
         seen.add(target);
         targets.push([label, target]);

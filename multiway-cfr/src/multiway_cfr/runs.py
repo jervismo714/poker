@@ -97,6 +97,8 @@ def describe(settings: dict | None) -> str:
     parts = [("TAG 底層" if settings.get("base") == "tag" else "rules + EV 底層") if settings.get("players", 3) > 3 else ""]
     if (settings.get("rules_version") or 1) >= 2:
         parts.append("新 rules + EV")
+    if settings.get("open_bb"):
+        parts.append(f"開局 {settings['open_bb']:g}bb")
     for key, name in (("rules_share", "rules + EV"), ("tag_share", "TAG"), ("pool_share", "混合桌")):
         share = settings.get(key) or 0
         if share:

@@ -31,6 +31,9 @@ class Config:
     small_blind: int = 50
     big_blind: int = 100
     preflop_sizes: tuple[tuple[str, float], ...] = (("s", 0.5), ("l", 1.5))
+    # The first preflop size, when nobody has raised yet, opens to this many big blinds plus one per limper, as
+    # people open at the table (0: a share of the pot like every other size, which made the open 2.25bb).
+    open_bb: float = 3.0
     postflop_sizes: tuple[tuple[str, float], ...] = (("h", 0.5), ("p", 1.0))
     max_raises: tuple[int, int] = (3, 2)  # per street: (preflop, postflop)
     shove_threshold: float = 0.6  # sized raises above this share of the stack collapse to all-in
@@ -62,7 +65,8 @@ def size_menu(cfg) -> tuple:
     """The parts of a config (a ``Config`` or its dict) that shape the betting tree, comparable across JSON."""
     get = cfg.get if isinstance(cfg, dict) else lambda k: getattr(cfg, k)
     plain = lambda v: tuple(plain(x) for x in v) if isinstance(v, (list, tuple)) else v  # noqa: E731
-    return tuple(plain(get(k)) for k in ("preflop_sizes", "postflop_sizes", "max_raises", "shove_threshold", "allin_spr"))
+    menu = tuple(plain(get(k)) for k in ("preflop_sizes", "postflop_sizes", "max_raises", "shove_threshold", "allin_spr"))
+    return menu + (float(get("open_bb") or 0),)  # a file from before open_bb has none: its open was a pot share
 
 
 @dataclass
@@ -149,8 +153,13 @@ class State:
         sizes = cfg.preflop_sizes if self.street == 0 else cfg.postflop_sizes
         floor = top + max(self.last_raise, cfg.big_blind)
         targets, seen = [], set()
-        for label, frac in sizes:
-            target = max(int(round(top + frac * (pot + to_call))), floor)
+        opening = self.street == 0 and self.raises == 0 and cfg.open_bb > 0
+        limpers = sum(1 for p in range(cfg.players) if p != 2 and self.bets[p] == top) if opening else 0
+        for i, (label, frac) in enumerate(sizes):
+            if opening and i == 0:
+                target = max(int(round((cfg.open_bb + limpers) * cfg.big_blind)), floor)
+            else:
+                target = max(int(round(top + frac * (pot + to_call))), floor)
             if target > cfg.shove_threshold * cap or target in seen:
                 continue
             seen.add(target)

@@ -298,6 +298,7 @@
   // Open-raise percent by number of players still to act behind you (SB = 1, BTN = 2).
   const OPEN_PCT = { 1: 40, 2: 45, 3: 30, 4: 22, 5: 18, 6: 15, 7: 13, 8: 12 };
   const HEADS_UP_OPEN_PCT = 75;
+  const OPEN_BB = 3; // every first-in raise opens to 3bb plus 1bb per limper, from any seat and stack (the engine's tree opens the same)
 
   // Three or fewer players: every open comes from the button or the small blind, so it is a steal with a wide range
   // (OPEN_PCT 40-45%). The full-table defence (big blind about 22%, opener folding about 85% to a re-raise) lost
@@ -370,8 +371,8 @@
         return cls.pct <= shoveRange(stackBB) ? out('ALL-IN', stack, `All-in for ${Math.round(stack)}`) : checkOr('FOLD', 'Fold');
       }
       if (cls.pct <= raisePct) {
-        const sizeBB = (depth !== 'deep' ? (late || isSB ? 2 : 2.5) : late || isSB ? 2.5 : 3) + limpers;
-        why.push(`Open to ${sizeBB}bb${limpers ? ' (plus 1bb per limper)' : ''}${depth !== 'deep' ? `: a smaller open at ${stackBB.toFixed(0)}bb keeps the stack-to-pot ratio playable` : ''}.`);
+        const sizeBB = OPEN_BB + limpers;
+        why.push(`Open to ${sizeBB}bb${limpers ? ' (plus 1bb per limper)' : ''}.`);
         return raiseOrJam(sizeBB * bb);
       }
       const speculative = cls.pair || cls.suited;
@@ -724,7 +725,7 @@
         rows.push({ key: 'fold', label: 'Fold', ev: 0 });
         rows.push({ key: 'call', label: isSB ? 'Complete' : 'Limp', ev: eqLimp * (pot + cost) - cost });
       }
-      const size = res.action === 'RAISE' || res.action === 'ALL-IN' ? res.amount : Math.round((posIndex >= players - 3 ? 2.5 : 3) * bb + limpers * bb); // whole chips, as the headline shows them
+      const size = res.action === 'RAISE' || res.action === 'ALL-IN' ? res.amount : Math.round(OPEN_BB * bb + limpers * bb); // whole chips, as the headline shows them
       const add = Math.min(size, stack) - posted;
       const scale = Math.min(1, (1.5 * pot) / Math.max(add, 1e-9)); // a bigger raise is folded to less often
       const defence = openDefence(P, players, posIndex);
