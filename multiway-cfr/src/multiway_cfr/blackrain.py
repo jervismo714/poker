@@ -350,7 +350,8 @@ class BlackRainTag:
                 return CALL
             return _fold(state)
         if state.raises == 2 and raisers[0] == player and len(raisers) == 2:
-            share = self.open_share[min(behind(cfg.players, player), 8)]
+            # the big blind's first raise was over limpers, with the cutoff's range (it has no seat behind it to look up)
+            share = self.open_share[3] * self.iso_factor if player == 2 else self.open_share[min(behind(cfg.players, player), 8)]
             share *= 0.7 if state.history.count(CALL) > state.history[:first].count(CALL) else 1.0  # a caller in too
             if label in top(max(share * self.four_bet_share, 0.025)):
                 return _raise_to(state, 2.3 * state.top)
