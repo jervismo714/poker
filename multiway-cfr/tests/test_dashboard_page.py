@@ -100,11 +100,13 @@ def bot_doc():
 def test_every_bot_gets_a_row_of_play_stats_with_odd_numbers_marked(monitor):
     page = monitor.static_page({"nine": nine(), "exploit": three_old(), "entries": [], "bots": bot_doc()}, NOW)
     section = page.split('<h2 class="group">每個 bot 點打？</h2>')[1].split("點睇啲數字？")[0]
-    assert "AI 9人-R2-v3" in section and "未有冠軍" in section  # the only version with stats, picked by its scores
-    assert "TAG 機械人（緊兇）" in section and "狂加注測試機械人" in section and "規則機械人" in section
-    assert '<td class="n odd">100.0%</td>' in section  # far above a regular's VPIP
-    assert '<td class="n odd low">15.0%</td>' in section  # TAG's 15% VPIP at 3 seats is far below
-    assert "真人好玩家大約" in section and "18–28%" in section and "牌局" in section and "贏" in section
+    assert '<span class="aitag">AI</span><b>9人-R2-v3</b>' in section and "未有冠軍" in section  # picked by its scores
+    assert "<b>TAG 機械人</b><small>緊兇 · 999 局</small>" in section and "狂加注機械人" in section and "規則機械人" in section
+    assert '<span class="v hi">100.0%</span>' in section  # far above a regular's VPIP
+    assert '<span class="v lo">15.0%</span>' in section  # TAG's 15% VPIP at 3 seats is far below
+    assert '<span class="v">26.0%</span>' in section  # inside the range: no colour
+    assert "常見 18–28%" in section and "贏" in section and "對手機械人" in section
+    assert section.index('class="ai"') < section.index("<b>規則機械人</b>")  # the AI row comes first
     assert section.index("9 人枱") < section.index("3 人枱")
 
 

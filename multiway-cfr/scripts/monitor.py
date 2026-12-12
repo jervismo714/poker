@@ -694,11 +694,30 @@ details.big>summary{font-size:15px;color:var(--ink)}
 table{width:100%;border-collapse:collapse;margin-top:8px;font-size:13.5px}
 th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--grid);vertical-align:top}
 th{color:var(--muted);font-weight:500}.n{text-align:right;font-variant-numeric:tabular-nums}
-.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
-table.bots{min-width:640px}table.bots td,table.bots th{white-space:nowrap}
-table.bots tr.ai td{font-weight:650;background:rgba(42,120,214,.07)}
-table.bots td.odd{color:var(--bad);font-weight:650}table.bots td.odd::after{content:" ▲"}table.bots td.low::after{content:" ▼"}
-table.bots tr.norm td{color:var(--muted);font-size:12.5px;border-bottom:none}
+.bt{margin-top:12px;overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--grid);border-radius:12px}
+table.bots{margin:0;min-width:620px;font-size:14px}
+table.bots th,table.bots td{white-space:nowrap;padding:9px 10px;vertical-align:middle}
+table.bots tr:last-child td{border-bottom:none}
+table.bots thead th{background:var(--soft);color:var(--ink);font-weight:700;vertical-align:bottom}
+table.bots thead th small{display:block;font-weight:500;color:var(--muted);font-size:11.5px;margin-top:1px}
+table.bots th:first-child,table.bots td:first-child{position:sticky;left:0;z-index:1;background:var(--card);box-shadow:1px 0 0 var(--grid)}
+table.bots thead th:first-child{background:var(--soft)}
+table.bots td.who{white-space:normal;min-width:136px;max-width:200px;line-height:1.3}
+table.bots td.who b{font-weight:650}table.bots td.who small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+table.bots tr.ai td{background:linear-gradient(rgba(42,120,214,.09),rgba(42,120,214,.09)) var(--card)}
+table.bots tr.ai td:first-child{box-shadow:inset 4px 0 0 var(--c0),1px 0 0 var(--grid)}
+table.bots tr.ai td.who b{font-size:15px}
+table.bots tr.sep td{position:static;background:var(--soft);box-shadow:none;color:var(--muted);font-size:12px;font-weight:700;letter-spacing:.06em;padding:5px 10px}
+.aitag{display:inline-block;font-size:11px;font-weight:800;padding:1px 7px;border-radius:999px;background:var(--c0);color:#fff;margin-right:6px;vertical-align:1px}
+.v{display:inline-block;padding:2px 6px 2px 8px;border-radius:7px;font-variant-numeric:tabular-nums}
+.v::after{content:"";display:inline-block;width:1.1em;text-align:right;font-size:11px}
+.v.hi{background:rgba(194,90,11,.15);color:var(--bad);font-weight:700}.v.hi::after{content:"▲"}
+.v.lo{background:rgba(42,120,214,.15);color:var(--c0);font-weight:700}.v.lo::after{content:"▼"}
+.v.na{color:var(--muted)}
+.blegend{display:flex;gap:8px 16px;flex-wrap:wrap;align-items:center;font-size:12.5px;color:var(--muted);margin-top:10px}
+.blegend .v{font-weight:700}.swipe{display:none}
+@media (max-width:520px){table.bots{font-size:13px;min-width:560px}table.bots th,table.bots td{padding:7px 6px}
+table.bots td.who{min-width:112px;max-width:140px}.v{padding:1px 3px 1px 5px}.swipe{display:inline}}
 dl.words{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px 22px;margin:4px 0 0}
 dl.words div{margin:0}dl.words dt{font-weight:700;margin-bottom:2px}dl.words dd{margin:0;color:var(--muted);font-size:14px}
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
@@ -949,9 +968,9 @@ def computer_tiles(doc: dict | None, now: float) -> str:
     return stale + (f'<div class="tiles">{"".join(tiles)}</div>' if tiles else "")
 
 
-BOT_NAMES = {"rules": "規則機械人", "tag": "TAG 機械人（緊兇）", "lag": "LAG 機械人（鬆兇）", "nit": "Nit 機械人（好縮）",
-             "station": "跟注站（成日跟）", "raiser": "狂加注測試機械人"}
-BOT_COLUMNS = (("hands", "牌局"), ("vpip", "VPIP"), ("pfr", "PFR"), ("won", "贏"), ("cbet", "C-Bet"),
+BOT_NAMES = {"rules": ("規則機械人", "建議工具用嗰套"), "tag": ("TAG 機械人", "緊兇"), "lag": ("LAG 機械人", "鬆兇"),
+             "nit": ("Nit 機械人", "好縮"), "station": ("跟注站", "成日跟"), "raiser": ("狂加注機械人", "測試用")}
+BOT_COLUMNS = (("vpip", "VPIP"), ("pfr", "PFR"), ("won", "贏"), ("cbet", "C-Bet"),
                ("threebet", "3-bet"), ("wtsd", "WT"), ("wsd", "WSD"))
 # Rough ranges for a solid human regular (bb/100 trackers' rule of thumb); short-handed play is much looser.
 NORMAL = {9: {"vpip": (18, 28), "pfr": (13, 22), "cbet": (50, 75), "threebet": (4, 10), "wtsd": (22, 32), "wsd": (47, 56)},
@@ -972,47 +991,57 @@ def strongest(groups: list[dict]) -> tuple[dict, str] | None:
         got = [r[k] for k in ("mean", "tag_mean", "pool_mean") if isinstance(r.get(k), (int, float))]
         return sum(got) / len(got)
     best = max(rows, key=avg)
-    return best, "未有冠軍，揀咗對三種對手平均分最高嘅版本"
+    return best, "平均分最高"
+
+
+def hands_words(stats: dict) -> str:
+    n = stats.get("hands")
+    return f"{n:,.0f} 局" if isinstance(n, (int, float)) else ""
 
 
 def stat_cells(stats: dict, players: int) -> str:
+    """One cell per stat; a value outside a regular's range gets a coloured chip with ▲ (high) or ▼ (low)."""
     cells = []
     for key, _ in BOT_COLUMNS:
         v = stats.get(key)
         if not isinstance(v, (int, float)):
-            cells.append('<td class="n">–</td>')
-            continue
-        if key == "hands":
-            cells.append(f'<td class="n">{v:,.0f}</td>')
+            cells.append('<td class="n"><span class="v na">–</span></td>')
             continue
         lo, hi = NORMAL.get(players, {}).get(key, (None, None))
-        odd = ' class="n odd"' if hi is not None and v > hi else ' class="n odd low"' if lo is not None and v < lo else ' class="n"'
-        cells.append(f"<td{odd}>{v:.1f}%</td>")
+        kind = " hi" if hi is not None and v > hi else " lo" if lo is not None and v < lo else ""
+        cells.append(f'<td class="n"><span class="v{kind}">{v:.1f}%</span></td>')
     return "".join(cells)
 
 
 def bot_table(players: int, ai: tuple[dict, str] | None, bots: dict | None) -> str:
-    """One table size: the strongest AI version first, then every rule opponent, then the usual range."""
-    head = "".join(f'<th class="n">{name}</th>' for _, name in BOT_COLUMNS)
+    """One table size: the strongest AI version first, then every rule opponent. Each header shows a regular's range."""
+    norm = NORMAL.get(players, {})
+    head = "".join(f'<th class="n">{name}<small>{f"常見 {norm[k][0]}–{norm[k][1]}%" if k in norm else "&nbsp;"}</small></th>'
+                   for k, name in BOT_COLUMNS)
     rows = []
-    if ai:
-        row, why = ai
-        rows.append(f'<tr class="ai"><td>AI {html.escape(row.get("label") or "")}<br><small>{why}</small></td>'
-                    f'{stat_cells(row["stats"], players)}</tr>')
-    for key, name in BOT_NAMES.items():
+    for key, (name, style) in BOT_NAMES.items():
         stats = (bots or {}).get(key)
         if isinstance(stats, dict):
-            rows.append(f"<tr><td>{name}</td>{stat_cells(stats, players)}</tr>")
-    if not rows:
-        return ""
-    norm = NORMAL.get(players, {})
-    rows.append('<tr class="norm"><td>真人好玩家大約</td>' + "".join(
-        f'<td class="n">{norm[k][0]}–{norm[k][1]}%</td>' if k in norm else '<td class="n"></td>' for k, _ in BOT_COLUMNS) + "</tr>")
+            sub = " · ".join(w for w in (style, hands_words(stats)) if w)
+            rows.append(f'<tr><td class="who"><b>{name}</b><small>{sub}</small></td>{stat_cells(stats, players)}</tr>')
     notes = []
     if ai:
-        notes.append(f'AI 嗰行喺 {zh_when(ai[0]["at"])} 評分時量度。')
+        row, why = ai
+        sub = " · ".join(w for w in (why, hands_words(row["stats"])) if w)
+        ai_row = (f'<tr class="ai"><td class="who"><span class="aitag">AI</span><b>{html.escape(row.get("label") or "")}</b>'
+                  f'<small>{sub}</small></td>{stat_cells(row["stats"], players)}</tr>')
+        if rows:
+            ai_row += f'<tr class="sep"><td colspan="{len(BOT_COLUMNS) + 1}">對手機械人</td></tr>'
+        rows.insert(0, ai_row)
+        pick = ("佢係冠軍。" if why == "冠軍" else "未有冠軍，所以揀咗對規則、TAG 同混合枱三個分數平均最高嘅版本。")
+        notes.append(f'AI 用 {html.escape(row.get("label") or "")}：{pick}數字喺 {zh_when(row["at"])} 評分時量度。')
+    if not rows:
+        return ""
+    legend = ('<div class="blegend"><span><span class="v hi">偏高</span></span><span><span class="v lo">偏低</span></span>'
+              '<span>即係超出表頭灰色細字嘅真人好玩家常見範圍</span><span class="swipe">· 左右掃可以睇晒</span></div>')
     return (f'<div class="card"><div class="head"><h3>{ZH_TABLE.get(players, f"{players} 人枱")}</h3></div>'
-            f'<div class="scroll"><table class="bots"><tr><th>邊個</th>{head}</tr>{"".join(rows)}</table></div>'
+            f'<div class="bt"><table class="bots"><thead><tr><th>Bot</th>{head}</tr></thead>'
+            f'<tbody>{"".join(rows)}</tbody></table></div>{legend}'
             + (f'<p class="meta">{" ".join(notes)}</p>' if notes else "") + "</div>")
 
 
@@ -1034,7 +1063,7 @@ def bots_section(tables: dict[int, list[dict]], bots_doc: dict | None) -> str:
             if isinstance(bots_doc, dict) and isinstance(bots_doc.get("at"), (int, float)) else "")
     return ('<h2 class="group">每個 bot 點打？</h2>'
             '<p class="plain">同撲克 app 一樣嘅數字：每個 bot 輪流坐每個位，其他位都係規則機械人。'
-            '<b class="bad">▲ ▼</b> 即係高過或者低過真人好玩家嘅常見範圍，通常就係漏洞所在。'
+            '有顏色嘅數字即係超出真人好玩家嘅常見範圍，通常就係漏洞所在。'
             f'C-Bet、3-bet、WT、WSD 係「有機會做嗰陣做咗幾多次」。{when}</p>' + "".join(cards))
 
 

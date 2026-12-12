@@ -14,8 +14,10 @@ The page is written for someone who does not know what runs behind it, in plain 
 3. 每個 bot 點打？: per table size, the play stats a poker app shows (牌局, VPIP, PFR, 贏 = share of hands that
    won chips, C-Bet, 3-bet, WT = went to showdown after the flop, WSD) for the strongest AI version (the champion
    when it has stats, otherwise the best average of its rules + EV, TAG and mixed-table scores) and for every rule
-   opponent (rules + EV, TAG, LAG, nit, station, and a raise-every-hand test bot), with a rough range for a solid
-   human regular; numbers outside it are marked ▲ / ▼. Every bot plays one seat per deal in turn with rules + EV
+   opponent (rules + EV, TAG, LAG, nit, station, and a raise-every-hand test bot). Each column header shows a rough
+   range for a solid human regular; a number above it gets an orange chip with ▲, one below it a blue chip with ▼.
+   The AI row is tinted and set apart from the opponents, hands played sit under each name, and the name column
+   stays put while the numbers scroll sideways on a phone. Every bot plays one seat per deal in turn with rules + EV
    everywhere else. The AI row is the stats stored with its score; the rule bots' rows come from
    `dashboard/bot-stats.json`, which the `bot-stats` workflow measures with the code on main whenever that code
    changes (`python -m multiway_cfr.botstats --out dashboard/bot-stats.json`; the file records a code hash).
