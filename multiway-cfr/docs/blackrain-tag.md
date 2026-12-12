@@ -50,3 +50,54 @@ abstraction is unchanged, so existing checkpoints still load.
   20% 6-max, fewer hands early and in the blinds, more from cutoff and button.
 - PokerNews, "Best poker opening ranges by position": used to check that the
   per-position tiers are in a normal range.
+
+## Version 2: steals and the blinds (12 Dec 2026)
+
+Version 1 used the full-table charts at every size: at 3 players the button
+opened 28%, the small blind 15%, the big blind defended about 6% and an opener
+folded 80% of hands to a re-raise. A test bot that raises every hand preflop,
+bets the flop once and gives up beat it by +103 bb/100 at 3 players and +66 at
+9, and the 3-player exploit bot learned to play 89% of hands.
+
+Version 2 (`blackrain.VERSION`) adds the lines a regular uses in steal spots,
+from one ordering of all 169 hands (`ORDER`, heads-up equity with suited hands
+and connectors moved up a little):
+
+- Folded round to it: raise about 40% on the button, 45% in the small blind.
+- The big blind defends about 55% against a small-blind raise, 42% against the
+  button and 28% against the cutoff; the small blind about 18% against the
+  button. Both re-raise about 12% against a button or small-blind steal.
+- A stealer that is re-raised 4-bets the top 3.5% and calls the top 18-20%
+  (10% from the cutoff) instead of folding 80%.
+- Heads-up after the flop: call a small bet with bottom pair, a gutshot or
+  overcards, semi-bluff raise a draw 30% of the time, bet when the player who
+  bet the last street checks (always with a pair or draw, otherwise half the
+  time on the turn and a third on the river), call a half-pot turn bet with
+  bottom pair and a half-pot river bet with middle pair (bottom pair only after
+  three barrels).
+
+The early and middle seats keep the cheat sheet's charts. LAG, nit and calling
+station (`styles.py`) keep their own lines (`steals = False`).
+
+Results (duplicate against a table of TAG bots, luck-adjusted, bb/100, the gain
+of the named bot over a TAG in its seat; same seeds old and new):
+
+| Bot | 3 players, v1 | 3 players, v2 | 9 players, v1 | 9 players, v2 |
+|---|---|---|---|---|
+| Raises every hand, bets the flop once, then gives up | +103 ± 5 | -66 ± 13 | +66 ± 11 | -109 ± 14 |
+| Raises every hand, bets every street when checked to | +92 ± 11 | -30 ± 27 | +31 ± 25 | -37 ± 30 |
+| Raises and re-raises every chance | -182 ± 56 | -416 ± 78 | -1029 ± 99 | -1112 ± 103 |
+| Calls everything | -552 ± 44 | -630 ± 45 | -1656 ± 90 | -1676 ± 90 |
+| 3-player champion (`exploit-strategy.pkl.xz`; at 9 the hybrid on a TAG base) | +69 ± 11 | +82 ± 15 | +9 ± 2 | +9 ± 3 |
+
+Play statistics against TAG tables (VPIP / PFR, 3,000 deals):
+3 players 16/14 → 36/28, 6 players 16/12 → 22/16, 9 players 13/9 → 17/11;
+fold to a re-raise 80% → 58%; big blind VPIP at 3 players 6% → 28%.
+
+The trained champion still beats version 2 by about as much as version 1: it
+is a solver-trained strategy and version 2 is still a fixed rule bot. What
+changed is that raising every hand no longer works against it.
+
+Scores against version 2 are not comparable with scores against version 1.
+`exploit.py` records `tag_version` in each score's settings, so the first score
+under version 2 starts a new run (`9人-R3`, `3人-R3`) on its own.

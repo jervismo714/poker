@@ -99,3 +99,10 @@ def test_run_settings_name_the_bet_menu_and_the_champion(tmp_path):
     assert run_settings(args, Config(players=3), 10000, 0)["base"] is None  # the base only plays at bigger tables
     champion.write_bytes(b"two")
     assert run_settings(args, Config(players=9), 10000, 0)["champion"] != first["champion"]
+
+
+def test_a_new_tag_version_starts_a_new_run():
+    before = {"settings": {"players": 9, "tag_share": 0.4, "tag_version": None}}
+    after = {"settings": {"players": 9, "tag_share": 0.4, "tag_version": 2}}
+    assert not runs.same_run(before, after)
+    assert "新 TAG" in runs.describe(after["settings"]) and "新 TAG" not in runs.describe({"players": 9})

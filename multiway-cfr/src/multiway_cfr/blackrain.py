@@ -13,6 +13,14 @@ strong hands, raises top pair top kicker or better, calls with top or middle pai
 gutshots and air to a bet, double-barrels a solid pair or good draw, triple-barrels only top pair top kicker or
 better, and value-bets the river after the betting paused.
 
+Steals and the blinds (version 2, since the charts above are for full tables): folded round to it, it raises about
+40% on the button and 45% in the small blind; the big blind defends about 55% against a small-blind raise, 42%
+against the button and 28% against the cutoff, and re-raises about 12% against a steal; a stealer that is re-raised
+calls the top 18-20% of hands (10% from the cutoff) and 4-bets the top 3.5%. Heads-up after the flop it calls a
+small bet with bottom pair, a gutshot or overcards, semi-bluff raises a draw now and then, stabs when the player who
+bet the last street checks, and calls a half-pot turn and river with weaker pairs. Without these a bot that raises
+every hand and bets the flop once beat it by about +100 bb/100 at a 3-player table (see docs/blackrain-tag.md).
+
 Every random choice is seeded from the spot, so equal spots give equal answers and duplicate scoring stays exact.
 """
 
@@ -26,6 +34,7 @@ from .cards import RANKS, evaluate
 from .game import ALL_IN, CALL, FOLD, State
 
 BIG_STREET = (0, 3, 4, 5)
+VERSION = 2  # 2: steals and defends the blinds like a regular at every table size; scores against 1 and 2 differ
 
 
 def _expand(spec: str) -> frozenset[str]:
@@ -52,6 +61,45 @@ BIG_RAISE_FLAT = _expand("QQ JJ TT 99 88 77 AQs AQo AJs KQs")  # flats left agai
 BIG_RAISE_BB = 4.5
 CALL_THREEBET = _expand("QQ JJ AKs AKo AQs")
 FOUR_BET = _expand("AA KK")
+
+# Every starting hand, best first: heads-up equity against a random hand (30,000 boards each), with suited hands
+# and connectors moved up a little because they play better after the flop. ``top(share)`` cuts it.
+ORDER = tuple((
+    "AA KK QQ JJ TT 99 AKs AQs 88 AJs KQs AKo ATs KJs 77 AQo A9s KTs A8s QJs A7s QTs AJo 66 KQo ATo K9s A6s A5s KJo "
+    "A4s JTs A3s K8s A9o K7s Q9s 55 A2s KTo QJo K6s A8o J9s A7o K5s Q8s QTo K9o A5o A6o T9s K4s J8s Q7s T8s 44 JTo "
+    "A4o K3s Q6s K8o A3o K2s Q9o K7o Q5s 98s A2o K6o Q4s J9o J7s Q8o 33 Q3s K5o J6s T7s Q2s 97s T9o K4o J5s 87s Q6o "
+    "K3o Q7o J4s T6s J8o 22 J3s T8o K2o Q5o 96s J7o 86s Q4o T5s J2s 98o T4s 76s 95s Q3o T3s T7o J6o T2s J5o 97o 65s "
+    "85s Q2o 87o 94s 75s J4o 93s T6o 54s J3o 84s 92s T5o 86o 96o 74s J2o 64s 76o T4o 83s T3o 95o 82s 63s 73s 43s 53s "
+    "T2o 85o 65o 75o 72s 52s 94o 62s 84o 93o 42s 32s 54o 92o 64o 74o 83o 82o 73o 43o 53o 63o 72o 52o 62o 32o 42o"
+).split())
+
+
+def _combos(label: str) -> int:
+    return 6 if len(label) == 2 else 4 if label.endswith("s") else 12
+
+
+def top(share: float) -> frozenset[str]:
+    """The best ``share`` of all 1,326 starting hands by ``ORDER``."""
+    out, count = [], 0
+    for label in ORDER:
+        if count >= share * 1326:
+            break
+        out.append(label)
+        count += _combos(label)
+    return frozenset(out)
+
+
+# Steals and blind play: the spots a short table is made of. Folded round to the button or the small blind, a sound
+# regular raises far more than the 9-player charts above, and the blinds defend a late raise wide instead of
+# folding it to anyone who raises every hand.
+BUTTON_STEAL = BUTTON | top(0.40)  # folded to the button: about 40%
+SB_STEAL = top(0.45)  # folded to the small blind, only the big blind left: about 45%
+STEAL_THREEBET = PREMIUM | LIGHT_THREEBET | top(0.12)  # re-raise a button or small-blind raise: about 12%
+CUTOFF_THREEBET = PREMIUM | LIGHT_THREEBET
+BB_DEFEND = {"sb": top(0.55), "button": top(0.42), "cutoff": top(0.28)}  # the big blind calls or re-raises these
+SB_DEFEND = {"button": top(0.18), "cutoff": top(0.12)}  # out of position against two players: re-raise or fold, mostly
+FOUR_BET_WIDE = top(0.035)  # against a re-raise of a steal: AA-QQ, AK and the like
+STEAL_CONTINUE = {"button": top(0.18), "sb": top(0.20), "cutoff": top(0.10)}  # call a re-raise of a steal
 
 STRONG = ("monster", "tptk")
 PAIRED = ("monster", "tptk", "top", "middle", "weak")
@@ -202,6 +250,8 @@ class BlackRainTag:
 
     name = "tag"
     flat_stack_share = 0.1  # the most of the starting stack it flat-calls a single raise with
+    steals = True  # steal and defend the blinds wide, call re-raises of a steal, float small flop bets, stab when checked to
+    stab = (0.5, 0.35)  # how often it bets ace high or air when a bettor checks to it on the turn, on the river
 
     def __init__(self, seed: int = 0, bluff_dry: float = 0.33, scare_barrel: float = 0.3) -> None:
         self.seed, self.bluff_dry, self.scare_barrel = seed, bluff_dry, scare_barrel
@@ -244,14 +294,21 @@ class BlackRainTag:
         to_call = state.top - state.bets[player]
         if state.raises == 0:
             limpers = state.history.count(CALL)
-            if label in self.open_range(cfg.players, player):
+            chart = self.open_range(cfg.players, player)
+            if self.steals and limpers == 0 and player in (0, 1):
+                chart = BUTTON_STEAL if player == 0 else SB_STEAL  # folded round to the button or small blind
+            if label in chart:
                 return _raise_to(state, 3 * bb + limpers * bb)
             return self.unopened_other(state, label, to_call)
         raisers = street_raisers(state)[0]
+        first = next(i for i, a in enumerate(state.history) if a not in (FOLD, CALL))
+        callers = state.history[first + 1:].count(CALL)
+        if self.steals and callers == 0:
+            line = self._steal_spot(state, player, label, raisers, to_call)
+            if line is not None:
+                return line
         if state.raises == 1:
             opener = raisers[0]
-            first = next(i for i, a in enumerate(state.history) if a not in (FOLD, CALL))
-            callers = state.history[first + 1:].count(CALL)
             if label in self.threebet_range(seat_kind(cfg.players, opener)):
                 return _raise_to(state, 3 * state.top + callers * state.top)
             if label in self.flat_range(state.top > BIG_RAISE_BB * bb) and to_call <= self.flat_stack_share * cfg.stack:
@@ -265,6 +322,36 @@ class BlackRainTag:
         if state.raises >= 3 and label in ("QQ", "AKs", "AKo") and to_call <= 0.3 * remaining:
             return CALL
         return _fold(state)
+
+    def _steal_spot(self, state: State, player: int, label: str, raisers: list[int], to_call: int) -> str | None:
+        """A blind facing a steal, or the stealer facing one re-raise: the wide lines. ``None`` elsewhere."""
+        cfg = state.cfg
+        opener = raisers[0]
+        kind = ("button" if opener == 0 else "sb" if opener == 1 else
+                "cutoff" if cfg.players >= 4 and opener == cfg.players - 1 else None)
+        if kind is None:
+            return None
+        if state.raises == 1 and player in (1, 2) and state.top <= BIG_RAISE_BB * cfg.big_blind:
+            if label in (CUTOFF_THREEBET if kind == "cutoff" else STEAL_THREEBET):
+                return _raise_to(state, 3 * state.top)
+            defend = (BB_DEFEND if player == 2 else SB_DEFEND).get(kind, frozenset())
+            if label in defend and to_call <= self.flat_stack_share * cfg.stack:
+                return CALL
+            return _fold(state)
+        if state.raises == 2 and len(raisers) == 2 and player == opener:
+            remaining = cfg.stack - state.invested[player]
+            if label in FOUR_BET_WIDE:
+                return _raise_to(state, 2.3 * state.top)
+            if label in STEAL_CONTINUE[kind] and to_call <= 0.2 * remaining:
+                return CALL
+            return _fold(state)
+        return None
+
+    @staticmethod
+    def _barreled(state: State) -> bool:
+        """The same player bet the flop, the turn and now the river: a line that bluffs a lot."""
+        raisers = street_raisers(state)
+        return all(len(raisers[s]) == 1 for s in (1, 2, 3)) and raisers[1][0] == raisers[2][0] == raisers[3][0]
 
     # -- postflop -------------------------------------------------------------------------------------------
     def _postflop(self, state: State, player: int) -> str:
@@ -282,6 +369,12 @@ class BlackRainTag:
         led_last = bool(last_street) and last_street[-1] == player  # bet or raised the last street and was called
         paused = any(not raisers[s] for s in range(1, state.street))  # a street checked through after the flop
         draw = hand in ("flush", "oesd")
+        checked_to = CALL in state.history.rsplit("/", 1)[-1]
+        if (self.steals and opponents == 1 and state.street >= 2 and last_street and not led_last and checked_to
+                and hand not in ("monster", "tptk", "top")):
+            # the player who bet the last street checks this one: the pot is there to take
+            if hand in ("middle", "weak", "flush", "oesd", "gutshot") or rng.random() < self.stab[state.street - 2]:
+                return _bet(state, 0.5)
         if state.street == 1:
             if preflop_lead:
                 if opponents == 1:
@@ -330,8 +423,14 @@ class BlackRainTag:
         if state.street == 1:
             if hand in STRONG:
                 return _raise_to(state, 3 * state.top) if can_raise else CALL  # fast-play: build the pot now
+            heads_up = state.live_opponents(player) == 1
+            if hand in ("flush", "oesd") and self.steals and heads_up and can_raise \
+                    and self._rng(state, player).random() < 0.3:
+                return _raise_to(state, 3 * state.top)  # semi-bluff a draw now and then
             if hand in ("top", "middle", "flush", "oesd"):
                 return CALL
+            if self.steals and heads_up and frac <= 0.75 and hand in ("weak", "gutshot", "high"):
+                return CALL  # a small bet heads-up: float bottom pair, gutshots and overcards a street
             return _fold(state)
         if state.street == 2:
             if hand == "monster":
@@ -342,11 +441,16 @@ class BlackRainTag:
                 return CALL
             if hand in ("flush", "oesd") and needed <= 0.25:
                 return CALL
+            if self.steals and hand == "weak" and frac <= 0.6 and state.live_opponents(player) == 1:
+                return CALL  # heads-up against a half-pot barrel, bottom pair is still often best
             return _fold(state)
         if hand == "monster":
             return _raise_to(state, 3 * state.top) if can_raise else CALL
         if hand == "tptk" or (hand == "top" and frac <= 0.75) or (hand == "middle" and frac <= 0.5):
             return CALL
+        if self.steals and frac <= 0.6 and state.live_opponents(player) == 1 and (
+                hand == "middle" or (hand == "weak" and self._barreled(state))):
+            return CALL  # catch bluffs heads-up: a player who bets every street is bluffing often
         return _fold(state)
 
 

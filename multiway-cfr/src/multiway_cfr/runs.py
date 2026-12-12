@@ -103,6 +103,8 @@ def describe(settings: dict | None) -> str:
         parts.append("會升級" + (f"、聯賽 {settings['league']}" if (settings.get("league") or 0) > 1 else ""))
     if settings.get("luck"):
         parts.append("減運氣評分")
+    if (settings.get("tag_version") or 1) >= 2:
+        parts.append("新 TAG")
     if settings.get("bet_sizes") and settings["bet_sizes"] != "default":
         parts.append(f"注碼 {settings['bet_sizes']}")
     return "、".join(p for p in parts if p)
