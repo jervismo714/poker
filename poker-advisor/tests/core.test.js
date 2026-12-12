@@ -312,9 +312,10 @@ test('open-raise EV agrees with the chart: chart opens are not worse than foldin
 });
 
 test('reconcilePreflop: the overriding raise is the amount the EV row shows (whole chips)', () => {
-  const inp = { hole: C.parseCards('Jd 6c'), players: 2, posIndex: 0, bb: 1, stack: 100, facing: 'none', profile: 'tight', iterations: 1500, rng: C.mulberry32(3) };
+  const inp = { hole: C.parseCards('5d 5c'), players: 6, posIndex: 1, bb: 1, stack: 100, facing: 'none', profile: 'tight', iterations: 1500, rng: C.mulberry32(3) };
   const res = C.preflopAdvice(inp);
   const out = C.reconcilePreflop(inp, res, C.preflopEVs(inp, res));
+  assert.strictEqual(res.action, 'FOLD');
   assert.strictEqual(out.action, 'RAISE');
   const row = C.preflopEVs(inp, out).rows.find((r) => r.key === 'raise');
   assert.strictEqual(row.amount, out.amount);
@@ -464,4 +465,36 @@ test('low-SPR jam is heads-up only: KQ on K72 against 3 opponents does not jam',
 test('16-19bb opens are no bigger than 20-50bb opens', () => {
   const open = (stack) => C.preflopAdvice({ players: 6, posIndex: 0, bb: 1, stack, facing: 'none', hole: C.parseCards('As Ad') });
   assert.ok(open(19).action === 'ALL-IN' || open(19).amount <= open(30).amount);
+});
+
+// The 3bb open and the call of a 3bb raise were rated +EV far too often (92% of hands on a 9-max button).
+const evShare = (players, posIndex, facing, pick) => {
+  let plus = 0, total = 0;
+  for (const cls of C.CLASSES) {
+    const inp = { hole: cls.combos[0], players, posIndex, bb: 1, stack: 100, facing, raiseTo: facing === 'raise' ? 3 : 0, callers: 0, profile: 'normal', iterations: 300, rng: C.mulberry32(11) };
+    const ev = C.preflopEVs(inp, C.preflopAdvice(inp));
+    total += cls.combos.length;
+    if (pick(ev) > 0) plus += cls.combos.length;
+  }
+  return (100 * plus) / total;
+};
+
+test('3bb open EV: positive for a cutoff- and button-sized range, not for almost every hand', () => {
+  const open3 = (ev) => ev.sizes.find((s) => Math.abs(s.amount - 3) < 1e-9)?.ev ?? -1;
+  const btn = evShare(9, 6, 'none', open3), co = evShare(9, 5, 'none', open3), utg = evShare(9, 0, 'none', open3);
+  assert.ok(btn > 30 && btn < 50, `button ${btn.toFixed(0)}%`);
+  assert.ok(co > 18 && co < 35, `cutoff ${co.toFixed(0)}%`);
+  assert.ok(utg > 6 && utg < 16, `UTG ${utg.toFixed(0)}%`);
+});
+
+test('calling a 3bb raise: the big blind defends with a fraction of hands, not dominated aces', () => {
+  const callEV = (ev) => ev.rows.find((r) => r.key === 'call').ev;
+  const bb = evShare(9, 8, 'raise', callEV);
+  assert.ok(bb > 10 && bb < 28, `big blind ${bb.toFixed(0)}%`);
+  const spot = (hand) => {
+    const inp = { hole: C.parseCards(hand), players: 9, posIndex: 8, bb: 1, stack: 100, facing: 'raise', raiseTo: 3, callers: 0, profile: 'normal', iterations: 3000, rng: C.mulberry32(5) };
+    return callEV(C.preflopEVs(inp, C.preflopAdvice(inp)));
+  };
+  assert.ok(spot('Ad 7c') < 0, 'A7o is dominated by the raiser\'s aces');
+  assert.ok(spot('9d 9c') > 0, 'a middle pair still defends');
 });

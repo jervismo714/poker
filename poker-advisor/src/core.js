@@ -529,16 +529,21 @@
   const JAM_ROW_SPR = 2; // facing a bet, an all-in row is shown only below this stack-to-pot ratio (or when it is the suggestion)
   const FACING_FOLD = 0.8; // a player who already bet folds less to a raise
   const PRICE_FOLD = 1.2; // facing a raise: the opener folds to a re-raise about this many times the share their pot odds ask of them
+  const SQUEEZE = 0.6; // a player still to act re-raises a raise and a call about this many times the profile's 3-bet share
   const REALIZE = 0.9; // preflop: a hand realises about this share of its raw equity when it is not the aggressor in position
   // Opening a pot: the blinds defend far more often than players with position on the field, so folding is not
   // (1 - call%) per player, and the range that calls is as wide as the defence frequency (a big blind defending
   // a third of the time holds far more than the top 12%). `callPct` is that range, weighted by who is likely to call.
-  const BLIND_DEFEND = { BB: 3, SB: 1 }; // times the profile's call share; the big blind defends more against a small-blind open
+  // Low-stakes blinds call far more than the field (BlackRain79 cheat sheet: "low stakes players love to call"); the 3bb
+  // open was rated +EV with 92% of hands on the button and 61% in the cutoff before these were raised from 3 and 1.
+  const BLIND_DEFEND = { BB: 4, SB: 1.5 }; // times the profile's call share
+  const BB_VS_SB_DEFEND = 6; // the big blind defends most against a small-blind open (capped at 60% below)
+  const STEAL_3BET = 2; // the blinds re-raise this many times the profile's 3-bet share against a cutoff, button or small-blind open
   const openDefence = (P, players, posIndex) => {
     const names = positionNames(players);
     let fold = 1, weight = 0, pctSum = 0;
     for (let i = posIndex + 1; i < players; i++) {
-      const mult = names[i] === 'BB' && names[posIndex] === 'SB' ? 4 : BLIND_DEFEND[names[i]] ?? 1;
+      const mult = names[i] === 'BB' && names[posIndex] === 'SB' ? BB_VS_SB_DEFEND : BLIND_DEFEND[names[i]] ?? 1;
       const defend = Math.min(0.6, (P.call / 100) * mult);
       const w = fold * defend; // chance this seat is the first to continue
       fold *= 1 - defend;
@@ -675,7 +680,7 @@
     // When re-raised (to `reRaiseMult` times R, by `reRaiseRange`), we fold or call, whichever is better.
     const cls = classOf(hole);
     // Opening a pot: how much of its raw equity the hand realises once played postflop (offsuit junk is outplayed, the blinds are out of position).
-    const openRealize = (cls.pair ? 1 : (cls.suited ? 0.97 : 0.9) - (cls.suited ? 0.2 : 0.35) * (cls.pct / 100)) * (isBB || pos === 'SB' ? 0.9 : 1);
+    const openRealize = (cls.pair ? 1 : (cls.suited ? 0.97 : 0.9) - (cls.suited ? 0.35 : 0.6) * (cls.pct / 100)) * (isBB || pos === 'SB' ? 0.9 : 1);
     let calledRealize = REALIZE;
     const raiseRow = (R, pot, theirBet, fold, reRaise, calledRanges, reRaiseRange, reRaiseMult) => {
       R = Math.min(R, stack);
@@ -703,12 +708,12 @@
       const scale = Math.min(1, (1.5 * pot) / Math.max(add, 1e-9)); // a bigger raise is folded to less often
       const defence = openDefence(P, players, posIndex);
       const fold = defence.fold * Math.pow(0.5 * scale, limpers);
-      const callPct = limpers ? 25 : defence.callPct, reRaiseShare = P.threeBet / (P.threeBet + defence.callPct);
-      rows.push(raiseRow(size, pot, limpers ? bb : 0.5 * bb, fold, reRaiseShare, [callPct], P.threeBet, 3));
+      const callPct = limpers ? 25 : defence.callPct, reRaisePct = P.threeBet * (behind <= 3 && !limpers ? STEAL_3BET : 1), reRaiseShare = reRaisePct / (reRaisePct + defence.callPct);
+      rows.push(raiseRow(size, pot, limpers ? bb : 0.5 * bb, fold, reRaiseShare, [callPct], reRaisePct, 3));
       const add0 = Math.min(size, stack) - posted;
       ladderAt = (R) => {
         const sh = sizeShift(Math.min(R, stack) - posted, add0);
-        return raiseRow(R, pot, limpers ? bb : 0.5 * bb, 1 - Math.min(1, (1 - fold) * sh.cont), reRaiseShare, [Math.max(2, callPct * sh.range)], P.threeBet, 3);
+        return raiseRow(R, pot, limpers ? bb : 0.5 * bb, 1 - Math.min(1, (1 - fold) * sh.cont), reRaiseShare, [Math.max(2, callPct * sh.range)], reRaisePct, 3);
       };
       const unit = limpers * bb;
       ladderTags = [...OPEN_MULTS.map((m) => [bbLabel(m * bb + unit), m * bb + unit]), ['pot', pot + 2 * bb]];
@@ -719,7 +724,11 @@
       const vs = facing === 'raise' ? P.raiser : P.continue;
       const cont = facing === 'raise' ? P.continue : P.fourBet;
       rows.push({ key: 'fold', label: 'Fold', ev: 0 });
-      rows.push({ key: 'call', label: `Call ${bbLabel(cost)}`, ev: eqVs([vs, ...Array(callers).fill(30)]) * (pot + cost) - cost });
+      // Flat-calling realises less than opening: dominated offsuit hands win small pots and lose big ones, the blinds play
+      // out of position, and every player still to act can squeeze (re-raise) and take the call away.
+      const callRealize = (cls.pair ? 0.95 : (cls.suited ? 0.92 : 0.88) - (cls.suited ? 0.25 : 0.5) * (cls.pct / 100)) * (isBB || isSB ? 0.9 : 1);
+      const squeeze = 1 - Math.pow(1 - SQUEEZE * P.threeBet / 100, behind);
+      rows.push({ key: 'call', label: `Call ${bbLabel(cost)}`, ev: (1 - squeeze) * (eqVs([vs, ...Array(callers).fill(30)], callRealize) * (pot + cost) - cost) - squeeze * cost });
       if (raiseTo < stack) {
         const size = res.action === 'RAISE' || res.action === 'ALL-IN' ? res.amount : (posIndex >= players - 3 ? 3 : 4) * raiseTo;
         const reRaiseShare = facing === 'raise' ? P.fourBet / P.continue : 0.5, reRaiseRange = facing === 'raise' ? P.fourBet : P.fourBet / 2;
