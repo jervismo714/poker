@@ -1,0 +1,154 @@
+// Session log for review after play: one short JSON line per hand, written when the hand ends. It only watches what
+// the analyzer already read and advised; it never changes a reading or the advice, and no picture is kept.
+//
+// Each frame adds votes: a board card that was read on any frame of the hand counts, so a flop the live advice missed
+// (two matching frames in a row never came) can still be filled from the frames where it did read. A slot that never
+// read stays empty and the review marks the hand incomplete. Opponents are stored only as a seat number and the two
+// cards they turned face up at showdown: no names, no counted habits.
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const {readReveal: defaultReveal} = require('./showdown.js');
+
+const REVEAL_TRIES = 6; // showdown frames tried per seat and hand before giving up on its cards
+
+const full = (c) => Boolean(c && c.rank && c.suit);
+const name = (c) => c.rank + c.suit;
+/** 0 preflop, 1 flop, 2 turn, 3 river, from the number of board cards seen (a half-read flop is still the flop). */
+const streetOf = (boardCount) => (boardCount >= 5 ? 3 : boardCount === 4 ? 2 : boardCount >= 1 ? 1 : 0);
+const vote = (tally, key) => { tally[key] = (tally[key] || 0) + 1; };
+/** `{card, n, of}`: the most-read value, its count and how many frames read the slot at all (null when none did). */
+function top(tally) {
+  const entries = Object.entries(tally).sort((a, b) => b[1] - a[1]);
+  if (!entries.length) return null;
+  return {card: entries[0][0], n: entries[0][1], of: entries.reduce((a, e) => a + e[1], 0)};
+}
+
+const defaultDir = () => path.join(os.homedir(), 'poker-sessions');
+const stamp = (d) => {
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`;
+};
+
+class HandRecorder {
+  /** `write(line)` stores one finished hand; `readReveal(img, seat, taken)` reads an opponent's face-up cards. */
+  constructor({write, now = Date.now, readReveal = defaultReveal} = {}) {
+    this.write = write;
+    this.now = now;
+    this.readReveal = readReveal;
+    this.hand = null;
+  }
+
+  /** Looks at what the analyzer holds after one frame. Never throws into the caller. */
+  frame(analyzer, img) {
+    try { this.observe(analyzer, img); } catch { /* the log must never stop the advice */ }
+  }
+
+  observe(analyzer, img) {
+    const read = analyzer.read;
+    const id = analyzer.tracker ? analyzer.tracker.hands : 0;
+    if (this.hand && this.hand.id !== id) this.flush();
+    if (!read) return;
+    if (!this.hand) this.hand = fresh(id, this.now());
+    const h = this.hand;
+    h.t1 = this.now();
+    h.frames++;
+    const {cards, amounts, seats = [], actions = [], folded} = read;
+    if (cards.hole.length === 2 && cards.hole.every(full)) vote(h.hole, cards.hole.map(name).join(''));
+    // Board slots by place: every card the scanner found keeps its slot, read or not, so an unread flop card stays a gap.
+    const board = cards.board.slice(0, 5);
+    board.forEach((c, i) => { if (full(c)) vote(h.board[i], name(c)); });
+    h.boardSeen = Math.max(h.boardSeen, board.length);
+    const street = streetOf(board.length);
+    h.street = Math.max(h.street, street);
+
+    const unit = amounts.hero && amounts.hero.unit;
+    if (unit) h.unit = unit;
+    const hero = seats.find((s) => s.hero);
+    const heroBet = (hero && hero.bet) || 0;
+    if (amounts.hero && Number.isFinite(amounts.hero.value)) {
+      if (h.startStack === null && street === 0) h.startStack = +(amounts.hero.value + heroBet).toFixed(2); // chips in front still belong to the stack
+      h.lastStack = amounts.hero.value;
+      if (amounts.hero.value === 0 && h.allIn === null) h.allIn = street;
+    }
+    if (amounts.pot && amounts.pot.unit === unit && Number.isFinite(amounts.pot.value)) h.pot = Math.max(h.pot, amounts.pot.value);
+    const others = seats.filter((s) => !s.hero && !s.lost);
+    h.players = Math.max(h.players, others.length + (hero ? 1 : 0));
+    const oppTop = Math.max(0, ...others.map((s) => s.bet || 0));
+    const st = h.streets[street];
+    st.bet = Math.max(st.bet, heroBet);
+    if (heroBet > oppTop && heroBet > (street === 0 ? 1 : 0)) st.raised = true;
+    if (oppTop > heroBet) st.faced = Math.max(st.faced, oppTop);
+    if (folded && h.folded === null) h.folded = street;
+
+    const state = analyzer.state || {};
+    if (state.status === 'ready' && state.position && state.street === 'preflop') h.position = {name: state.position.name, fromButton: Boolean(state.position.fromButton)};
+    if (state.status === 'ready' && state.heroTurn && !folded) {
+      const best = (state.ev || []).find((r) => r.best);
+      st.advice = {action: state.action, headline: state.headline, best: best ? best.label : null};
+    }
+
+    const showdown = board.length >= 5 || actions.some((a) => a && a.action === 'allin');
+    if (showdown && img) this.reveals(h, img, seats, [...cards.hole, ...cards.board].filter(full).map(name));
+  }
+
+  /** Reads the face-up cards above each opponent who no longer shows card backs (a few tries per seat). */
+  reveals(h, img, seats, taken) {
+    const opps = seats.filter((s) => !s.hero);
+    opps.forEach((s, i) => {
+      if (s.hasCards || s.lost || !s.plate) return;
+      const key = `${Math.round(s.x * 25)},${Math.round(s.y * 25)}`;
+      if (h.shown.some((r) => r.key === key)) return;
+      const tries = (h.tries[key] || 0) + 1;
+      if (tries > REVEAL_TRIES) return;
+      h.tries[key] = tries;
+      const cards = this.readReveal(img, s, taken);
+      if (cards) h.shown.push({key, seat: i + 1, cards});
+    });
+  }
+
+  /** Writes the hand in progress (if any cards were ever read) and starts over. */
+  flush() {
+    const h = this.hand;
+    this.hand = null;
+    if (!h || !Object.keys(h.hole).length) return;
+    const line = {
+      v: 1, hand: h.id, t0: h.t0, t1: h.t1, frames: h.frames,
+      hole: top(h.hole), board: h.board.slice(0, h.boardSeen).map(top), boardSeen: h.boardSeen,
+      street: h.street, unit: h.unit, startStack: h.startStack, lastStack: h.lastStack, pot: h.pot || null, players: h.players,
+      position: h.position, folded: h.folded, allIn: h.allIn,
+      streets: h.streets.map((s) => ({bet: s.bet, raised: s.raised, faced: s.faced, advice: s.advice})),
+      shown: h.shown.map(({seat, cards}) => ({seat, cards})),
+    };
+    try { this.write(JSON.stringify(line)); } catch { /* a full disk must not stop the advice */ }
+  }
+}
+
+function fresh(id, t) {
+  return {
+    id, t0: t, t1: t, frames: 0, hole: {}, board: [{}, {}, {}, {}, {}], boardSeen: 0, street: 0, unit: null,
+    startStack: null, lastStack: null, pot: 0, players: 0, position: null, folded: null, allIn: null,
+    streets: [0, 1, 2, 3].map(() => ({bet: 0, raised: false, faced: 0, advice: null})), shown: [], tries: {},
+  };
+}
+
+/**
+ * Hooks a recorder onto a live analyzer: after each analysed frame the recorder looks at the result. Returns
+ * `{file, recorder}`. The file is created only when the first hand is written.
+ */
+function attachRecorder(analyzer, {dir = defaultDir(), now = Date.now} = {}) {
+  const file = path.join(dir, `session-${stamp(new Date(now()))}.jsonl`);
+  const recorder = new HandRecorder({now, write: (line) => {
+    fs.mkdirSync(dir, {recursive: true});
+    fs.appendFileSync(file, line + '\n', {mode: 0o600});
+  }});
+  const analyze = analyzer.analyze.bind(analyzer);
+  analyzer.analyze = (img) => {
+    const out = analyze(img);
+    recorder.frame(analyzer, img);
+    return out;
+  };
+  return {file, recorder};
+}
+
+module.exports = {HandRecorder, attachRecorder, defaultDir, streetOf};

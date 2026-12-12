@@ -660,11 +660,98 @@ def exploit_headline(latest: dict, compare_doc: dict | None, exploit: list[dict]
             f'{latest["hands"]:,} deals each way · scored {both(latest["at"], date=True)}</small></p></section>{chart}')
 
 
-def overview_tab(doc: dict | None, now: float, compare_doc: dict | None = None, exploit: list[dict] | None = None) -> str:
+NINE_STALE_HOURS = 3  # the 9-seat trainer scores about once an hour
+
+
+def nine_max_verdict(latest: dict) -> tuple[str, str]:
+    """The 9-seat score in words: it is the gain over rules + EV playing the same seat on the same deals."""
+    mean, margin = latest["mean"], 1.96 * latest["se"]
+    if mean - margin > 0:
+        return f"{mean:.0f} big blinds per 100 hands better than the rules + EV bot in the same seat", "good"
+    if mean + margin < 0:
+        return f"{abs(mean):.0f} big blinds per 100 hands worse than the rules + EV bot in the same seat", "bad"
+    return "Level with the rules + EV bot in the same seat (the gap is within the margin of error)", ""
+
+
+def version_chart(rows: list[dict], title: str) -> str:
+    """bb/100 per scored version (version on x), with 95% error bars and a dashed 0 line."""
+    w, h, left, bottom = 640, 200, 58, 26
+    lows = [r["mean"] - 1.96 * r["se"] for r in rows] + [0.0]
+    highs = [r["mean"] + 1.96 * r["se"] for r in rows] + [0.0]
+    pad = (max(highs) - min(lows)) * 0.1 or 1
+    y0, y1 = min(lows) - pad, max(highs) + pad
+    v0, v1 = rows[0]["version"], rows[-1]["version"]
+    span = max(v1 - v0, 1)
+
+    def x(v: float) -> float:
+        return left + 8 + (v - v0) / span * (w - left - 26)
+
+    def y(v: float) -> float:
+        return 8 + (y1 - v) / (y1 - y0) * (h - bottom - 8)
+
+    zero, right = y(0), w - 10
+    grid = "".join(f'<line class="grid" x1="{left}" x2="{right}" y1="{y(v):.1f}" y2="{y(v):.1f}"/>'
+                   f'<text x="{left - 8}" y="{y(v) + 4:.1f}" text-anchor="end">{v:+.0f}</text>'
+                   for v in (y0 + pad, y1 - pad) if abs(y(v) - zero) > 14)
+    grid += (f'<line class="zero" x1="{left}" x2="{right}" y1="{zero:.1f}" y2="{zero:.1f}"/>'
+             f'<text x="{left - 8}" y="{zero + 4:.1f}" text-anchor="end">0</text>')
+    line = " ".join(f"{x(r['version']):.1f},{y(r['mean']):.1f}" for r in rows)
+    marks = f'<polyline points="{line}" style="stroke:var(--c0)"/>' if len(rows) > 1 else ""
+    for r in rows:
+        px, color = x(r["version"]), "var(--c2)" if r["mean"] >= 0 else "var(--c1)"
+        tip = (f"v{r['version']}: {r['mean']:+.1f} ± {1.96 * r['se']:.1f} bb/100 (95% range), "
+               f"{r.get('iterations', 0):,} training traversals, {both(r['at'], date=True)}")
+        marks += (f'<line class="err" style="stroke:{color}" x1="{px:.1f}" x2="{px:.1f}" '
+                  f'y1="{y(r["mean"] - 1.96 * r["se"]):.1f}" y2="{y(r["mean"] + 1.96 * r["se"]):.1f}"/>'
+                  f'<circle class="end" style="fill:{color}" cx="{px:.1f}" cy="{y(r["mean"]):.1f}"><title>{tip}</title></circle>')
+    axis = (f'<text x="{x(v0):.1f}" y="{h - 6}" text-anchor="middle">v{v0}</text>'
+            + (f'<text x="{x(v1):.1f}" y="{h - 6}" text-anchor="middle">v{v1}</text>' if v1 != v0 else ""))
+    return f'<svg viewBox="0 0 {w} {h}" role="img" aria-label="{title}">{grid}{marks}{axis}</svg>'
+
+
+def nine_max_card(history: list[dict] | None, now: float) -> str:
+    """The 9-seat exploit trainer's latest score and its history over versions (exploit9-history.json).
+
+    Empty when there is no score yet or the history is malformed, so the rest of the page still publishes."""
+    try:
+        return _nine_max_card(history, now)
+    except Exception as exc:  # a half-written history must not take the overview down with it
+        print(f"9-player scores not shown: {exc!r}", file=sys.stderr)
+        return ""
+
+
+def _nine_max_card(history: list[dict] | None, now: float) -> str:
+    rows = sorted((r for r in history or [] if "mean" in r and "se" in r and "at" in r and "version" in r),
+                  key=lambda r: r["version"])
+    if not rows:
+        return ""
+    title = "At a 9-player table"
+    latest = rows[-1]
+    words, kind = nine_max_verdict(latest)
+    age = (now - latest["at"]) / 60
+    stale = (f'<p class="empty">⚠ The last 9-player score is {duration(age)} old; the trainer scores about every hour.</p>'
+             if age > NINE_STALE_HOURS * 60 else "")
+    base = rows[0] if rows[0]["version"] == 0 and latest is not rows[0] else None
+    change = (f' The starting point (v0, before any 9-seat training) scored {base["mean"]:+.0f}.' if base else "")
+    spots = f' · {latest["spots_overridden"]:,} spots learned' if latest.get("spots_overridden") else ""
+    return (f'<section><h2>{title}</h2><div class="verdict {kind}">{words}</div>'
+            f'<p class="plain">The 3-player bot plays when the hand is folded to the button, rules + EV plays everywhere else, '
+            f'and spots learned at 9 seats override both. Each score replays the same deals with rules + EV in that seat, '
+            f'so the number is how much more it wins than rules + EV would.{change}</p>{stale}'
+            f'<p class="empty"><small>{latest["mean"]:+.1f} ± {1.96 * latest["se"]:.1f} bb/100 (95% range) · v{latest["version"]} · '
+            f'{latest.get("hands", 0):,} deals · {latest.get("iterations", 0):,} training traversals{spots} · '
+            f'scored {both(latest["at"], date=True)}</small></p>'
+            + f'<p class="caption">Each dot is one scored version; the vertical lines are the 95% range. '
+              f'Above the dashed 0 line it beats rules + EV.</p>{version_chart(rows, title)}</section>')
+
+
+def overview_tab(doc: dict | None, now: float, compare_doc: dict | None = None, exploit: list[dict] | None = None,
+                 nine: list[dict] | None = None) -> str:
     """Strength and host figures of the shared bot from stats.json (published by `cotrain.py stats`)."""
     if not doc:
         return ('<section><h2>Strength and host</h2><p class="empty">No stats published yet. They appear once '
-                "<code>python cotrain.py stats --every 5</code> is running on a training computer.</p></section>")
+                "<code>python cotrain.py stats --every 5</code> is running on a training computer.</p></section>"
+                + nine_max_card(nine, now))
     pool, host = doc.get("pool") or {}, doc.get("host") or {}
     strength_doc = doc.get("strength") or {}
     history = [{**r, "table": "2 TAG"} for r in strength_doc.get("history") or []]
@@ -737,6 +824,7 @@ def overview_tab(doc: dict | None, now: float, compare_doc: dict | None = None, 
     return (stale
             + '<h2 class="group">How strong is the bot</h2>'
             + headline_card(compare_doc, workers if isinstance(workers, int) else None, exploit)
+            + nine_max_card(nine, now)
             + '<h2 class="group">What is running now</h2>'
             + now_running(doc, now) + f'<div class="tiles">{status_tiles}</div>'
             + '<details class="more"><summary>Behind the scenes: older measures and computer load</summary>'
@@ -1009,13 +1097,17 @@ def render_static(out: Path, entries_out: Path | None = None, stats_out: Path | 
             exploit_history = fetch_history(release, Path(work))
         except (GitHubError, OSError, ValueError):
             exploit_history = []
+        try:
+            nine_history = fetch_history(release, Path(work), 9)
+        except (GitHubError, OSError, ValueError):
+            nine_history = []
     now = time.time()
     body = machines_tab(entries, [], now, "")
     try:
-        overview = overview_tab(doc, now, compare_doc, exploit_history)
+        overview = overview_tab(doc, now, compare_doc, exploit_history, nine_history)
     except Exception as exc:  # partly filled stats.json: the ledger page must still publish
         print(f"stats not shown: {exc!r}", file=sys.stderr)
-        doc, overview = None, overview_tab(None, now, compare_doc)
+        doc, overview = None, overview_tab(None, now, compare_doc, nine=nine_history)
     try:
         rulesets = rulesets_tab(compare_doc, now)
     except Exception as exc:  # a half-written comparison must not stop the rest of the page
