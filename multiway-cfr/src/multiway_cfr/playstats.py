@@ -1,5 +1,6 @@
 """How a bot plays, in the usual tracker numbers: VPIP and PFR by position, 3-bet, c-bet, went to showdown and
-won at showdown, and the share of hands that won chips. Offline only: the bot plays simulated deals against rule bots, one seat per deal in turn.
+won at showdown, and the share of hands that won chips; and the leak checks: 3-bet from the blinds, folds to a
+3-bet, folds to a half-pot bet and how many river bets are bluffs. Offline only: the bot plays simulated deals against rule bots, one seat per deal in turn.
 
 The numbers make leaks visible per scored version (a bot that raises preflop and never c-bets, or never 3-bets),
 next to the bb/100 scores that only say how much it wins.
@@ -12,8 +13,9 @@ from collections import Counter
 
 from .blackrain import street_raisers
 from .bots import Policy
+from .cards import evaluate
 from .evaluate import final_utilities
-from .game import CALL, FOLD, Config, Deal, State
+from .game import ALL_IN, CALL, FOLD, Config, Deal, State
 
 
 def position(players: int, seat: int) -> str:
@@ -28,6 +30,23 @@ def position(players: int, seat: int) -> str:
         return late[from_end - 1]
     early = seat - 3
     return "UTG" if early == 0 else f"UTG+{early}"
+
+
+def facing_half_pot(state: State) -> bool:
+    """A postflop spot facing one bet of about half the pot (the only bet or raise on this street so far)."""
+    if state.street == 0 or state.raises != 1:
+        return False
+    sizes = dict(state.cfg.postflop_sizes)
+    bet = next((a for a in state.history.rsplit("/", 1)[-1] if a not in (FOLD, CALL)), None)
+    return bet is not None and bet != ALL_IN and 0.4 <= sizes.get(bet, 0.0) <= 0.6
+
+
+def is_bluff(state: State, player: int) -> bool:
+    """A river bet or raise with a hand whose cards add nothing to the board (no better hand class than the
+    board alone, and nothing above two pair): it can only win when the others fold."""
+    board = state.deal.board[:5]
+    mine = evaluate(list(state.deal.hole[player]) + list(board)) >> 20
+    return mine == evaluate(list(board)) >> 20 and mine <= 2
 
 
 def _pct(made: int, chances: int) -> float | None:
@@ -57,6 +76,9 @@ def observe(bot: Policy, others: Policy, cfg: Config, deals: int, seed: int = 42
                     if state.raises == 1:
                         count["threebet_chances"] += 1
                         count["threebets"] += aggressive
+                        if p in (1, 2):  # the blinds against one raise
+                            count["blind_threebet_chances"] += 1
+                            count["blind_threebets"] += aggressive
                     if state.raises == 2 and pfr:
                         count["facing_threebet"] += 1
                         count["fold_to_threebet"] += action == FOLD
@@ -70,6 +92,12 @@ def observe(bot: Policy, others: Policy, cfg: Config, deals: int, seed: int = 42
                         count["cbets_hu" if state.live_opponents(seat) == 1 else "cbets_multi"] += aggressive
                     else:
                         cbet_open = False
+                if state.street >= 1 and facing_half_pot(state):
+                    count["facing_half_pot"] += 1
+                    count["fold_to_half_pot"] += action == FOLD
+                if state.street == 3 and aggressive:
+                    count["river_bets"] += 1
+                    count["river_bluffs"] += is_bluff(state, p)
             state = state.apply(action)
             if state.street >= 1 and not (state.folded >> seat & 1):
                 saw_flop = True
@@ -94,6 +122,10 @@ def observe(bot: Policy, others: Policy, cfg: Config, deals: int, seed: int = 42
         "won": _pct(count["won"], count["hands"]),  # hands that won chips, as poker apps count "won"
         "threebet": _pct(count["threebets"], count["threebet_chances"]),
         "fold_to_threebet": _pct(count["fold_to_threebet"], count["facing_threebet"]),
+        "blind_threebet": _pct(count["blind_threebets"], count["blind_threebet_chances"]),
+        "fold_to_half_pot": _pct(count["fold_to_half_pot"], count["facing_half_pot"]),
+        "river_bluff": _pct(count["river_bluffs"], count["river_bets"]),  # share of river bets and raises
+        "river_bets": count["river_bets"],
         "cbet": _pct(count["cbets"], count["cbet_chances"]),
         "cbet_hu": _pct(count["cbets_hu"], count["cbet_chances_hu"]),
         "cbet_multi": _pct(count["cbets_multi"], count["cbet_chances_multi"]),

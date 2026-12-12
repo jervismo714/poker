@@ -152,3 +152,16 @@ def test_a_version_passes_all_five_only_with_enough_deals_and_a_streak(monitor):
     assert monitor.replace_checks({**rows[-1], "own_share": 0.6}, 9)[3][1] is False
     card = monitor.replace_card(9, {"rows": rows[:2]})
     assert "4/5 項達標" in card and "而家連續 2 個" in card
+
+
+def test_lag_score_and_leak_columns_show(monitor):
+    row = score(1, 5.0, 1, tag_mean=2.0, tag_se=3.0, tag_hands=10000, lag_mean=-4.0, lag_se=5.0, lag_hands=2500)
+    boxes = monitor.score_boxes(row)
+    assert "對 LAG 機械人" in boxes and "2,500 局" in boxes
+    assert "對 LAG 機械人" in monitor.run_chart([row, score(2, 6.0, 2, lag_mean=1.0, lag_se=5.0)])
+    row["stats"] = {"hands": 900, "vpip": 24.0, "pfr": 18.0, "blind_threebet": 12.5, "fold_to_threebet": 61.0,
+                    "fold_to_half_pot": 48.0, "river_bluff": 35.0}
+    table = monitor.bot_table(9, (row, "冠軍"), None)
+    for words in ("盲位 3-bet", "被 3-bet 棄牌", "對半池注棄牌", "河牌詐唬", "12.5%", "61.0%", "48.0%", "35.0%"):
+        assert words in table
+    assert '<span class="v hi">61.0%' not in table and '<span class="v lo">' not in table.split("61.0%")[0][-40:]
