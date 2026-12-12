@@ -42,7 +42,7 @@ def test_page_leads_with_the_current_run_of_each_table(monitor):
     page = monitor.static_page({"nine": nine(), "exploit": three_old(), "entries": []}, NOW)
     top, rest = page.split('<h2 class="group">舊紀錄</h2>')
     assert "撲克 AI 訓練進度" in top and "9人-R2-v3" in top and "比規則機械人坐同一個位，每 100 手多贏 32" in top
-    assert "訓練緊" in top and "TAG 底層" in top and "對 TAG 好玩家" in top and "入池率（VPIP）" in top
+    assert "訓練緊" in top and "TAG 底層" in top and "對 TAG 機械人" in top and "入池率（VPIP）" in top
     assert "點睇啲數字？" in top and "bb/100" in top and "± 誤差" in top
     assert "3人-R1-v2" in top and "之後冇新分數" in top  # the 3-player run stopped 18 hours ago
     assert "9人-R1" in rest and "冠軍 9人-R1-v11" in rest and "舊系統" in rest

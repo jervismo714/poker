@@ -803,7 +803,7 @@ def score_box(who: str, mean: float, se: float, hands: int) -> str:
 
 def score_boxes(e: dict) -> str:
     boxes = [score_box("對規則機械人", e["mean"], e["se"], e.get("hands", 0))]
-    for key, who in (("tag", "對 TAG 好玩家"), ("pool", "對混合枱")):
+    for key, who in (("tag", "對 TAG 機械人"), ("pool", "對混合枱")):
         if isinstance(e.get(f"{key}_mean"), (int, float)) and isinstance(e.get(f"{key}_se"), (int, float)):
             boxes.append(score_box(who, e[f"{key}_mean"], e[f"{key}_se"], e.get(f"{key}_hands", 0)))
     return f'<div class="scores">{"".join(boxes)}</div>'
@@ -830,7 +830,7 @@ def run_chart(rows: list[dict], champion_label: str | None = None) -> str:
     """Each version of one run on x; its score against rules + EV (blue) and, when scored, against TAG (purple)."""
     series = [("mean", "se", "c0", "對規則機械人")]
     if any(isinstance(r.get("tag_mean"), (int, float)) for r in rows):
-        series.append(("tag_mean", "tag_se", "c3", "對 TAG 好玩家"))
+        series.append(("tag_mean", "tag_se", "c3", "對 TAG 機械人"))
     points = [(r, key, se, c, name) for key, se, c, name in series for r in rows
               if isinstance(r.get(key), (int, float)) and isinstance(r.get(se), (int, float))]
     if not points:
@@ -966,7 +966,7 @@ WORDS = (
     ("± 誤差", "評分只打咗幾千局，有運氣成份。± 後面係誤差範圍：真實數字有 95% 機會喺呢個範圍入面。範圍包埋 0 就係「未分勝負」。"),
     ("點樣比較", "每局牌都重打兩次：一次 AI 坐，一次換對手坐同一個位，用同一副牌。分數係 AI 比對手坐同一個位多贏幾多，咁就去咗大部分運氣。"),
     ("規則機械人", "用固定出牌表加勝率計算嚟出手嘅電腦玩家，即係網上撲克建議工具用緊嗰套。"),
-    ("TAG 好玩家", "打法「緊兇」嘅常見好玩家：揀牌嚴，一入池就主動加注。贏到佢哋代表 AI 打得唔錯。"),
+    ("TAG 機械人", "照「緊兇」教學表寫成嘅電腦玩家：揀牌好嚴，一入池就加注。佢唔識調整，大盲好少防守，被人再加注多數棄牌，所以好易被狂加注嘅打法食住，尤其喺 3 人枱。呢個分數只啱用嚟比較唔同版本，唔代表贏到真人好玩家。"),
     ("混合枱", "一枱有齊幾種常見玩家：TAG、亂打嘅 LAG、好縮嘅 nit、成日跟注嘅 calling station。"),
     ("唔同枱", "3 人枱同 9 人枱嘅數字唔好直接比較：人少嘅枱每個人玩多好多手，贏輸都大好多。"),
 )
@@ -983,7 +983,7 @@ def headline(run: dict) -> str:
     tag = ""
     if isinstance(latest.get("tag_mean"), (int, float)) and isinstance(latest.get("tag_se"), (int, float)):
         _, tag_words = judge(latest["tag_mean"], latest["tag_se"])
-        tag = f"；對 TAG 好玩家 {whole(latest['tag_mean'])}（{tag_words}）"
+        tag = f"；對 TAG 機械人 {whole(latest['tag_mean'])}（{tag_words}）"
     return (f'<div class="headline"><div class="t">{ZH_TABLE.get(players, f"{players} 人枱")} · {html.escape(latest["label"])}</div>'
             f'<div class="big">{whole(latest["mean"])}<small>bb/100</small></div><div class="w">{say}{tag}</div></div>')
 
