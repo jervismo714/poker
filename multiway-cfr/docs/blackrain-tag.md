@@ -128,8 +128,8 @@ Version 3 (`blackrain.VERSION = 3`) rewrites the TAG and gives each style its
 own numbers instead of its own code paths:
 
 - Preflop by share of `ORDER`, not by hand lists: TAG opens about 11-13% from
-  early seats, 15-19% middle, 26% cutoff, 46% button, 44% small blind; LAG and
-  nit scale these (`styles.py`). Re-raise and defend shares depend on the
+  early seats, 15-19% middle, 26% cutoff (23% at 8 or 9 seats, see below),
+  46% button, 44% small blind; LAG and nit scale these (`styles.py`). Re-raise and defend shares depend on the
   opener's seat and the defender's seat (`TAG_THREEBET`, `TAG_DEFEND`), shrink
   with the raise size and against callers (squeezes). An opener that is
   re-raised 4-bets about 10% and calls about 42% of its opening range.
@@ -181,3 +181,14 @@ The first score under version 3 starts a new run on its own (`tag_version`).
 At 9 players the exploit bot's untrained seats play the TAG (`--base tag`), so
 its own play changes too. The rules + EV bot is unchanged, so scores against
 it keep their meaning.
+
+### Full-ring cutoff
+
+At 8 or 9 seats the TAG's cutoff opens 23% of hands (`TAG_FULL_RING_OPEN`)
+instead of 26%. The cut falls after QTo, so K9o and A5o fold there, as they did
+before version 3; with the 3bb open a full-ring cutoff of 26% was loose for a
+TAG. Cutoffs at 7 seats or fewer, the button, the blinds and the big blind's
+raise over limpers keep `TAG_OPEN`. LAG, nit and calling station are unchanged.
+`blackrain.VERSION` stays 3: the change moves one seat's range by about 3% of
+hands, so it does not start a new run.
+

@@ -37,7 +37,7 @@ def test_charts_match_the_cheat_sheet_and_widen_by_position():
     assert round(100 * combos(blackrain.NINE_MAX) / 1326, 1) == 15.2  # "top 15%" at a 9-player table
     assert round(100 * combos(blackrain.SIX_MAX) / 1326) == 20  # "top 20%" at a 6-player table
     widths = [combos(open_range(9, seat)) / 1326 for seat in (3, 6, 8, 0)]  # UTG, LJ, CO, button
-    assert widths == sorted(widths) and 0.1 < widths[0] < 0.13 and 0.24 < widths[2] < 0.29 and 0.44 < widths[3] < 0.5
+    assert widths == sorted(widths) and 0.1 < widths[0] < 0.13 and 0.22 < widths[2] < 0.25 and 0.44 < widths[3] < 0.5
     assert open_range(6, 3) == open_range(9, 6)  # the same seat counted from the button plays the same range
     assert hand_label(cards("Ah Kh")) == "AKs" and hand_label(cards("Td 9c")) == "T9o" and hand_label(cards("7s 7d")) == "77"
 
@@ -202,3 +202,14 @@ def test_the_big_blind_facing_a_reraise_after_raising_limpers_does_not_crash():
                 state = state.apply("s" if state.raises == 1 and "s" in state.legal_actions() else "f")
             for bot in (BlackRainTag(seed=1), LAG(seed=1), Nit(seed=1), Station(seed=1)):
                 assert bot.choose(state, 2) in state.legal_actions()
+
+
+def test_the_full_ring_cutoff_folds_k9o_but_short_handed_cutoffs_still_open_it():
+    from multiway_cfr.styles import LooseAggressive, Nit
+    tag = BlackRainTag(seed=1)
+    co9, co7, co4 = 8, 6, 3  # the seat with three players behind it at 9, 7 and 4 seats
+    assert "K9o" not in tag.open_range(9, co9) and "QTo" in tag.open_range(9, co9)
+    assert "K9o" in tag.open_range(7, co7) and "K9o" in tag.open_range(4, co4)
+    assert tag.open_range(9, 0) == tag.open_range(7, 0)  # the button is unchanged
+    for style in (LooseAggressive(seed=1), Nit(seed=1)):
+        assert style.open_range(9, co9) == style.open_range(7, co7)
