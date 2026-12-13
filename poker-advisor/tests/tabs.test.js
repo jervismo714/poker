@@ -14,7 +14,7 @@ const PAGES = {
 for (const [name, file] of Object.entries(PAGES)) {
   test(`${name}: every rail tab has panels, is a button, and the last tab is remembered`, () => {
     const html = fs.readFileSync(file, 'utf8');
-    const rail = html.match(/<aside class="rail"[\s\S]*?<\/aside>/)[0];
+    const rail = html.match(/<nav class="rail"[\s\S]*?<\/nav>/)[0];
     const tabs = [...rail.matchAll(/<button[^>]*data-view="([^"]+)"[^>]*aria-label="[^"]+"/g)].map((m) => m[1]);
     assert.ok(tabs.length >= 4, 'at least four tabs');
     for (const view of tabs) {
@@ -37,7 +37,8 @@ test('mirror advisor: the JS-filled panels are in the page whichever view is ope
 for (const [name, file] of Object.entries(PAGES)) {
   test(`${name}: theme toggle is a rail button, saved, and applied before first paint`, () => {
     const html = fs.readFileSync(file, 'utf8');
-    assert.match(html, /<button[^>]*id="themeBtn"[^>]*aria-pressed=/);
+    assert.match(html, /<button[^>]*id="themeBtn"[^>]*aria-label=/);
+    assert.ok(!/id="themeBtn"[^>]*aria-pressed/.test(html) && !html.includes('"aria-pressed"'), 'tri-state theme is not a pressed toggle; aria-label names it');
     assert.ok(html.indexOf('dataset.theme') < html.indexOf('<style>') + 1 || html.indexOf('dataset.theme=') < html.indexOf('<style>'), 'head script runs before the styles');
     assert.match(html, /:root\[data-theme=light\]\{/);
     assert.match(html, /prefers-color-scheme:\s*light\)\s*\{:root\[data-theme=system\]/);
@@ -58,4 +59,30 @@ test('mirror advisor: Live equity says every opponent shares one range and it is
   assert.match(html, /same assumed range, the top \$\{l\.rangePct\}% of hands, from the shared table profile/);
   assert.match(html, /not the per-player range shown above/);
   assert.match(html, /not these individual ranges/);
+});
+
+for (const [name, file] of Object.entries(PAGES)) {
+  test(`${name}: the rail is a labelled nav with aria-current, not a tablist; no invalid roles (regression)`, () => {
+    const html = fs.readFileSync(file, 'utf8');
+    assert.match(html, /<nav class="rail" id="rail" aria-label="[^"]+">/);
+    const rail = html.match(/<nav class="rail"[\s\S]*?<\/nav>/)[0];
+    assert.ok(!/role="tab|tablist|aria-selected|aria-orientation/.test(rail), 'no tab roles on plain buttons');
+  });
+}
+
+test('mirror advisor: picker layers above rail and warning panel, banner has no stray tab stop, light-safe colours, caveats kept (regression)', () => {
+  const html = fs.readFileSync(PAGES['mirror advisor'], 'utf8');
+  const z = (sel) => Number(html.match(new RegExp(`${sel}\\s*\\{[^}]*z-index:\\s*(\\d+)`))[1]);
+  assert.ok(z('#picker') > z('#bannerPanel') && z('#picker') > z('\\.rail'));
+  assert.ok(!/id="banner"[^>]*tabindex/.test(html));
+  assert.ok(!/--line:\s*var\(--line\)/.test(html), 'no self-referencing variable');
+  assert.ok(!html.includes('fill="#aec3b8"'), 'unread-card "?" uses the theme colour');
+  assert.match(html, /a seat empty for 90 seconds is forgotten/);
+  assert.match(html, /VPIP counts only raises and calls \(limps are not read yet/);
+});
+
+test('dashboard: light "bad" is not the chart-series amber (regression)', () => {
+  const html = fs.readFileSync(PAGES.dashboard, 'utf8');
+  const m = html.match(/:root\[data-theme=light\]\{[^}]*--bad:[^}]*\}/)[0];
+  assert.notStrictEqual(m.match(/--bad:(#\w+)/)[1], m.match(/--c1:(#\w+)/)[1]);
 });

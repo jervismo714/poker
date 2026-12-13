@@ -6,6 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const {execSync} = require('child_process');
 const {startServer} = require('../tools/mirror-advisor/lib/server.js');
+const {rangeView} = require('../tools/mirror-advisor/lib/range-view.js');
 
 function loadPlaywright() {
   for (const resolve of [() => require.resolve('playwright'), () => path.join(execSync('npm root -g').toString().trim(), 'playwright')]) {
@@ -19,7 +20,7 @@ const skip = !playwright || !chrome ? 'Playwright or Chrome not available' : fal
 
 const STATE = {status: 'ready', hand: 1, shown: {hole: 'Ks Qs', board: 'Js Tc 2d'}, canPick: true, picked: {}, heroTurn: true, action: 'RAISE', headline: 'RAISE to 6 BB',
   position: {name: 'CO', fromButton: true}, bot: null, why: ['Strong draw.'], notes: [], ev: [{label: 'Raise to 6 BB', bb: 3.4, best: true}], sizes: [],
-  live: {equity: .58, margin: .03, players: 2, hand: 'Open-ended straight flush draw', rangePct: 25}, opponents: [], assumptions: [], ranges: [], profiling: [], problems: [],
+  live: {equity: .58, margin: .03, players: 2, hand: 'Open-ended straight flush draw', rangePct: 25}, opponents: [], assumptions: [], ranges: [1, 2, 3].map((n) => rangeView({n, stats: null, badge: null, label: `Seat ${n}`}, 'normal')), profiling: [], problems: [],
   warnings: [{key: 'a', text: 'Hand read twice with a different board.', level: 'warn'}, {key: 'b', text: 'Pot does not add up to the chips shown.', level: 'bad'}]};
 
 async function withMirror(viewport, fn) {
@@ -51,6 +52,7 @@ for (const viewport of [{width: 1280, height: 720}, {width: 390, height: 844}]) 
       assert.strictEqual(await page.getAttribute('#bannerToggle', 'aria-expanded'), 'true');
       const panel = (await rects(page, '#bannerPanel'))[0];
       for (const card of await rects(page, '#cards .card')) assert.ok(!overlap(panel, card), 'the open list never covers a hole or board card');
+      if (viewport.width < 720) for (const r of await rects(page, '#ranges .rcard')) assert.ok(!overlap(panel, r), 'on a phone the open list drops inline and never covers the range cards');
       for (const sel of ['#primary', '#rulesLine']) for (const r of await rects(page, sel)) assert.ok(!overlap(panel, r) || viewport.width < 720, `${sel} stays clear on a desktop window`);
       const hit = await page.evaluate(() => { const c = document.querySelector('#cards .card').getBoundingClientRect(); return document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2).closest('#cards') !== null; });
       assert.ok(hit, 'a click on a hole card reaches the card');
@@ -67,3 +69,16 @@ for (const viewport of [{width: 1280, height: 720}, {width: 390, height: 844}]) 
     });
   });
 }
+
+test('card picker layers above the rail and the warning panel, and closes the warning', {skip}, async () => {
+  for (const viewport of [{width: 1280, height: 720}, {width: 390, height: 844}]) {
+    await withMirror(viewport, async (page) => {
+      await page.click('#bannerToggle');
+      await page.click('#cards button.slot');
+      assert.strictEqual(await page.getAttribute('#bannerToggle', 'aria-expanded'), 'false', 'opening the picker closes the warning');
+      const inPicker = (sel) => page.evaluate((q) => { const r = document.querySelector(q).getBoundingClientRect(); const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!el && !!el.closest('#picker'); }, sel);
+      assert.ok(await inPicker('#picker .box'), 'the picker box is on top');
+      assert.ok(await page.evaluate(() => { const r = document.querySelector('.rail button').getBoundingClientRect(); const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!el.closest('#picker'); }), 'the rail is covered by the picker backdrop');
+    });
+  }
+});
