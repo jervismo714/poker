@@ -130,3 +130,22 @@ def test_tag_version_three_is_its_own_run_and_label():
     v3 = {"settings": {"players": 9, "tag_share": 0.4, "tag_version": 3}}
     assert not runs.same_run(v2, v3)
     assert "新 TAG v3" in runs.describe(v3["settings"]) and "v3" not in runs.describe(v2["settings"])
+
+
+def test_lag_and_counter_shares_are_settings_only_when_used(tmp_path):
+    import argparse
+
+    from multiway_cfr.exploit import run_settings
+    from multiway_cfr.game import Config
+
+    champion = tmp_path / "champion.pkl"
+    champion.write_bytes(b"one")
+    args = argparse.Namespace(base="tag", rules_share=0.35, tag_share=0.4, pool_share=0.15, promote=True, league=4,
+                              luck_samples=200, score_deals=2500, champion=champion, lag_share=0.0, counter_share=0.0)
+    old = run_settings(args, Config(players=9), 10000, 2500)
+    assert "lag_share" not in old and "counter_share" not in old  # an unchanged restart stays in the same run
+    args.tag_share, args.lag_share, args.counter_share = 0.2, 0.15, 0.15
+    new = run_settings(args, Config(players=9), 10000, 2500)
+    assert new["lag_share"] == 0.15 and new["counter_share"] == 0.15
+    assert not runs.same_run({"settings": old}, {"settings": new})
+    assert "LAG 15%" in runs.describe(new) and "識反擊 TAG 15%" in runs.describe(new)
