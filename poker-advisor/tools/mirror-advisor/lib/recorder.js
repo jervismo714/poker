@@ -3,8 +3,8 @@
 //
 // Each frame adds votes: a board card that was read on any frame of the hand counts, so a flop the live advice missed
 // (two matching frames in a row never came) can still be filled from the frames where it did read. A slot that never
-// read stays empty and the review marks the hand incomplete. Opponents are stored only as a seat number and the two
-// cards they turned face up at showdown: no names, no counted habits.
+// read stays empty and the review marks the hand incomplete.
+const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -30,10 +30,62 @@ const stamp = (d) => {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`;
 };
 
+const keyOf = s => s.hero ? 'hero' : `${Math.round(s.x * 25)},${Math.round(s.y * 25)}`;
+const digest = value => crypto.createHash('sha256').update(value).digest('hex').slice(0, 16);
+
+function playerKey(dir) {
+  let salt;
+  return ({text, sig}) => {
+    if (!text?.trim() || !sig || !dir) return null;
+    if (!salt) {
+      fs.mkdirSync(dir, {recursive: true, mode: 0o700});
+      const file = path.join(dir, '.salt');
+      try { fs.writeFileSync(file, crypto.randomBytes(32), {flag: 'wx', mode: 0o600}); }
+      catch (err) { if (err.code !== 'EEXIST') throw err; }
+      salt = fs.readFileSync(file);
+    }
+    if (salt.length !== 32) return null;
+    // OCR alone can collide. Require the same fingerprint as well.
+    return crypto.createHmac('sha256', salt).update(text.normalize('NFC').trim() + '\0' + sig).digest('hex').slice(0, 16);
+  };
+}
+
+function trackSeat(h, s, street, profiler, identify) {
+  const k = keyOf(s);
+  const p = h.places[k] ??= {
+    k, x: +s.x?.toFixed(2), y: +s.y?.toFixed(2), first: h.frames,
+    cards: {firstCards: !!s.hasCards, ever: false}, bets: [[], [], [], []],
+    gone: null, allin: null, sid: null, named: false, pid: null,
+  };
+  if (s.dealer) h.buttons.add(k);
+  if (!s.hero && s.name?.sig && !p.ambiguous) {
+    const seat = profiler?.find?.(s.x, s.y);
+    if (seat?.swap || (p.sid && seat?.id !== p.sid)) {
+      Object.assign(p, {ambiguous: true, named: false, sid: null, pid: null});
+    } else if (seat?.sig) {
+      p.sid = seat.id;
+      p.named = true;
+      try { p.pid ??= identify(seat); } catch { /* session-only on salt failure */ }
+    }
+  }
+  const changes = p.bets[street], before = changes.at(-1)?.[0] ?? 0;
+  const bet = s.bet || 0;
+  if (bet !== before) changes.push([bet, h.frames]);
+  if (s.lost || s.stack === 0) p.allin ??= [street, h.frames];
+  if (s.hero) return;
+  if (s.hasCards) {
+    p.cards.ever = true;
+    p.gone = null;
+  } else if (p.cards.ever && !p.allin && bet <= before) p.gone ??= [street, h.frames];
+}
+
 class HandRecorder {
   /** `write(line)` stores one finished hand; `readReveal(img, seat, taken)` reads an opponent's face-up cards. */
-  constructor({write, now = Date.now, readReveal = defaultReveal} = {}) {
+  constructor({write, dir, log = 'session', now = Date.now, readReveal = defaultReveal} = {}) {
     this.write = write;
+    this.log = log;
+    this.session = crypto.randomBytes(8).toString('hex');
+    this.identify = playerKey(dir);
     this.now = now;
     this.readReveal = readReveal;
     this.hand = null;
@@ -47,7 +99,8 @@ class HandRecorder {
   observe(analyzer, img) {
     const read = analyzer.read;
     const id = analyzer.tracker ? analyzer.tracker.hands : 0;
-    if (this.hand && this.hand.id !== id) this.flush();
+    if (this.hand && this.now() - this.hand.t1 > 300000) this.flush();
+    if (this.hand && this.hand.id !== id) this.flush(true);
     if (!read) return;
     if (!this.hand) this.hand = fresh(id, this.now());
     const h = this.hand;
@@ -65,6 +118,10 @@ class HandRecorder {
     const unit = amounts.hero && amounts.hero.unit;
     if (unit) h.unit = unit;
     const hero = seats.find((s) => s.hero);
+    if (h.frames === 1) h.fromDeal = street === 0 && !!hero && seats.every(s =>
+      (s.hero || s.hasCards) && !s.lost && ((s.bet || 0) <= 1 || s.bet === 2));
+    for (const s of seats) trackSeat(h, s, street, analyzer.profiler, this.identify);
+    if (folded && h.places.hero) h.places.hero.gone ??= [street, h.frames];
     const heroBet = (hero && hero.bet) || 0;
     if (amounts.hero && Number.isFinite(amounts.hero.value)) {
       if (h.startStack === null && street === 0) h.startStack = +(amounts.hero.value + heroBet).toFixed(2); // chips in front still belong to the stack
@@ -76,6 +133,7 @@ class HandRecorder {
     h.players = Math.max(h.players, others.length + (hero ? 1 : 0));
     const oppTop = Math.max(0, ...others.map((s) => s.bet || 0));
     const st = h.streets[street];
+    st.observed = true;
     st.bet = Math.max(st.bet, heroBet);
     if (heroBet > oppTop && heroBet > (street === 0 ? 1 : 0)) st.raised = true;
     if (oppTop > heroBet) st.faced = Math.max(st.faced, oppTop);
@@ -97,28 +155,44 @@ class HandRecorder {
     const opps = seats.filter((s) => !s.hero);
     opps.forEach((s, i) => {
       if (s.hasCards || s.lost || !s.plate) return;
-      const key = `${Math.round(s.x * 25)},${Math.round(s.y * 25)}`;
-      if (h.shown.some((r) => r.key === key)) return;
+      const key = keyOf(s);
+      const place = h.places[key];
+      if (!place.named || !place.cards.ever || place.ambiguous) return;
+      const prior = h.shown.find(r => r.key === key);
+      if (prior?.confirmed || prior?.conflict) return;
       const tries = (h.tries[key] || 0) + 1;
       if (tries > REVEAL_TRIES) return;
       h.tries[key] = tries;
       const cards = this.readReveal(img, s, taken);
-      if (cards) h.shown.push({key, seat: i + 1, cards});
+      if (!cards) return;
+      if (prior) {
+        prior.confirmed = prior.cards === cards;
+        prior.conflict = !prior.confirmed;
+      } else h.shown.push({key, seat: i + 1, cards});
     });
   }
 
   /** Writes the hand in progress (if any cards were ever read) and starts over. */
-  flush() {
+  flush(complete = false) {
     const h = this.hand;
     this.hand = null;
     if (!h || !Object.keys(h.hole).length) return;
+    const confirmed = h.shown.filter(r => r.confirmed && h.places[r.key].named);
+    const used = [top(h.hole).card, ...h.board.map(slot => top(slot)?.card), ...confirmed.map(r => r.cards)]
+      .filter(Boolean).join('').match(/../g) || [];
+    const unique = r => /^([2-9TJQKA][cdhs]){2}$/.test(r.cards) &&
+      r.cards.match(/../g).every(c => used.indexOf(c) === used.lastIndexOf(c));
     const line = {
+      uid: digest(`${this.log}:${h.id}:${h.t0}`), session: this.session, complete,
+      fromDeal: h.fromDeal, dealer: h.buttons.size === 1 ? [...h.buttons][0] : null,
+      hero: h.places.hero, opp: Object.values(h.places).filter(p => p.k !== 'hero'),
       v: 1, hand: h.id, t0: h.t0, t1: h.t1, frames: h.frames,
       hole: top(h.hole), board: h.board.slice(0, h.boardSeen).map(top), boardSeen: h.boardSeen,
       street: h.street, unit: h.unit, startStack: h.startStack, lastStack: h.lastStack, pot: h.pot || null, players: h.players,
       position: h.position, folded: h.folded, allIn: h.allIn,
-      streets: h.streets.map((s) => ({bet: s.bet, raised: s.raised, faced: s.faced, advice: s.advice})),
-      shown: h.shown.map(({seat, cards}) => ({seat, cards})),
+      streets: h.streets.map((s) => ({observed: !!s.observed, bet: s.bet, raised: s.raised, faced: s.faced, advice: s.advice})),
+      shown: confirmed.filter(unique).map(({key, seat, cards}) =>
+        ({seat, cards, k: key, pid: h.places[key].pid, confirmed: true})),
     };
     try { this.write(JSON.stringify(line)); } catch { /* a full disk must not stop the advice */ }
   }
@@ -126,7 +200,7 @@ class HandRecorder {
 
 function fresh(id, t) {
   return {
-    id, t0: t, t1: t, frames: 0, hole: {}, board: [{}, {}, {}, {}, {}], boardSeen: 0, street: 0, unit: null,
+    places: {}, buttons: new Set(), id, t0: t, t1: t, frames: 0, hole: {}, board: [{}, {}, {}, {}, {}], boardSeen: 0, street: 0, unit: null,
     startStack: null, lastStack: null, pot: 0, players: 0, position: null, folded: null, allIn: null,
     streets: [0, 1, 2, 3].map(() => ({bet: 0, raised: false, faced: 0, advice: null})), shown: [], tries: {},
   };
@@ -138,7 +212,7 @@ function fresh(id, t) {
  */
 function attachRecorder(analyzer, {dir = defaultDir(), now = Date.now} = {}) {
   const file = path.join(dir, `session-${stamp(new Date(now()))}.jsonl`);
-  const recorder = new HandRecorder({now, write: (line) => {
+  const recorder = new HandRecorder({now, dir, log: path.basename(file), write: (line) => {
     fs.mkdirSync(dir, {recursive: true});
     fs.appendFileSync(file, line + '\n', {mode: 0o600});
   }});

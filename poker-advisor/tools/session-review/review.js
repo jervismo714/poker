@@ -7,16 +7,46 @@ const MAX_GAP_MS = 5 * 60 * 1000; // a longer pause between two hands may hide a
 /** Hands from the log's text; lines that are not a v1 hand record are skipped and counted. */
 function parseLog(text) {
   const hands = [];
+  const fixes = [], seen = new Set();
   let skipped = 0;
   for (const raw of text.split('\n')) {
     const line = raw.trim();
     if (!line) continue;
     try {
       const h = JSON.parse(line);
-      if (h && h.v === 1 && h.hole) hands.push(h); else skipped++;
+      if (h?.v === 1 && h.kind === 'fix' && h.uid && h.set) { fixes.push(h); continue; }
+      if (h?.v !== 1 || !pair(h.hole?.card) || !Array.isArray(h.board) ||
+          !Number.isInteger(h.street) || !STREETS[h.street] || !Array.isArray(h.streets) ||
+          !STREETS.slice(0, h.street + 1).every((_, i) => h.streets[i])) { skipped++; continue; }
+      if (h.uid && seen.has(h.uid)) continue;
+      if (h.uid) seen.add(h.uid);
+      h.board = h.board.slice(0, 5).map(b => /^[2-9TJQKA][cdhs]$/.test(b?.card) ? b : null);
+      h.shown = Array.isArray(h.shown) ? h.shown.filter(s => pair(s?.cards)) : [];
+      if (h.opp && (!Number.isFinite(h.t0) || !/^[a-zA-Z0-9_-]{1,64}$/.test(h.uid) ||
+          !Array.isArray(h.opp) || ![...h.opp, ...(h.hero ? [h.hero] : [])].every(p =>
+        /^(hero|\d{1,2},\d{1,2})$/.test(p?.k) && Array.isArray(p.bets) && Array.isArray(p.bets[0]) && p.bets.every(st =>
+          Array.isArray(st) && st.every(e => Array.isArray(e) && Number.isFinite(e[0]) && Number.isInteger(e[1])))))) {
+        delete h.opp;
+        skipped++;
+      }
+      hands.push(h);
     } catch { skipped++; }
   }
-  return {hands, skipped};
+  for (const f of fixes) {
+    const h = hands.find(h => h.uid === f.uid);
+    const p = h?.opp?.find(p => p.k === f.opp);
+    if (!p) continue;
+    if (positionNames(h.opp.length + 1).includes(f.set.pos)) {
+      p.fixedPos = f.set.pos;
+      h.revision = (h.revision || 0) + 1;
+    }
+    if (pair(f.set.shown) || f.set.shown === null) {
+      p.revision = (p.revision || 0) + 1;
+      h.shown = h.shown.filter(s => s.k !== p.k);
+      if (f.set.shown) h.shown.push({k: p.k, pid: p.pid, cards: f.set.shown, confirmed: true, seat: h.opp.indexOf(p) + 1});
+    }
+  }
+  return {hands, fixes, skipped};
 }
 
 const category = (action) => {
@@ -28,7 +58,7 @@ const category = (action) => {
 };
 
 /** The blind the hero posted from their position (0 when not a blind or not known). */
-const blindOf = (pos) => (pos === 'SB' ? 0.5 : pos === 'BB' ? 1 : 0);
+const blindOf = (pos) => ((pos === 'SB' || pos === 'SB/BTN') ? 0.5 : pos === 'BB' ? 1 : 0);
 
 /** What the hero did on one street, from the chips seen in front of them; null when it cannot be told. */
 function heroAction(h, s) {
@@ -58,7 +88,7 @@ function netOf(hands, i) {
 }
 
 /** One hand made ready to show: cards, result, what the hero did and what the advisor had said, per street. */
-function reviewHand(hands, i) {
+function reviewHand(hands, i, log) {
   const h = hands[i];
   const board = h.board.map((b) => (b ? b.card : null));
   const missing = board.map((c, k) => (c ? null : k + 1)).filter(Boolean);
@@ -71,21 +101,28 @@ function reviewHand(hands, i) {
     const differs = Boolean(did && adv && category(did) && category(adv.action) && category(did) !== category(adv.action));
     streets.push({street: STREETS[s], did, advised: adv ? adv.action : null, headline: adv ? adv.headline : null, differs});
   }
+  const rows = oppHand(h, log);
+  const hero = rows.find(p => p.k === 'hero');
+  const walk = hero ? hero.line === 'walk' : h.position?.name === 'BB' && h.position.fromButton &&
+    h.street === 0 && h.folded === null && h.streets[0].bet === 1 && !h.streets[0].faced;
+  const vpip = hero ? (hero.stats.vpip.opp ? !!hero.stats.vpip.n : null) : walk ? null : isVpip(h);
   const showdown = h.shown.length > 0 || (h.folded === null && h.street === 3 && h.boardSeen === 5);
   return {
     n: i + 1, hand: h.hand, t0: h.t0, hole: h.hole.card, holeSure: h.hole.n >= 2,
     board, boardSeen: h.boardSeen, incomplete: missing.length > 0, missing,
-    position: h.position ? h.position.name : null, positionSure: Boolean(h.position && h.position.fromButton),
+    position: hero?.pos || h.position?.name || null, positionSure: Boolean(hero?.pos || h.position?.fromButton),
     unit: h.unit || 'BB', net, estimated: Boolean(estimated), netWhy: why, pot: h.pot,
     reached: STREETS[h.street], folded: h.folded === null ? null : STREETS[h.folded], allIn: h.allIn !== null && h.allIn !== undefined,
     showdown, shown: h.shown, streets, differs: streets.some((s) => s.differs),
-    vpip: isVpip(h), pfr: Boolean(h.streets[0].raised),
+    uid: h.uid, opponents: rows.filter(p => p !== hero), walk, vpip,
+    pfr: hero ? (hero.stats.pfr.opp ? !!hero.stats.pfr.n : null) : vpip === null ? null : Boolean(h.streets[0].raised),
   };
 }
 
 /** Put money in voluntarily before the flop: more than the posted blind, or saw the flop from outside the big blind. */
 function isVpip(h) {
-  const pos = h.position && h.position.name;
+  const pos = h.position?.fromButton && h.position.name;
+  if (!pos && h.streets[0].bet <= 1) return null;
   if (h.streets[0].bet > (pos ? blindOf(pos) : 1)) return true;
   return h.folded !== 0 && h.street >= 1 && pos !== 'BB' && pos !== null && pos !== undefined;
 }
@@ -98,20 +135,21 @@ function summarize(reviewed) {
   const net = +counted.reduce((a, r) => a + r.net, 0).toFixed(2);
   const units = [...new Set(counted.map((r) => r.unit))];
   const inBB = units.length === 1 && units[0] === 'BB';
-  const byPos = {};
+  const byPos = Object.create(null);
   for (const r of reviewed) {
     const k = r.position || 'unknown';
-    const p = byPos[k] || (byPos[k] = {hands: 0, vpip: 0, pfr: 0, net: 0, counted: 0});
-    p.hands++; if (r.vpip) p.vpip++; if (r.pfr) p.pfr++;
+    const p = byPos[k] || (byPos[k] = {hands: 0, decisions: 0, raisesKnown: 0, vpip: 0, pfr: 0, net: 0, counted: 0});
+    p.hands++; if (r.vpip !== null) p.decisions++; if (r.pfr !== null) p.raisesKnown++; if (r.vpip) p.vpip++; if (r.pfr) p.pfr++;
     if (r.net !== null) { p.net = +(p.net + r.net).toFixed(2); p.counted++; }
   }
-  for (const p of Object.values(byPos)) { p.vpipPct = pct(p.vpip, p.hands); p.pfrPct = pct(p.pfr, p.hands); }
+  for (const p of Object.values(byPos)) { p.vpipPct = pct(p.vpip, p.decisions); p.pfrPct = pct(p.pfr, p.raisesKnown); }
   const sorted = [...counted].sort((a, b) => a.net - b.net);
   const t0 = reviewed.length ? reviewed[0].t0 : null;
   return {
     hands: reviewed.length, counted: counted.length, unit: units.length === 1 ? units[0] : units.length ? 'mixed' : 'BB',
     net, bb100: inBB && counted.length ? +((100 * net) / counted.length).toFixed(1) : null,
-    vpipPct: pct(reviewed.filter((r) => r.vpip).length, reviewed.length), pfrPct: pct(reviewed.filter((r) => r.pfr).length, reviewed.length),
+    vpipPct: pct(reviewed.filter((r) => r.vpip).length, reviewed.filter(r => r.vpip !== null).length), pfrPct: pct(reviewed.filter((r) => r.pfr).length, reviewed.filter(r => r.pfr !== null).length),
+    walks: reviewed.filter(r => r.walk).length, unknown: reviewed.filter(r => !r.walk && r.vpip === null).length,
     won: counted.filter((r) => r.net > 0).length, lost: counted.filter((r) => r.net < 0).length,
     biggestWins: sorted.filter((r) => r.net > 0).slice(-3).reverse(), biggestLosses: sorted.filter((r) => r.net < 0).slice(0, 3),
     showdownLosses: reviewed.filter((r) => r.shown.length && r.net !== null && r.net < 0),
@@ -121,11 +159,196 @@ function summarize(reviewed) {
   };
 }
 
-/** The whole review from the log's text. */
-function reviewSession(text) {
-  const {hands, skipped} = parseLog(text);
-  const reviewed = hands.map((_, i) => reviewHand(hands, i));
-  return {hands: reviewed, summary: summarize(reviewed), skipped};
+const {positionNames} = require('../../src/core.js');
+const {createHash} = require('crypto');
+const hash = s => createHash('sha256').update(s).digest('hex');
+const metrics = ['vpip', 'pfr', 'threeBet', 'cbet', 'af'];
+const count = (n = 0, opp = 0, unknown = 0) => ({n: +n, opp, unknown});
+const unknown = () => count(0, 0, 1);
+const ranks = '23456789TJQKA';
+const pair = s => typeof s === 'string' && /^([2-9TJQKA][cdhs]){2}$/.test(s) && s.slice(0, 2) !== s.slice(2);
+
+function handClass(cards) {
+  const [a, b] = cards.match(/../g).sort((a, b) => ranks.indexOf(b[0]) - ranks.indexOf(a[0]));
+  return a[0] + b[0] + (a[0] === b[0] ? '' : a[1] === b[1] ? 's' : 'o');
 }
 
-module.exports = {parseLog, reviewHand, reviewSession, summarize, heroAction, netOf, category, STREETS};
+function reliableShows(h) {
+  const shows = h.shown.filter(s => pair(s.cards) && s.k && s.confirmed === true);
+  const used = [h.hole.card, ...h.board.map(c => c?.card), ...shows.map(s => s.cards)].filter(Boolean).join('').match(/../g) || [];
+  return shows.filter(s => shows.filter(t => t.k === s.k).length === 1 &&
+    s.cards.match(/../g).every(c => used.indexOf(c) === used.lastIndexOf(c)));
+}
+
+function seatsOf(h) {
+  const hero = h.hero || {k: 'hero', x: .5, y: .85, bets: [[], [], [], []]};
+  const seats = [hero, ...h.opp].map(p => ({...p, pos: null, post: 0, stats: Object.fromEntries(metrics.map(m => [m, count()])),
+    line: 'unknown', coverage: {preflop: 'known', order: 'known'}}));
+  const angle = p => Math.atan2(p.y - .52, p.x - .5);
+  seats.sort((a, b) => angle(a) - angle(b));
+  const button = seats.findIndex(p => p.k === h.dealer);
+  const n = seats.length, names = positionNames(n);
+  const sure = button >= 0 && seats.every((p, i) => Number.isFinite(angle(p)) && !(p.first > 1) &&
+    (!i || angle(p) !== angle(seats[i - 1])));
+  seats.forEach((p, i) => {
+    p.order = sure ? (i - button + n + (n === 2 ? 0 : n - 3)) % n : null;
+    p.pos = p.fixedPos || names[p.order] || null;
+    p.post = blindOf(p.pos);
+    if (p.order === 0 && n >= 4 && p.bets[0]?.[0]?.[0] === 2 && p.bets[0][0][1] === 1) p.post = 2;
+  });
+  return seats;
+}
+
+// Keep frame boundaries. Even if position resolves an opener, a simultaneous
+// response is insufficient evidence of an opportunity facing that raise.
+function events(seats, street) {
+  const frames = new Map();
+  function add(frame, event) {
+    if (!frames.has(frame)) frames.set(frame, []);
+    frames.get(frame).push(event);
+  }
+  for (const p of seats) {
+    let high = street ? 0 : p.post;
+    for (const [to, frame] of p.bets[street] || []) {
+      if (to > high) add(frame, {p, to});
+      high = Math.max(high, to);
+    }
+    if (p.gone?.[0] === street && !(p.allin?.[0] <= street)) add(p.gone[1], {p, fold: true});
+  }
+  return [...frames].sort(([a], [b]) => a - b).map(([, group]) => group.sort((a, b) => a.p.order - b.p.order));
+}
+
+function preflop(seats) {
+  let top = Math.max(1, ...seats.map(p => p.post)), raises = 0, last = null, limped = false;
+  for (const group of events(seats, 0)) {
+    const bets = group.filter(e => !e.fold);
+    const aggression = bets.some(e => e.to > top);
+    const simultaneous = aggression && bets.length > 1;
+    const unresolved = simultaneous && (raises || bets.some(e => e.p.order === null) || top === 2 || limped);
+    for (const {p, to, fold} of group) {
+      const raise = to > top;
+      p.acted = true;
+      // Folds cannot change the high bet, but may fall on either side of a raise.
+      if (simultaneous || (fold && aggression)) {
+        p.coverage.order = 'unknown';
+        if (!p.stats.threeBet.opp) p.stats.threeBet = unknown();
+      } else if (raises === 1 && last !== p && !p.stats.threeBet.unknown) p.stats.threeBet = count(raise, 1);
+      if (fold) continue;
+      p.voluntary = true;
+      if (unresolved) p.uncertainRaise = true;
+      if (raise) {
+        p.raised = true;
+        last = unresolved ? null : p;
+        top = to;
+        raises++;
+        p.line = raises === 1 ? (limped ? 'iso-raise' : 'open') : raises === 2 ? '3bet' : '4bet+';
+      } else if (!p.raised) {
+        p.line = raises >= 3 ? 'call-4bet+' : raises === 2 ? 'call-3bet' : raises ? 'call-open' : p.post === .5 ? 'complete' : 'limp';
+        limped = true;
+      }
+    }
+  }
+  return {last, raises, top};
+}
+
+function postflop(h, seats, last) {
+  for (let street = 1; street <= h.street; street++) {
+    let top = 0;
+    const partial = (h.complete === false && street === h.street) || h.streets[street]?.observed === false;
+    const canBet = street === 1 && last && last.allin?.[0] !== 0 && last.gone?.[0] !== 0;
+    for (const group of events(seats, street)) {
+      const bets = group.filter(e => !e.fold);
+      const tied = bets.length > 1 && bets.some(e => e.to > top);
+      if (canBet && !top && tied && bets.some(e => e.p === last)) last.stats.cbet = unknown();
+      for (const {p, to} of bets) {
+        if (partial || tied) {
+          p.stats.af.unknown = 1;
+          p.coverage.order = 'unknown';
+        } else if (to > top) p.stats.af.n++;
+        else p.stats.af.opp++;
+        if (canBet && !top && p === last) p.stats.cbet = partial || tied ? unknown() : count(1, 1);
+      }
+      top = Math.max(top, ...bets.map(e => e.to));
+    }
+    if (partial) for (const p of seats) if (!(p.gone?.[0] < street)) {
+      p.stats.af.unknown = 1;
+      p.coverage.order = 'unknown';
+    }
+    if (canBet && !top) last.stats.cbet = !partial && h.street > 1 ? count(0, 1) : unknown();
+    if (canBet && last.stats.cbet.unknown) last.coverage.order = 'unknown';
+  }
+}
+
+function oppHand(h, log = 'session') {
+  if (!h.opp?.length || !h.uid) return [];
+  const seats = seatsOf(h);
+  const {last, raises, top} = preflop(seats);
+  postflop(h, seats, last);
+  const shows = reliableShows(h);
+  const session = /^[a-f0-9]{16}$/.test(h.session) ? h.session : hash(log).slice(0, 16);
+  const late = !h.fromDeal || h.unit !== 'BB' || (!h.street && h.complete === false) ||
+    seats.some(p => p.bets[0]?.[0]?.[1] === 1 && p.bets[0][0][0] > Math.max(1, p.post));
+  return seats.map(p => {
+    const {k, pos, stats, coverage} = p;
+    const high = Math.max(0, ...p.bets[0].map(e => e[0]));
+    if (p.uncertainRaise && h.street) stats.cbet = unknown();
+    const walk = pos === 'BB' && !h.street && !raises && !p.voluntary &&
+      seats.every(q => q === p || (!q.voluntary && q.gone?.[0] === 0));
+    if (late || p.first > 1 || p.cards?.firstCards === false && k !== 'hero' ||
+        (!pos && high <= 1) || (!p.acted && !walk && !(h.street && p.post === top))) {
+      coverage.preflop = coverage.order = 'unknown';
+      for (const m of metrics) stats[m] = unknown();
+      p.line = 'unknown';
+    } else if (walk) p.line = 'walk';
+    else {
+      stats.vpip = count(!!p.voluntary, 1);
+      stats.pfr = p.uncertainRaise ? unknown() : count(!!p.raised, 1);
+      if (p.uncertainRaise) p.line = 'unknown';
+      if (!p.voluntary && h.street && !raises && p.gone?.[0] !== 0 && p.allin?.[0] !== 0 && p.post === top) {
+        if (pos === 'BB') p.line = 'bb-check';
+        else if (p.post === 2) p.line = 'straddle-check';
+      }
+    }
+    const pid = typeof p.pid === 'string' && /^[a-f0-9]{16}$/.test(p.pid) ? p.pid : null;
+    const sid = p.named && /^s?\d+$/.test(p.sid) ? p.sid : null;
+    const duplicate = seats.some(q => q !== p && (pid && pid === q.pid || sid && sid === q.sid || p.k === q.k));
+    const id = k === 'hero' || p.ambiguous || duplicate ? null : pid || (sid ? `session:${session}:${sid}` : null);
+    const show = shows.find(s => s.k === k && (s.pid ?? null) === pid);
+    const shown = id && show && h.complete !== false ? show.cards : null;
+    return {uid: h.uid, revision: (h.revision || 0) + (p.revision || 0), log: session, t0: h.t0, complete: h.complete !== false, id, sid, k, pos, posSure: !!pos,
+      line: p.line, reached: STREETS[p.gone?.[0] ?? h.street], shown, cls: shown ? handClass(shown) : null,
+      board: h.board.map(c => c?.card || null), coverage, stats};
+  });
+}
+
+function summarizeOpponents(rows, minHands = 20) {
+  const groups = new Map();
+  for (const r of rows) {
+    if (!groups.has(r.id)) groups.set(r.id, {id: r.id, hands: 0, walks: 0, lines: new Map(),
+      stats: Object.fromEntries(metrics.map(m => [m, count()]))});
+    const g = groups.get(r.id);
+    g.hands++;
+    if (r.line === 'walk') g.walks++;
+    for (const m of metrics) {
+      const stat = g.stats[m];
+      for (const field of ['n', 'opp', 'unknown']) stat[field] += r.stats[m][field];
+      stat.pct = stat.opp >= minHands && m !== 'af' ? pct(stat.n, stat.opp) : null;
+    }
+    if (!r.id) continue;
+    const key = (r.pos || '?') + ' ' + r.line;
+    if (!g.lines.has(key)) g.lines.set(key, {hands: 0, classes: []});
+    const line = g.lines.get(key);
+    line.hands++;
+    if (r.cls) line.classes.push(r.cls);
+  }
+  return [...groups.values()];
+}
+
+/** The whole review from the log's text. */
+function reviewSession(text, log) {
+  const {hands, skipped} = parseLog(text);
+  const reviewed = hands.map((_, i) => reviewHand(hands, i, log));
+  return {opponents: summarizeOpponents(reviewed.flatMap(h => h.opponents)), hands: reviewed, summary: summarize(reviewed), skipped};
+}
+
+module.exports = {oppHand, summarizeOpponents, pair, hash, parseLog, reviewHand, reviewSession, summarize, heroAction, netOf, category, STREETS};
