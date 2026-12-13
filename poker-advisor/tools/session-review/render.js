@@ -269,8 +269,16 @@ const ICONS = {
 };
 const rail = ([id, label], i) => `<button type="button" data-view="${id}" aria-label="${label}" title="${label}"${i ? '' : ' class="on" aria-current="page"'}><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[id]}</svg><span>${label}</span></button>`;
 
+const THEME_HEAD = `<script>try{var t=localStorage.getItem("theme");document.documentElement.dataset.theme=t==="light"||t==="dark"?t:"system"}catch(e){document.documentElement.dataset.theme="system"}</script>`;
+const THEME_BTN = `<button type="button" class="theme" id="themeBtn" aria-pressed="mixed" aria-label="Theme: system" data-t="system"><svg class="i-system" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><svg class="i-light" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="i-dark" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>`;
+const THEME_JS = `<script>(function(){var K="theme",O=["system","light","dark"],N={theme:"Theme",next:"click for",system:"System",light:"Light",dark:"Dark"},b=document.getElementById("themeBtn");function cur(){try{var t=localStorage.getItem(K);return O.indexOf(t)<0?"system":t}catch(e){return "system"}}function show(t){document.documentElement.dataset.theme=t;b.dataset.t=t;b.setAttribute("aria-pressed",t==="dark"?"true":t==="light"?"false":"mixed");b.setAttribute("aria-label",N.theme+": "+N[t]);b.title=b.getAttribute("aria-label")+" ("+N.next+" "+N[O[(O.indexOf(t)+1)%3]]+")"}b.addEventListener("click",function(){var t=O[(O.indexOf(cur())+1)%3];try{localStorage.setItem(K,t)}catch(e){}show(t)});show(cur())})()</script>`;
+
 const CSS = `
 :root{color-scheme:dark;--bg:#070708;--card:#0f0f12;--line:#26262c;--text:#f5f5f7;--dim:#9a9aa6;--good:#5be3a0;--bad:#ff8a8a;--warn:#fbbf24;--field:#0a0a0c;--sheet:#15151a;--win:var(--good);--loss:var(--bad);--muted:var(--dim)}
+.theme svg{display:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;width:22px;height:22px}.theme[data-t=system] .i-system,.theme[data-t=light] .i-light,.theme[data-t=dark] .i-dark{display:block}
+.rail .theme{border:0;background:none;padding:0;cursor:pointer;display:grid;place-items:center;width:44px;height:44px;border-radius:14px;color:var(--dim);margin-top:auto}.rail .theme:hover{background:var(--sheet);color:var(--text)}
+:root[data-theme=light]{--bg:#f4f5f8;--card:#fff;--line:#d9dee8;--text:#0f172a;--dim:#55607a;--good:#15803d;--bad:#b91c1c;--warn:#a16207;--field:#f1f3f7;--sheet:#f7f8fb;color-scheme:light}
+@media (prefers-color-scheme:light){:root[data-theme=system]{--bg:#f4f5f8;--card:#fff;--line:#d9dee8;--text:#0f172a;--dim:#55607a;--good:#15803d;--bad:#b91c1c;--warn:#a16207;--field:#f1f3f7;--sheet:#f7f8fb;color-scheme:light}}
 *{box-sizing:border-box}html{scroll-behavior:smooth}
 body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 'Fira Sans',system-ui,sans-serif;padding:16px 16px 16px 92px}
 h1{font-size:20px;margin:0 0 2px}h2{font-size:15px;margin:0 0 12px}h3{overflow-wrap:anywhere}
@@ -306,7 +314,7 @@ body[data-view="overview"] [data-views]:not([data-views~="overview"]),body[data-
 .dgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px 24px}h4{margin:0 0 8px;font-size:13px;color:var(--dim);font-weight:600}
 .capped{max-height:320px;overflow:auto}.kvt{width:100%}.kvt td,.kvt th{padding:6px 8px;font-weight:400}ul.plain{list-style:none;margin:0;padding:0}ul.plain li{padding:4px 0;border-bottom:1px solid var(--line)}
 @media (max-width:900px){.layout{grid-template-columns:1fr}.fpanel{position:static}}
-@media (max-width:767px){body{padding:12px 12px 88px}.rail{top:auto;left:8px;right:8px;bottom:8px;width:auto;height:60px;flex-direction:row;justify-content:space-around;border-radius:30px;z-index:5}}
+@media (max-width:767px){body{padding:12px 12px 88px}.rail .theme{margin-top:0}.rail{top:auto;left:8px;right:8px;bottom:8px;width:auto;height:60px;flex-direction:row;justify-content:space-around;border-radius:30px;z-index:5}}
 body[data-view="hands"] .layout{display:none}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important;animation:none!important}}
 `;
@@ -384,8 +392,8 @@ function htmlReport(review, file) {
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Session review ${esc(date(s.start))}</title>
-<style>${CSS}</style></head><body data-view="overview">
-<nav class="rail" aria-label="Report sections">${[['overview', 'Overview'], ['positions', 'Positions'], ['opponents', 'Opponents'], ['hands', 'Hands']].map(rail).join('')}</nav>
+${THEME_HEAD}<style>${CSS}</style></head><body data-view="overview">
+<nav class="rail" aria-label="Report sections">${[['overview', 'Overview'], ['positions', 'Positions'], ['opponents', 'Opponents'], ['hands', 'Hands']].map(rail).join('')}${THEME_BTN}</nav>
 <main>
 <h1>Session review</h1>
 <div class="muted">${esc(date(s.start))} to ${esc(time(s.end))} · ${esc(file)}</div>
@@ -429,6 +437,7 @@ ${review.hands.map(handRow).join('\n')}
 </div>
 </main>
 <script type="application/json" id="rows">${json}</script>
+${THEME_JS}
 <script>
 ${fns}
 ${PAGE_JS}

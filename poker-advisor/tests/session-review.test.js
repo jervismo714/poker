@@ -159,7 +159,7 @@ test('session summary: bb/100, positions, showdown losses with the cards that wo
 test('report escapes anything odd in the log', () => {
   const h = hand({position: {name: '<script>', fromButton: false}});
   const html = htmlReport(reviewSession(JSON.stringify(h)), '<b>');
-  assert.strictEqual(html.split('<script>').length, 2); // the page's own script only
+  assert.strictEqual(html.split('<script>').length, 4); // the page's own scripts only (theme init, theme button, report)
   assert.match(html, /&lt;script&gt;/);
   assert.deepStrictEqual(parseLog('{"v":2}\n').hands, []);
 });
