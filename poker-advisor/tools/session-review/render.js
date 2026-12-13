@@ -17,12 +17,18 @@ function cardHtml(c) {
 }
 const cardsHtml = (cards) => cards.map(cardHtml).join('');
 
+function exclusions(s) {
+  return `Excluded from totals and rankings: ${s.estimated} estimated, ${s.needsCheck} need checking, ${s.hands - s.counted - s.estimated - s.needsCheck} unavailable.`;
+}
+
 function textSummary(review, file) {
   const s = review.summary, u = s.unit;
   const lines = [
     `Session review: ${file}`,
-    `${s.hands} hands (${s.counted} with a result read), ${date(s.start)} to ${time(s.end)}`,
-    `Net: ${signed(s.net)} ${u}${s.bb100 !== null ? `   (${signed(s.bb100)} bb/100)` : ''}   won ${s.won}, lost ${s.lost}`,
+    `${s.hands} hands (${s.counted} counted), ${date(s.start)} to ${time(s.end)}`,
+    exclusions(s),
+    u === 'mixed' ? 'Net: unavailable (mixed units). Wins and losses are not ranked across units.' :
+      s.net === null ? 'Net: unavailable (no counted results)' : `Net: ${signed(s.net)} ${u}${s.bb100 !== null ? `   (${signed(s.bb100)} bb/100)` : ''}   won ${s.won}, lost ${s.lost}`,
     `VPIP ${s.vpipPct ?? 'n/a'}%   PFR ${s.pfrPct ?? 'n/a'}%`,
   ];
   lines.push(`Hero walks excluded: ${s.walks}, unknown: ${s.unknown}`);
@@ -31,7 +37,7 @@ function textSummary(review, file) {
     const stats = Object.entries(g.stats).map(([m, v]) => `${m} ${v.n}/${v.opp} (+${v.unknown} unknown)`);
     lines.push(`${g.id || 'Unattributed'} · ${g.hands} hands, walks excluded: ${g.walks} · ${stats.join(' · ')} · won: not recorded`);
   }
-  if (s.biggestLosses.length) lines.push(`Biggest losses: ${s.biggestLosses.map((r) => `#${r.n} ${plain(pairs(r.hole))} ${signed(r.net)}`).join(', ')}`);
+  if (s.biggestLosses.length) lines.push(`Biggest losses: ${s.biggestLosses.map((r) => `#${r.n} ${plain(pairs(r.hole))} ${signed(r.net)} ${r.unit}`).join(', ')}`);
   if (s.showdownLosses.length) lines.push(`Lost at showdown: ${s.showdownLosses.map((r) => `#${r.n} ${plain(pairs(r.hole))} vs ${r.shown.map((o) => plain(pairs(o.cards))).join(' / ')}`).join(', ')}`);
   if (s.differs.length) lines.push(`Played differently from the advice: ${s.differs.length} hand(s)`);
   if (s.incomplete) lines.push(`${s.incomplete} hand(s) have board cards that were never read (shown as ??)`);
@@ -39,11 +45,16 @@ function textSummary(review, file) {
   return lines.join('\n');
 }
 
+function resultHtml(r) {
+  if (r.net === null) return `<span class="${r.check ? 'warn' : 'muted'}" title="${esc(r.netWhy)}">${r.check ? 'needs check' : 'n/a'}</span>`;
+  return `<span class="${r.net > 0 ? 'win' : r.net < 0 ? 'loss' : ''}">${signed(r.net)} ${esc(r.unit)}</span>${r.estimated ? '<span class="muted">* estimated</span>' : ''}`;
+}
+
 function handRow(r) {
   const tags = [r.incomplete && 'incomplete', r.differs && 'differs', r.net !== null && r.net < 0 && 'lost', r.showdown && 'showdown'].filter(Boolean);
   const lines = r.streets.map((s) => `<div class="${s.differs ? 'diff' : ''}">${esc(s.street)}: you ${esc(s.did ? s.did.toLowerCase() : 'not seen')}${s.advised ? `, advice ${esc(s.headline || s.advised)}` : ''}</div>`).join('');
   const shown = r.shown.map((o) => `<div>Player ${esc(o.seat)} showed ${cardsHtml(pairs(o.cards))}</div>`).join('');
-  const netCell = r.net === null ? `<span class="${r.check ? 'warn' : 'muted'}" title="${esc(r.netWhy)}">${r.check ? 'needs check' : 'n/a'}</span>` : `<span class="${r.net > 0 ? 'win' : r.net < 0 ? 'loss' : ''}">${signed(r.net)}</span>${r.estimated ? '<span class="muted" title="from the last stack seen in the hand">*</span>' : ''}${r.method ? `<div class="muted m">${esc(r.method)}</div>` : ''}`;
+  const netCell = resultHtml(r) + (r.method && !r.estimated && !r.check ? `<div class="muted m">${esc(r.method)}</div>` : '');
   return `<tr data-tags="${tags.join(' ')}">
   <td>${r.n}${r.opponents?.length ? `<details><summary>Keys</summary>${esc(r.uid)}${r.opponents.map(p => '<div>' + esc(p.k) + ' ' + esc(p.id || '?') + '</div>').join('')}</details>` : ''}<div class="muted">${time(r.t0)}</div></td>
   <td>${esc(r.position || '?')}${r.position && !r.positionSure ? '<span class="muted" title="dealer button not seen">?</span>' : ''}</td>
@@ -122,12 +133,12 @@ function tableHtml(res, by, adv, label) {
   const unk = (why) => '<span class="muted" title="' + E(why) + '">unknown</span>';
   const pc = (v, g) => (v === null ? unk('no hands with this information') : v + '%');
   const mark = (g) => (g.estimatedUsed && g.estimated ? '<span class="muted" title="' + g.estimated + ' result(s) estimated from the last stack seen in the hand">*</span>' : '');
-  const money = (v, g, why) => (v === null ? unk(why) : sg(v) + mark(g));
+  const money = (v, g, why) => (v === null ? unk(g.unit === 'mixed' ? 'mixed units' : why) : sg(v) + mark(g));
   const cols = [
     ['Hands', (g) => g.hands], ['Hands won', (g) => (g.counted ? g.won + ' of ' + g.counted : unk('no hand with a result'))],
     ['Profit (chips)', (g) => money(g.profitChips, g, g.counted ? 'chips need the "1 BB =" setting' : 'no hand with a result')],
     ['Profit (BB)', (g) => money(g.profitBB, g, g.counted ? 'big blinds need the "1 BB =" setting' : 'no hand with a result')],
-    ['bb/100', (g) => (g.bb100 === null ? unk('needs big blinds and a hand with a result') : sg(g.bb100))],
+    ['bb/100', (g) => (g.bb100 === null ? unk('needs big blinds and a hand with a result') : sg(g.bb100) + mark(g))],
     ['VPIP', (g) => pc(g.vpipPct)], ['PFR', (g) => pc(g.pfrPct)],
     ...(adv ? [['3-bet', (g) => pc(g.threeBetPct)], ['With result', (g) => g.counted], ['Needs check', (g) => g.needsCheck], ['Walks', (g) => g.walks], ['Unknown', (g) => g.unknown],
       ['Estimated', (g) => (g.estimated ? g.estimated + (g.estimatedUsed ? ' used' : ' left out') : 0)]] : []),
@@ -153,8 +164,9 @@ function overviewHtml(rows, res, estimated) {
     ['Profit (BB)', u(t.profitBB === null ? null : sg(t.profitBB), 'needs big blinds (the "1 BB =" setting) and a hand with a result')],
     ['Profit (chips)', u(t.profitChips === null ? null : sg(t.profitChips), 'needs the "1 BB =" setting on a big-blind log, or a chips log')],
     ['bb/100', u(t.bb100 === null ? null : sg(t.bb100), 'needs big blinds and a hand with a result')],
+    ['Unavailable results', t.hands - t.counted - t.needsCheck - (estimated ? 0 : t.estimated)],
     ['Estimated results', t.estimated + (estimated ? ' (included)' : ' (left out)')],
-    ['Needs check', t.needsCheck ? '<span class="warn" title="the stack change and the chips put in disagree: left out, see the hand list">' + t.needsCheck + ' hand(s)</span>' : 0],
+    ['Needs check', t.needsCheck ? '<span class="warn" title="uncertain stack or inconsistent result: left out, see the hand list">' + t.needsCheck + ' hand(s)</span>' : 0],
   ];
   return '<dl class="kv">' + list.map(([k, v]) => '<div><dt>' + k + '</dt><dd>' + v + '</dd></div>').join('') + '</dl>';
 }
@@ -395,7 +407,7 @@ if (innerWidth < 768) $('fpanel').open = false;
 `;
 
 function htmlReport(review, file) {
-  const s = review.summary, u = esc(s.unit);
+  const s = review.summary;
   const slim = review.hands.map(slimRow);
   const sizes = [...new Set(slim.map((r) => r.players).filter(Boolean))].sort((a, b) => a - b);
   const stakes = [...new Set(slim.map((r) => r.bb).filter(Boolean))].sort((a, b) => a - b);
@@ -436,13 +448,16 @@ ${review.reminders?.length ? `<details><summary>Verification reminders (${review
 ${opponentView(review, review.opponentRows || [])}</section>
 </div></div>
 <div data-views="hands">
-<h2>Biggest losses</h2>${listItems(s.biggestLosses, (r) => `${handRef(r)} <span class="loss">${signed(r.net)}</span>`)}
-<h2>Biggest wins</h2>${listItems(s.biggestWins, (r) => `${handRef(r)} <span class="win">${signed(r.net)}</span>`)}
-<h2>Lost at showdown</h2>${listItems(s.showdownLosses, (r) => `${handRef(r)} lost to ${r.shown.map((o) => cardsHtml(pairs(o.cards))).join(' / ')} on ${cardsHtml(r.board)} <span class="loss">${signed(r.net)}</span>`)}
-<h2>Played differently from the advice</h2>${listItems(s.differs, (r) => `${handRef(r)} ${r.streets.filter((x) => x.differs).map((x) => `${esc(x.street)}: you ${esc(x.did.toLowerCase())}, advice ${esc(x.headline || x.advised)}`).join('; ')} <span class="${r.net > 0 ? 'win' : r.net < 0 ? 'loss' : 'muted'}">${signed(r.net)}</span>`)}
+<p class="muted">Full session. ${exclusions(s)}</p>
+${s.unit === 'mixed' ? '<p class="warn">Mixed units. Wins and losses are not ranked across units.</p>' :
+  !s.counted ? '<p class="muted">No counted results to rank.</p>' : `
+<h2>Biggest losses</h2>${listItems(s.biggestLosses, (r) => `${handRef(r)} ${resultHtml(r)}`)}
+<h2>Biggest wins</h2>${listItems(s.biggestWins, (r) => `${handRef(r)} ${resultHtml(r)}`)}`}
+<h2>Lost at showdown</h2>${listItems(s.showdownLosses, (r) => `${handRef(r)} lost to ${r.shown.map((o) => cardsHtml(pairs(o.cards))).join(' / ')} on ${cardsHtml(r.board)} ${resultHtml(r)}`)}
+<h2>Played differently from the advice</h2>${listItems(s.differs, (r) => `${handRef(r)} ${r.streets.filter((x) => x.differs).map((x) => `${esc(x.street)}: you ${esc(x.did.toLowerCase())}, advice ${esc(x.headline || x.advised)}`).join('; ')} ${resultHtml(r)}`)}
 <h2 id="hands">All hands</h2>
 <div class="filters"><button class="on" data-f="">All</button><button data-f="lost">Lost</button><button data-f="differs">Differs from advice</button><button data-f="showdown">Showdown</button><button data-f="incomplete">Incomplete</button></div>
-<div class="scroll"><table id="hands-table"><tr><th>#</th><th>Pos</th><th>Hand</th><th>Board</th><th>Net ${u}</th><th>Streets</th></tr>
+<div class="scroll"><table id="hands-table"><tr><th>#</th><th>Pos</th><th>Hand</th><th>Board</th><th>Net</th><th>Streets</th></tr>
 ${review.hands.map(handRow).join('\n')}
 </table></div>
 <p class="muted">What you did is worked out from the chips seen in front of you, so a quick call can be missed (shown as "not seen"). Result method: exact = stack read after the payout settled; stack-delta = next hand's starting stack; action-based = folded, minus the chips put in; * estimated = last stack seen. Advice is what the overlay showed on your turn.</p>

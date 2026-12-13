@@ -89,9 +89,14 @@ const investedOf = (h) => Math.min(h.startStack, +h.streets.slice(0, h.street + 
 function netOf(hands, i) {
   const h = hands[i], next = hands[i + 1];
   const has = (v) => v !== null && v !== undefined;
+  const prev = hands[i - 1];
+  const conflict = prev && h.session && prev.session === h.session && follows(prev, h) &&
+    prev.unit === h.unit && has(prev.endStack) && has(h.startStack) && prev.endStack !== h.startStack;
+  if (h.startUncertain || h.endUncertain || conflict)
+    return {net: null, why: 'stack at the deal did not settle consistently', method: 'needs-check', check: true};
   if (!has(h.startStack)) return {net: null, why: 'stack not read', method: null};
   const invested = investedOf(h), folded = has(h.folded);
-  const chained = next && next.unit === h.unit && has(next.startStack) && next.t0 - h.t1 <= MAX_GAP_MS;
+  const chained = next && !next.startUncertain && next.unit === h.unit && has(next.startStack) && next.t0 - h.t1 <= MAX_GAP_MS;
   let net = null, method = null, why = null;
   if (has(h.endStack)) { net = h.endStack - h.startStack; method = 'exact'; }
   else if (chained && follows(h, next)) { net = next.startStack - h.startStack; method = 'stack-delta'; }
@@ -102,6 +107,7 @@ function netOf(hands, i) {
   }
   if (net === null) return {net: null, why: 'no stack after the hand', method: null};
   net = +net.toFixed(2);
+  if (folded && net > 0) return {net: null, why: 'stack grew after folding', method: 'needs-check', check: true};
   if (net < -h.startStack - 0.01) return {net: null, why: 'lost more than the stack: misread', method: null};
   if (h.pot && net > h.pot + 0.01) return {net: null, why: 'stack grew more than the pot (rebuy or top-up?)', method: null};
   const tol = 0.01 * h.startStack;
@@ -154,30 +160,32 @@ function isVpip(h) {
 
 const pct = (a, b) => (b ? Math.round((100 * a) / b) : null);
 
-/** Session totals over reviewed hands. bb/100 only when every counted result is in big blinds. */
+/** Session totals use the same default selection and conversion as the report. */
 function summarize(reviewed) {
-  const counted = reviewed.filter((r) => r.net !== null);
-  const net = +counted.reduce((a, r) => a + r.net, 0).toFixed(2);
-  const units = [...new Set(counted.map((r) => r.unit))];
-  const inBB = units.length === 1 && units[0] === 'BB';
+  const counted = reviewed.filter((r) => r.net !== null && !r.estimated);
+  const {total} = groupRows(reviewed, 'position');
   const byPos = Object.create(null);
   for (const r of reviewed) {
     const k = r.position || 'unknown';
-    const p = byPos[k] || (byPos[k] = {hands: 0, decisions: 0, raisesKnown: 0, vpip: 0, pfr: 0, net: 0, counted: 0});
+    const p = byPos[k] || (byPos[k] = {hands: 0, decisions: 0, raisesKnown: 0, vpip: 0, pfr: 0, net: null, unit: null, counted: 0});
     p.hands++; if (r.vpip !== null) p.decisions++; if (r.pfr !== null) p.raisesKnown++; if (r.vpip) p.vpip++; if (r.pfr) p.pfr++;
-    if (r.net !== null) { p.net = +(p.net + r.net).toFixed(2); p.counted++; }
+    if (r.net !== null && !r.estimated) {
+      p.unit = p.counted && p.unit !== r.unit ? 'mixed' : r.unit;
+      p.net = p.unit === 'mixed' ? null : +((p.net ?? 0) + r.net).toFixed(2);
+      p.counted++;
+    }
   }
   for (const p of Object.values(byPos)) { p.vpipPct = pct(p.vpip, p.decisions); p.pfrPct = pct(p.pfr, p.raisesKnown); }
-  const sorted = [...counted].sort((a, b) => a.net - b.net);
+  const sorted = total.net !== null ? [...counted].sort((a, b) => a.net - b.net) : [];
   const t0 = reviewed.length ? reviewed[0].t0 : null;
   return {
-    hands: reviewed.length, counted: counted.length, unit: units.length === 1 ? units[0] : units.length ? 'mixed' : 'BB',
-    net, bb100: inBB && counted.length ? +((100 * net) / counted.length).toFixed(1) : null,
+    hands: reviewed.length, counted: total.counted, unit: total.unit, net: total.net, bb100: total.bb100,
+    estimated: total.estimated, needsCheck: total.needsCheck,
     vpipPct: pct(reviewed.filter((r) => r.vpip).length, reviewed.filter(r => r.vpip !== null).length), pfrPct: pct(reviewed.filter((r) => r.pfr).length, reviewed.filter(r => r.pfr !== null).length),
     walks: reviewed.filter(r => r.walk).length, unknown: reviewed.filter(r => !r.walk && r.vpip === null).length,
     won: counted.filter((r) => r.net > 0).length, lost: counted.filter((r) => r.net < 0).length,
     biggestWins: sorted.filter((r) => r.net > 0).slice(-3).reverse(), biggestLosses: sorted.filter((r) => r.net < 0).slice(0, 3),
-    showdownLosses: reviewed.filter((r) => r.shown.length && r.net !== null && r.net < 0),
+    showdownLosses: counted.filter((r) => r.shown.length && r.net < 0),
     differs: reviewed.filter((r) => r.differs),
     incomplete: reviewed.filter((r) => r.incomplete).length,
     byPosition: byPos, start: t0, end: reviewed.length ? reviewed[reviewed.length - 1].t0 : null,
@@ -199,7 +207,7 @@ function groupRows(rows, by, opts = {}) {
   const sum = (key, list) => {
     const c = list.filter((r) => r.net !== null && (opts.estimated || !r.estimated));
     const units = [...new Set(c.map((r) => r.unit))], bbs = [...new Set(c.map((r) => r.bb))];
-    const net = +c.reduce((a, r) => a + r.net, 0).toFixed(2);
+    const net = units.length === 1 ? +c.reduce((a, r) => a + r.net, 0).toFixed(2) : null;
     const bb = bbs.length === 1 ? bbs[0] : null;
     const ok = c.length && units.length === 1;
     const inBB = ok && units[0] === 'BB';
@@ -223,8 +231,9 @@ function groupRows(rows, by, opts = {}) {
 /** Cumulative net over the hands that have a result, in the order played: [{n, cum}]. */
 function cumulative(rows, opts = {}) {
   let cum = 0, n = 0;
-  return rows.filter((r) => r.net !== null && (opts.estimated || !r.estimated))
-    .map((r) => ({n: ++n, hand: r.n, cum: (cum = +(cum + r.net).toFixed(2))}));
+  const counted = rows.filter((r) => r.net !== null && (opts.estimated || !r.estimated));
+  if (counted.some(r => r.unit !== counted[0].unit)) return [];
+  return counted.map((r) => ({n: ++n, hand: r.n, cum: (cum = +(cum + r.net).toFixed(2))}));
 }
 
 const {positionNames} = require('../../src/core.js');

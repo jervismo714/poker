@@ -103,10 +103,13 @@ class HandRecorder {
     const id = analyzer.tracker ? analyzer.tracker.hands : 0;
     if (this.hand && this.now() - this.hand.t1 > 300000) this.flush();
     if (this.hand && this.hand.id !== id) this.flush(true, true);
-    if (!read) return;
-    this.settle(read);
-    if (!this.hand) this.hand = fresh(id, this.now());
+    if (!read && !this.pending) return;
+    if (!this.hand) {
+      this.hand = fresh(id, this.now());
+      this.hand.startUncertain = !!this.pending;
+    }
     const h = this.hand;
+    if (!read?.amounts || !read.cards) { this.settle(null); return; }
     h.t1 = this.now();
     h.frames++;
     const {cards, amounts, seats = [], actions = [], folded} = read;
@@ -118,7 +121,9 @@ class HandRecorder {
     const street = streetOf(board.length);
     h.street = Math.max(h.street, street);
 
-    const unit = amounts.hero && amounts.hero.unit;
+    const unit = amounts.hero?.unit;
+    const wrongUnit = this.pending && unit && unit !== this.pending.line.unit;
+    if (unit && h.unit && unit !== h.unit && !this.pending) h.startUncertain = true;
     if (unit) h.unit = unit;
     const hero = seats.find((s) => s.hero);
     const setBB = Number(analyzer.settings?.bb);
@@ -128,20 +133,24 @@ class HandRecorder {
     for (const s of seats) trackSeat(h, s, street, analyzer.profiler, this.identify);
     if (folded && h.places.hero) h.places.hero.gone ??= [street, h.frames];
     const heroBet = (hero && hero.bet) || 0;
-    if (amounts.hero && Number.isFinite(amounts.hero.value)) {
-      if (h.startStack === null && street === 0) { h.startStack = +(amounts.hero.value + heroBet).toFixed(2); h.startAdded = heroBet; } // chips in front (a blind the client already took off the stack) are added back
+    const balance = wrongUnit ? null : stackAfter(read);
+    if (balance !== null) {
+      if (h.startStack === null && street === 0) { h.startStack = balance; h.startAdded = heroBet; }
       h.lastStack = amounts.hero.value;
       if (amounts.hero.value === 0 && h.allIn === null) h.allIn = street;
     }
-    if (amounts.pot && amounts.pot.unit === unit && Number.isFinite(amounts.pot.value)) h.pot = Math.max(h.pot, amounts.pot.value);
+    this.settle(h.street === 0 ? balance : null, heroBet);
+    if (!wrongUnit && amounts.pot && amounts.pot.unit === unit && Number.isFinite(amounts.pot.value)) h.pot = Math.max(h.pot, amounts.pot.value);
     const others = seats.filter((s) => !s.hero && !s.lost);
     h.players = Math.max(h.players, others.length + (hero ? 1 : 0));
     const oppTop = Math.max(0, ...others.map((s) => s.bet || 0));
     const st = h.streets[street];
     st.observed = true;
-    st.bet = Math.max(st.bet, heroBet);
-    if (heroBet > oppTop && heroBet > (street === 0 ? 1 : 0)) st.raised = true;
-    if (oppTop > heroBet) st.faced = Math.max(st.faced, oppTop);
+    if (!wrongUnit) {
+      st.bet = Math.max(st.bet, heroBet);
+      if (heroBet > oppTop && heroBet > (street === 0 ? 1 : 0)) st.raised = true;
+      if (oppTop > heroBet) st.faced = Math.max(st.faced, oppTop);
+    }
     if (folded && h.folded === null) h.folded = street;
 
     const state = analyzer.state || {};
@@ -196,6 +205,7 @@ class HandRecorder {
       hole: top(h.hole), board: h.board.slice(0, h.boardSeen).map(top), boardSeen: h.boardSeen,
       street: h.street, unit: h.unit, startStack: h.startStack, lastStack: h.lastStack, endStack: null, startAdded: h.startAdded ?? null, bb: h.bb ?? null, pot: h.pot || null, players: h.players,
       position: h.position, folded: h.folded, allIn: h.allIn,
+      ...(h.startUncertain ? {startUncertain: true} : {}),
       streets: h.streets.map((s) => ({observed: !!s.observed, bet: s.bet, raised: s.raised, faced: s.faced, advice: s.advice})),
       shown: confirmed.filter(unique).map(({key, seat, cards}) =>
         ({seat, cards, k: key, pid: h.places[key].pid, confirmed: true})),
@@ -212,18 +222,28 @@ class HandRecorder {
   commit() {
     const p = this.pending;
     this.pending = null;
-    if (p) this.emit(p.line);
+    if (p) {
+      if (p.line.endStack === null) p.line.endUncertain = true;
+      this.emit(p.line);
+    }
   }
 
-  /** endStack = hero's stack once it has read the same on STABLE_FRAMES frames in a row after the deal; null if it never settles. */
-  settle(read) {
+  /** One settled balance closes the previous hand and opens the new one. */
+  settle(v, heroBet) {
     const p = this.pending;
     if (!p) return;
-    const v = stackAfter(read);
     p.frames++;
-    if (v !== null) { p.run = v === p.last ? p.run + 1 : 1; p.last = v; }
+    p.run = v === null ? 0 : v === p.last ? p.run + 1 : 1;
+    p.last = v;
     const stale = this.now() - p.line.t1 > 300000;
-    if (p.run >= STABLE_FRAMES && !stale) p.line.endStack = p.last;
+    if (p.run >= STABLE_FRAMES && !stale) {
+      p.line.endStack = v;
+      if (this.hand.startStack !== v) {
+        this.hand.startStack = v;
+        this.hand.startAdded = heroBet;
+      }
+      this.hand.startUncertain = false;
+    }
     if (p.run >= STABLE_FRAMES || p.frames >= SETTLE_FRAMES || stale) this.commit();
   }
 }
@@ -231,7 +251,9 @@ class HandRecorder {
 /** Hero's stack on a frame, chips in front included, or null when it was not read. */
 function stackAfter({amounts, seats = []}) {
   const v = amounts?.hero?.value;
-  return Number.isFinite(v) ? +(v + (seats.find(s => s.hero)?.bet || 0)).toFixed(2) : null;
+  const hero = seats.find(s => s.hero), bet = hero?.bet ?? 0;
+  if (!hero || !amounts?.hero?.unit || !Number.isFinite(v) || v < 0 || !Number.isFinite(bet) || bet < 0) return null;
+  return +(v + bet).toFixed(2);
 }
 
 function fresh(id, t) {

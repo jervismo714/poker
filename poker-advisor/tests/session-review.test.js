@@ -218,6 +218,61 @@ test('endStack is written only once the stack reads the same on 3 frames in a ro
   assert.strictEqual(foldedHand({stack: 99, bet: 1}).line.bb, null);
 });
 
+test('a delayed payout closes one hand and opens the next at the same balance', () => {
+  const lines = record([
+    fakeFrame({hand: 1, stack: 100}), fakeFrame({hand: 1, stack: 92, heroBet: 8, pot: 20}),
+    ...[92, 104, 104, 104].map(stack => fakeFrame({hand: 2, stack, pot: 20})),
+    fakeFrame({hand: 2, stack: 96, heroBet: 8, pot: 20}),
+    ...[96, 96, 96].map(stack => fakeFrame({hand: 3, stack})),
+  ]);
+  const [a, b, c] = lines.map(x => JSON.parse(x));
+  assert.deepStrictEqual([a.startStack, a.endStack, b.startStack, b.endStack, c.startStack], [100, 104, 104, 96, 96]);
+  const review = reviewSession(lines.join('\n'));
+  assert.deepStrictEqual(review.hands.slice(0, 2).map(r => [r.method, r.net]), [['exact', 4], ['exact', -8]]);
+  assert.deepStrictEqual([review.summary.net, review.summary.counted], [-4, 2]);
+  assert.match(textSummary(review, 'x'), /Net: -4 BB/);
+  assert.strictEqual(netOf([a, {...b, startStack: 92}], 1).method, 'needs-check'); // older inconsistent log
+});
+
+test('only consecutive valid preflop balances in the previous unit settle a deal', () => {
+  const first = fakeFrame({hand: 1, stack: 100});
+  const next = (o = {}) => fakeFrame({hand: 2, stack: 100, ...o});
+  const chips = next();
+  chips.read.amounts.hero.unit = 'chips';
+  for (const gap of [next({stack: null}), next({stack: NaN}), {...next(), read: null}, chips]) {
+    const frames = [first, next(), next(), gap, next(), next()];
+    const lines = record(frames);
+    assert.strictEqual(JSON.parse(lines[0]).endStack, null);
+    assert.deepStrictEqual(reviewSession(lines.join('\n')).hands.map(r => [r.method, r.net]),
+      [['needs-check', null], ['needs-check', null]]);
+    assert.strictEqual(JSON.parse(record([...frames, next()])[0]).endStack, 100);
+  }
+  for (const frames of [Array(12).fill(next({stack: null})), Array(12).fill(chips), Array(3).fill(next({board: '2d 3h 4c'}))]) {
+    const lines = record([first, ...frames, next(), next(), next()]);
+    assert.strictEqual(JSON.parse(lines[0]).endStack, null);
+  }
+});
+
+test('a blind and a raise change the stack behind but preserve the opening balance', () => {
+  const lines = record([fakeFrame({hand: 1, stack: 100}),
+    ...[0, 1, 8].map(heroBet => fakeFrame({hand: 2, stack: 100 - heroBet, heroBet})),
+    ...[92, 92, 92].map(stack => fakeFrame({hand: 3, stack}))]);
+  const [a, b] = lines.map(x => JSON.parse(x));
+  assert.deepStrictEqual([a.endStack, b.startStack, b.streets[0].bet, b.endStack], [100, 100, 8, 92]);
+  assert.deepStrictEqual(reviewSession(lines.join('\n')).hands.slice(0, 2).map(r => r.net), [0, -8]);
+});
+
+test('a profitable fold needs checking even inside tolerance or above the pot', () => {
+  const a = hand({folded: 0, inv: 0.5});
+  for (const endStack of [100.25, 115]) {
+    for (const r of [netOf([{...a, endStack}], 0), netOf([a, {...a, hand: a.hand + 1, startStack: endStack}], 0)]) {
+      assert.deepStrictEqual([r.net, r.method, r.check], [null, 'needs-check', true]);
+    }
+  }
+  assert.strictEqual(netOf([{...a, endStack: 99}], 0).net, -1);
+  assert.strictEqual(netOf([hand({inv: 8, endStack: 91})], 0).net, -9);
+});
+
 test('profit methods: exact, stack-delta, action-based, estimated, and needs-check when the figures disagree', () => {
   const a = hand({inv: 8, startStack: 100, pot: 20}), b = hand({startStack: 92, pot: 20});
   assert.deepStrictEqual([netOf([{...a, endStack: 92}], 0).net, netOf([{...a, endStack: 92}], 0).method], [-8, 'exact']);
@@ -278,6 +333,41 @@ test('estimated results stay out unless asked for, and are flagged', () => {
   assert.doesNotMatch(tableHtml(groupRows(rows, 'position'), 'position', false, 'Position'), /\+5<span/);
   assert.strictEqual(cumulative(rows).length, 1);
   assert.strictEqual(cumulative(rows, {estimated: true}).at(-1).cum, 13);
+});
+
+test('summary, CLI and Hands distinguish exclusions from a counted break-even result', () => {
+  const estimate = hand({lastStack: 94, shown: [{seat: 1, cards: 'QsQh'}]});
+  const review = reviewSession([hand({startStack: null}), hand({folded: 0, endStack: 100.25}), estimate].map(h => JSON.stringify(h)).join('\n'));
+  const s = review.summary;
+  assert.deepStrictEqual([s.net, s.byPosition.CO.net, s.counted, s.estimated, s.needsCheck], [null, null, 0, 1, 1]);
+  assert.deepStrictEqual([s.biggestLosses, s.showdownLosses], [[], []]);
+  assert.strictEqual(groupRows(review.hands, 'position').total.net, null);
+  const cli = textSummary(review, 'x'), html = htmlReport(review, 'x');
+  for (const output of [cli, html]) assert.match(output, /1 estimated, 1 need checking, 1 unavailable/);
+  assert.match(cli, /Net: unavailable/);
+  assert.match(html, /No counted results to rank/);
+  assert.match(html, /-6 BB<\/span><span class="muted">\* estimated/);
+  assert.doesNotMatch(html, /<h2>Biggest losses/);
+  const zero = reviewSession(JSON.stringify(hand({endStack: 100})));
+  assert.strictEqual(zero.summary.net, 0);
+  assert.match(textSummary(zero, 'x'), /Net: 0 BB/);
+});
+
+test('mixed results have units per hand and no combined net or ranking', () => {
+  const review = reviewSession([hand({endStack: 104}), hand({unit: 'chips', inv: 8, endStack: 92})].map(h => JSON.stringify(h)).join('\n'));
+  const s = review.summary;
+  assert.deepStrictEqual([s.unit, s.net, s.bb100, s.byPosition.CO.net, s.biggestWins, s.biggestLosses], ['mixed', null, null, null, [], []]);
+  assert.strictEqual(groupRows(review.hands, 'position').total.net, null);
+  assert.deepStrictEqual(cumulative(review.hands), []);
+  const html = htmlReport(review, 'x'), cli = textSummary(review, 'x');
+  assert.match(cli, /Net: unavailable \(mixed units\)/);
+  for (const output of [cli, html]) {
+    assert.match(output, /not ranked across units/);
+    assert.doesNotMatch(output, /Biggest losses|Biggest wins|Net mixed/);
+  }
+  const table = html.split('id="hands-table"')[1].split('</table>')[0];
+  assert.match(table, /\+4 BB/);
+  assert.match(table, /-8 chips/);
 });
 
 test('grouping by session and by date; needs-check hands are counted, not summed', () => {

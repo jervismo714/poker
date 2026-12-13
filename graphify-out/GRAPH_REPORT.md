@@ -1,17 +1,17 @@
 # Graph Report - coho  (2026-12-13)
 
 ## Corpus Check
-- 249 files · ~228,906 words
+- 249 files · ~229,788 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 8 file(s) not represented in the graph (top: (none) 6, .service 1, .timer 1)
 
 ## Summary
-- 406 nodes · 777 edges · 17 communities (16 shown, 1 thin omitted)
-- Extraction: 94% EXTRACTED · 6% INFERRED · 0% AMBIGUOUS · INFERRED: 45 edges (avg confidence: 0.85)
+- 440 nodes · 855 edges · 19 communities (18 shown, 1 thin omitted)
+- Extraction: 94% EXTRACTED · 6% INFERRED · 0% AMBIGUOUS · INFERRED: 55 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `ac9fb5af`
+- Built from commit: `b8ace85d`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -25,7 +25,9 @@
 - analyzer.js
 - score_card
 - Analyzer
+- recorder.js
 - bot_table
+- Opponents, offline
 - observations.test.js
 - review.js
 - run_card
@@ -35,20 +37,18 @@
 - AGENTS.md
 
 ## God Nodes (most connected - your core abstractions)
-1. `htmlReport()` - 28 edges
+1. `htmlReport()` - 29 edges
 2. `Analyzer` - 26 edges
 3. `OpponentProfiler` - 24 edges
 4. `render()` - 21 edges
-5. `static_page()` - 13 edges
-6. `run_card()` - 13 edges
-7. `reviewSession()` - 12 edges
-8. `rulesets_tab()` - 10 edges
-9. `both()` - 10 edges
-10. `machines_tab()` - 10 edges
+5. `HandRecorder` - 14 edges
+6. `static_page()` - 13 edges
+7. `run_card()` - 13 edges
+8. `reviewSession()` - 12 edges
+9. `textSummary()` - 10 edges
+10. `main()` - 10 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `review()` --calls--> `reviewSession()`  [EXTRACTED]
-  poker-advisor/tests/observations.test.js → poker-advisor/tools/session-review/review.js
 - `foldedHand()` --calls--> `reviewSession()`  [EXTRACTED]
   poker-advisor/tests/session-review.test.js → poker-advisor/tools/session-review/review.js
 - `main()` --calls--> `textSummary()`  [EXTRACTED]
@@ -57,15 +57,17 @@
   poker-advisor/tools/session-review/cli.js → poker-advisor/tools/session-review/render.js
 - `htmlReport()` --indirect_call--> `cumulative()`  [INFERRED]
   poker-advisor/tools/session-review/render.js → poker-advisor/tools/session-review/review.js
+- `htmlReport()` --calls--> `groupRows()`  [EXTRACTED]
+  poker-advisor/tools/session-review/render.js → poker-advisor/tools/session-review/review.js
 
 ## Import Cycles
 - None detected.
 
-## Communities (17 total, 1 thin omitted)
+## Communities (19 total, 1 thin omitted)
 
 ### Community 0 - "render.js"
-Cohesion: 0.08
-Nodes (41): assert, c(), cards(), fakeFrame(), foldedHand(), fs, os, path (+33 more)
+Cohesion: 0.09
+Nodes (42): assert, c(), cards(), fakeFrame(), foldedHand(), fs, os, path (+34 more)
 
 ### Community 1 - "session-review-ui.test.js"
 Cohesion: 0.06
@@ -95,13 +97,21 @@ Nodes (4): CHOICES, WAITING, gridOf(), rangeView()
 Cohesion: 0.15
 Nodes (5): Analyzer, checkSetting(), handKey(), scaleSeats(), toBigBlinds()
 
+### Community 9 - "recorder.js"
+Cohesion: 0.11
+Nodes (21): cards(), record(), record(), attachRecorder(), crypto, digest(), fresh(), fs (+13 more)
+
 ### Community 10 - "bot_table"
 Cohesion: 0.20
 Nodes (5): bot_table(), bots_section(), hands_words(), stat_cells(), strongest()
 
+### Community 11 - "Opponents, offline"
+Cohesion: 0.25
+Nodes (7): Local data, Manual verification, Opponents, offline, Results report, Session review, What it cannot tell (shown as such, never guessed), What the report shows
+
 ### Community 17 - "observations.test.js"
 Cohesion: 0.06
-Nodes (29): assert, cards(), cli(), deal, flop, fs, no, noManualInStats() (+21 more)
+Nodes (28): assert, cli(), deal, flop, fs, no, noManualInStats(), os (+20 more)
 
 ### Community 37 - "review.js"
 Cohesion: 0.14
@@ -134,13 +144,13 @@ Nodes (7): Code graph, Git, Precedence, Roles and models, Safety (no lower file 
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `Analyzer` connect `Analyzer` to `render.js`, `analyzer.js`?**
-  _High betweenness centrality (0.072) - this node is a cross-community bridge._
+  _High betweenness centrality (0.068) - this node is a cross-community bridge._
 - **Are the 14 inferred relationships involving `htmlReport()` (e.g. with `render.js` and `aggregateOpp()`) actually correct?**
   _`htmlReport()` has 14 INFERRED edges - model-reasoned connections that need verification._
 - **Should `render.js` be split into smaller, more focused modules?**
-  _Cohesion score 0.08127721335268505 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.08597285067873303 - nodes in this community are weakly interconnected._
 - **Why does `htmlReport()` connect `render.js` to `observations.test.js`, `review.js`, `session-review-ui.test.js`?**
-  _High betweenness centrality (0.026) - this node is a cross-community bridge._
+  _High betweenness centrality (0.024) - this node is a cross-community bridge._
 - **Should `session-review-ui.test.js` be split into smaller, more focused modules?**
   _Cohesion score 0.05853658536585366 - nodes in this community are weakly interconnected._
 - **Should `contributions` be split into smaller, more focused modules?**
