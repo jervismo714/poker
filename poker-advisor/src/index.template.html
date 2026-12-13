@@ -137,19 +137,96 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
 .tbOpt{display:grid;grid-template-columns:96px 1fr 44px;gap:8px;align-items:center;margin:6px 0;font-size:15px}
 .tbOpt .bar{margin:0}.tbOpt.pick b{color:var(--good)}
 .tbNote{font-size:13px;color:var(--dim);margin-top:8px}
-/* restyle */
-#facing{grid-template-columns:repeat(auto-fit,minmax(112px,1fr))}#facing button{white-space:normal;line-height:1.2;padding:8px 10px}
-.chips button{flex:1 1 auto;min-width:72px;padding:8px 16px;line-height:1.2;white-space:normal}
-.seg button,.chips button,button.reset,.stepper button{transition:border-color .15s,background .15s}
+/* design system: slate app window, green accent, Fira Sans / Fira Code (system fallbacks), 8px scale */
+:root{--bg:#070708;--card:#0f0f12;--line:#26262c;--text:#f5f5f7;--dim:#9a9aa6;--accent:#f5f5f7;--on-accent:#0a0a0b;--good:#5be3a0;--bad:#ff8a8a;--warn:#fbbf24;--field:#0a0a0c;--sheet:#15151a;--suit-red:#ff8f8f;--felt:#12201a;--felt-dark:#0b1510;--radius:24px;--mono:"Fira Code",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--font:"Fira Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,Roboto,sans-serif;color-scheme:dark}
+body{background:var(--bg);font-size:16px;padding:0 0 48px}
+.titlebar{position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:56px;padding:4px 24px;background:color-mix(in srgb,var(--card) 92%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.titlebar h1{display:flex;align-items:center;gap:8px;margin:0;font-size:16px;font-weight:700;letter-spacing:0}
+.titlebar h1 span{display:grid;place-items:center;width:32px;height:32px;border-radius:8px;background:var(--accent);color:var(--on-accent);font-size:18px}
+.titlebar .btn{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);color:var(--text);background:var(--field);font-size:14px;font-weight:600;text-decoration:none}
+.titlebar .btn:hover{border-color:var(--accent)}
+main{max-width:1180px;padding:24px;gap:16px}
+section{padding:16px;border-radius:12px;border:1px solid var(--line);box-shadow:0 1px 0 #ffffff08 inset,0 8px 24px -16px #0009}
+section>h2:first-child{margin:-16px -16px 16px;padding:12px 16px;font-size:12px;letter-spacing:.1em;border-bottom:1px solid var(--line);background:var(--sheet);border-radius:12px 12px 0 0}
+h2{color:var(--dim)}
+.botStamp{position:fixed;left:0;right:0;bottom:0;z-index:15;margin:0;border:0;border-top:1px solid var(--line);border-radius:0;background:var(--card);padding:8px 24px;font:12px/1.4 var(--mono);color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.botStamp::before{content:"";display:inline-block;width:8px;height:8px;margin-right:8px;border-radius:50%;background:var(--good)}
+#hint{padding:0;text-align:left;font-size:14px}
+input[type=number]{min-height:52px;border:1px solid var(--line);border-radius:10px;font:600 22px var(--mono);background:var(--field)}
+input[type=number]:focus-visible{border-color:var(--accent)}
+.stepper{grid-template-columns:52px minmax(0,1fr) 52px;gap:8px}
+.stepper button,.seg button,.chips button,button.reset,.seatActs button,.padKeys button,.cardGrid button{border:1px solid var(--line);border-radius:10px;background:var(--field);font-weight:600;transition:border-color .15s}
+.stepper button{min-height:52px;font-size:24px}
+.seg button{min-height:52px;font-size:16px}
+.chips button{min-height:48px;border-radius:999px;font-size:15px;padding:8px 16px}
 .seg button:not(.on):hover,.chips button:not(.on):hover,button.reset:hover,.stepper button:hover{border-color:var(--accent)}
-input[type=number],.stat b,.readout{font-variant-numeric:tabular-nums}
-h2{color:color-mix(in srgb,var(--dim) 80%,var(--text))}
+.seg button.on,.chips button.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.seg button.on::before,.chips button.on::before{content:"✓ "}
+#unit,#profile{display:flex;gap:0;padding:4px;border:1px solid var(--line);border-radius:12px;background:var(--field)}
+#unit button,#profile button{flex:1;border:0;background:transparent;border-radius:8px;min-height:44px}
+#unit button.on,#profile button.on{background:var(--accent)}
+#facing{grid-template-columns:repeat(auto-fit,minmax(128px,1fr))}
+#facing button{white-space:normal;line-height:1.2;padding:8px 12px}
+input[type=checkbox]{appearance:none;-webkit-appearance:none;width:48px;height:28px;border-radius:14px;background:var(--line);position:relative;cursor:pointer;transition:background .15s}
+input[type=checkbox]::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:transform .15s}
+input[type=checkbox]:checked{background:var(--accent)}input[type=checkbox]:checked::after{transform:translateX(20px)}
+button.big{border-radius:10px;background:var(--accent);color:var(--on-accent);box-shadow:0 1px 0 #ffffff30 inset,0 6px 16px -8px var(--accent);min-height:56px}
+button.reset{min-height:56px;border-radius:10px}
+.slot{border-radius:8px}
+#primary,#result{border-radius:12px}
+#primary .pHead{font-size:48px;letter-spacing:-.03em}
+#headline{font-size:32px}
+.stat b,.evRow b,.readout,.padValue{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.stat{border-radius:10px}
+.evRow{border-radius:10px;border:1px solid var(--line)}
+.evRow.best{border-color:var(--good)}
+.seatMap{border-color:#1f2a44}
+button:focus-visible,input:focus-visible,summary:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+footer a{color:var(--accent)}
+@media(min-width:900px){
+ main{display:grid;grid-template-columns:minmax(0,1fr) 440px;align-items:start}
+ main>*{grid-column:1}
+ #duo{grid-column:2;grid-row:1/span 40;position:sticky;top:80px;grid-template-columns:1fr;width:auto;margin-left:0}
+}
+@media(max-width:560px){main{padding:16px 12px}.titlebar{padding:4px 12px}.botStamp{padding:8px 12px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+body{padding:0 24px 24px 104px;background:var(--bg)}
+.rail{position:fixed;left:16px;top:16px;bottom:16px;z-index:30;width:64px;display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px 0;background:var(--card);border:1px solid var(--line);border-radius:32px}
+.rail .logo{display:grid;place-items:center;width:40px;height:40px;margin-bottom:24px;font-size:24px}
+.rail a{position:relative;display:grid;place-items:center;width:44px;height:44px;border-radius:14px;color:var(--dim);transition:background .15s,color .15s}
+.rail a svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.rail a:hover{background:var(--sheet);color:var(--text)}
+.rail a.on{background:#fff;color:#0a0a0b}
+.rail a::after{content:attr(aria-label);position:absolute;left:56px;padding:4px 12px;border-radius:8px;background:var(--text);color:#0a0a0b;font-size:13px;font-weight:600;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .15s}
+.rail a:hover::after,.rail a:focus-visible::after{opacity:1}
+.rail .grow{flex:1}
+.titlebar{position:static;background:none;border:0;backdrop-filter:none;padding:24px 0 0;max-width:1180px;margin:0 auto}
+.titlebar h1{font-size:36px;font-weight:500;letter-spacing:-.02em}
+.titlebar h1 span{width:44px;height:44px;border-radius:14px;background:#fff;color:#0a0a0b;font-size:22px}
+.titlebar .btn{border-radius:999px}
+main{padding:24px 0 24px;margin:0 auto}
+section{border-radius:24px;background:var(--card);box-shadow:none;padding:24px}
+section>h2:first-child{margin:-24px -24px 20px;padding:16px 24px;background:none;border-bottom:1px solid var(--line);font-size:13px;letter-spacing:.08em;border-radius:0}
+#primary,#result{border-radius:24px}
+#primary .pHead{font-size:56px;font-weight:700}
+input[type=number]{border-radius:14px;background:var(--field)}
+.seg button,.chips button,button.reset,.stepper button,.seatActs button{border-radius:14px}
+#position{display:flex;flex-wrap:wrap;gap:8px}#position button{flex:1 1 30%;border-radius:999px}
+#unit,#profile{border-radius:999px;padding:4px}#unit button,#profile button{border-radius:999px}
+#facing button{border-radius:999px}
+.seg button.on,.chips button.on,.seatActs button.on{background:#fff;border-color:#fff;color:#0a0a0b}
+button.big{background:#fff;color:#0a0a0b;border-radius:999px;box-shadow:none}
+button.reset{border-radius:999px}
+input[type=checkbox]:checked{background:var(--good)}
+.botStamp{left:96px;border-radius:0}
+.botStamp::before{background:var(--good)}
+@media(max-width:720px){body{padding:0 12px 96px}.rail{top:auto;left:12px;right:12px;bottom:12px;width:auto;flex-direction:row;justify-content:space-around;padding:8px;border-radius:28px}.rail .logo,.rail .grow,.rail a::after{display:none}.botStamp{position:static;border:1px solid var(--line);border-radius:12px;white-space:normal;margin-top:12px}.titlebar h1{font-size:26px}.titlebar .btn{display:none}#primary .pHead{font-size:44px}}
 </style>
 </head>
 <body>
+<aside class="rail" id="rail"><span class="logo" aria-hidden="true">♠</span><a href="#secHand" aria-label="Cards" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="9" height="13" rx="2"/><path d="M15 7l5 1.5-3 11-4-1"/></svg></a><a href="#secSeat" aria-label="Seat"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-4 3-6 7-6s7 2 7 6"/></svg></a><a href="#secTable" aria-label="Table"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg></a><a href="#trainedSec" aria-label="Trained bot"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01"/></svg></a><span class="grow"></span><a href="../../dashboard/" aria-label="Training dashboard"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20V10M12 20V4M18 20v-7"/></svg></a></aside>
+<header class="titlebar"><h1><span>♠</span> Hold'em Table Advisor</h1><a class="btn" href="../../dashboard/">Training dashboard</a></header>
 <main>
-  <h1><span>♠</span> Hold'em Table Advisor</h1>
   <div id="tbStamp" class="botStamp" data-time="/*BOT_TIME*/" data-iterations="/*BOT_ITERATIONS*/"></div>
 
   <div id="duo">
@@ -170,7 +247,7 @@ h2{color:color-mix(in srgb,var(--dim) 80%,var(--text))}
   </div>
   <div id="hint">Scan a screenshot to enter your cards.</div>
 
-  <section>
+  <section id="secHand">
     <h2>Your hand</h2>
     <div class="slots" id="holeSlots"></div>
     <h2 style="margin-top:12px">Board</h2>
@@ -188,7 +265,7 @@ h2{color:color-mix(in srgb,var(--dim) 80%,var(--text))}
     <div class="tbNote" id="seatsNote">Tap a player to say what they did. Guessed from the screenshot: no card backs means folded, chips in front mean a bet or call. A name picture is shown because the names themselves are not read.<b id="seatsFolded"></b></div>
   </section>
 
-  <section>
+  <section id="secSeat">
     <h2>Your seat <span id="posHint"></span></h2>
     <div class="seg" id="position"></div>
   </section>
@@ -218,7 +295,7 @@ h2{color:color-mix(in srgb,var(--dim) 80%,var(--text))}
 
 
 
-  <section>
+  <section id="secTable">
     <h2>Table</h2>
     <div class="grid">
       <label class="wide">Players dealt in<input id="players" type="number" inputmode="none" min="2" max="10" data-step="1"></label>

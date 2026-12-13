@@ -735,13 +735,69 @@ dl.words div{margin:0}dl.words dt{font-weight:700;margin-bottom:2px}dl.words dd{
 .archive{font-size:13.5px}.archive section{background:none;border:0;padding:0;margin:14px 0}
 .archive .tiles .tile{box-shadow:none}
 #tip{position:fixed;display:none;pointer-events:none;background:var(--ink);color:var(--bg);padding:6px 9px;border-radius:6px;font-size:13px;max-width:320px;z-index:9}
-/* restyle */
-h2.group{font-size:15px;letter-spacing:.02em;color:var(--ink);margin:36px 0 14px;padding-left:10px;border-left:3px solid var(--good)}
-h2.group+p{margin:0 0 14px;color:var(--muted)}
-.card{transition:box-shadow .15s,border-color .15s}.card:hover{border-color:color-mix(in srgb,var(--good) 40%,var(--grid))}
-.score .num,.headline .big{letter-spacing:-.02em}
-.headline{backdrop-filter:blur(2px)}
-a:focus-visible,summary:focus-visible{outline:3px solid var(--c0);outline-offset:2px;border-radius:4px}
+/* design system: near-black, icon rail, large rounded cards, pill controls; Fira Sans / Fira Code (system fallbacks), 8px scale */
+:root,:root[data-theme]{color-scheme:dark;--sans:"Fira Sans",-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang HK","Noto Sans HK","Microsoft JhengHei",sans-serif;--mono:"Fira Code",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--bg:#070708;--card:#0f0f12;--soft:#17171b;--ink:#f5f5f7;--muted:#9a9aa6;--grid:#232328;--good:#5be3a0;--bad:#ff9466;--even:#9a9aa6;--c0:#8fb1ff;--c1:#ff9466;--c2:#5eead4;--c3:#c4a1f5;--line:#8fb1ff;--accent:#8fb1ff;--felt:#0f0f12;--felt2:#0f0f12;--chalk:#f5f5f7;--shadow:none;--r:24px;--r-s:12px}
+@media (prefers-color-scheme:light){:root:not([data-theme=dark]){color-scheme:dark}}
+body{margin:0;padding:0 24px 24px 104px;background:var(--bg);color:var(--ink);font:15px/1.6 var(--sans)}
+.rail{position:fixed;left:16px;top:16px;bottom:16px;z-index:30;width:64px;display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px 0;background:var(--card);border:1px solid var(--grid);border-radius:32px}
+.rail .logo{display:grid;place-items:center;width:40px;height:40px;margin-bottom:24px;font-size:24px;color:var(--ink)}
+.rail a{position:relative;display:grid;place-items:center;width:44px;height:44px;border-radius:14px;color:var(--muted);transition:background .15s,color .15s}
+.rail a svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;margin:0}
+.rail a:hover{background:var(--soft);color:var(--ink)}
+.rail a.on{background:#fff;color:#0a0a0b}
+.rail a::after{content:attr(aria-label);position:absolute;left:56px;padding:4px 12px;border-radius:8px;background:var(--ink);color:#0a0a0b;font-size:13px;font-weight:600;white-space:nowrap;opacity:0;pointer-events:none;transform:translateX(-4px);transition:opacity .15s,transform .15s}
+.rail a:hover::after,.rail a:focus-visible::after{opacity:1;transform:none}
+.rail .grow{flex:1}
+header.top{background:none;color:var(--ink);padding:32px 0 0}
+header.top>div{max-width:1200px;margin:0 auto;padding:0}
+header.top h1{font-size:40px;line-height:1.15;font-weight:500;letter-spacing:-.02em;margin:0 0 8px}
+.lead{font-size:16px;color:var(--muted);margin:0 0 32px;max-width:720px}
+.heads{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
+.headline{background:var(--card);border:1px solid var(--grid);border-radius:var(--r);padding:28px 32px}
+.headline .t{font-size:14px;color:var(--muted)}
+.headline .big{font-size:64px;font-weight:700;line-height:1.05;letter-spacing:-.03em;margin:12px 0 8px;color:var(--ink)}
+.headline .big small{font-size:15px;font-weight:500;color:var(--muted);opacity:1;margin-left:8px;letter-spacing:0}
+.headline .w{display:inline-block;font-size:13px;font-weight:600;padding:4px 12px;border-radius:999px;background:color-mix(in srgb,var(--good) 16%,transparent);color:var(--good)}
+.stamp{color:var(--muted);opacity:1;font-size:13px;margin:24px 0 0}.stamp a{color:var(--c0)}
+main{max-width:1200px;margin:0 auto;padding:0 0 64px}
+a{color:var(--c0)}
+h2.group{font-size:24px;font-weight:500;letter-spacing:-.01em;color:var(--ink);margin:56px 0 16px;display:block;padding:0;border:0}
+h2.group::after{content:none}
+h2.group+p{margin:0 0 16px;color:var(--muted)}
+i[id]{display:block;scroll-margin-top:16px}
+.card,details.big,.tile{background:var(--card);border:1px solid var(--grid);border-radius:var(--r);box-shadow:none}
+.card{padding:28px 32px;margin-bottom:16px}
+.runs{display:grid;grid-template-columns:repeat(auto-fit,minmax(460px,1fr));gap:16px}
+.head h3{font-size:24px;font-weight:500;letter-spacing:-.01em}
+.pill{font-size:12px;font-weight:600;padding:4px 12px;border-radius:999px;background:var(--soft);color:var(--muted)}
+.pill.live{background:color-mix(in srgb,var(--good) 16%,transparent);color:var(--good)}
+.pill.off{background:color-mix(in srgb,var(--bad) 16%,transparent);color:var(--bad)}
+.score{background:var(--soft);border:1px solid var(--grid);border-radius:var(--r-s);padding:16px 20px}
+.score .who{font-size:13px;color:var(--muted)}
+.score .num{font-size:40px;font-weight:700;letter-spacing:-.03em}
+.score .say{display:inline-block;font-size:12px;font-weight:600;padding:2px 12px;border-radius:999px;background:var(--card);margin-top:8px}
+.score .say.good{background:color-mix(in srgb,var(--good) 16%,transparent)}.score .say.bad{background:color-mix(in srgb,var(--bad) 16%,transparent)}
+.ref{border-top:1px solid var(--grid)}.ref .score{padding:12px 16px}.ref .score .num{font-size:24px}
+.checks li{padding:8px 0;border-bottom:1px solid var(--grid)}.checks li:last-child{border:0}
+svg{margin-top:16px}svg text{font-family:var(--mono);font-size:10.5px}
+polyline{stroke-width:2.5}
+details>summary{color:var(--c0);min-height:40px;display:flex;align-items:center;font-weight:600}
+details.big{padding:12px 32px}details.big>summary{color:var(--ink);font-size:16px}
+table{font-size:14px}th{font-size:12px;font-weight:600;color:var(--muted)}
+th,td{padding:14px 12px;border-bottom:1px solid var(--grid)}
+.n,table td{font-variant-numeric:tabular-nums}
+.bt{border-radius:var(--r);background:var(--card)}
+table.bots thead th{background:var(--soft);color:var(--muted)}
+table.bots th:first-child,table.bots td:first-child{background:var(--card)}
+table.bots tr.ai td{background:#1a1a20}
+table.bots tr.ai td:first-child{box-shadow:inset 3px 0 0 var(--c0),1px 0 0 var(--grid)}
+.aitag{background:#fff;color:#0a0a0b}
+.v{border-radius:999px}
+.tiles{gap:16px}.tile{padding:20px 24px}.tile strong{font-size:28px;font-weight:700}
+.bar,.bar i{border-radius:999px}
+.warn{border-radius:var(--r-s)}
+:focus-visible{outline:2px solid var(--c0);outline-offset:2px;border-radius:8px}
+@media (max-width:720px){body{padding:0 12px 88px}.rail{top:auto;left:12px;right:12px;bottom:12px;width:auto;flex-direction:row;justify-content:space-around;padding:8px;border-radius:24px}.rail .logo,.rail .grow{display:none}.rail a::after{display:none}header.top h1{font-size:30px}.headline .big{font-size:48px}.runs{grid-template-columns:1fr}.card{padding:20px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 """
 
@@ -978,7 +1034,7 @@ def run_card(run: dict, now: float) -> str:
         done.append(f"學識 {latest['spots_overridden']:,} 個情況")
     how = (f'<details><summary>呢枱點樣訓練？</summary><p class="plain">AI 喺 {players} 人枱學打，每隔大約一個鐘出一個新版本再評分。'
            f'{settings}{start}</p>' + (f'<p class="meta">{" · ".join(done)}</p>' if done else "") + "</details>")
-    return (f'<div class="card"><div class="head"><h3>{ZH_TABLE.get(players, f"{players} 人枱")}</h3>{pill}</div>'
+    return (f'<div class="card" id="run-{players}"><div class="head"><h3>{ZH_TABLE.get(players, f"{players} 人枱")}</h3>{pill}</div>'
             f'<p class="sub">最新版本 <b>{html.escape(latest["label"])}</b>'
             + (f' · <b title="用最近幾個版本計，包埋評分時間">{rate_words(rate)}</b>' if rate else "")
             + f' · 呢輪由 {zh_when(first["at"])} 開始</p>'
@@ -1115,7 +1171,7 @@ def bots_section(tables: dict[int, list[dict]], bots_doc: dict | None) -> str:
         return ""
     when = (f'機械人嗰幾行喺 {zh_when(bots_doc["at"])} 用最新程式量度，每個打 {bots_doc.get("deals", 0):,} 局；程式一改就會自動重新量。'
             if isinstance(bots_doc, dict) and isinstance(bots_doc.get("at"), (int, float)) else "")
-    return ('<h2 class="group">每個 bot 點打？</h2>'
+    return ('<i id="bots"></i><h2 class="group">每個 bot 點打？</h2>'
             '<p class="plain">同撲克 app 一樣嘅數字：每個 bot 輪流坐每個位，其他位都係規則機械人。'
             '有顏色嘅數字即係超出真人好玩家嘅常見範圍，通常就係漏洞所在。'
             f'C-Bet、3-bet、WT、WSD 係「有機會做嗰陣做咗幾多次」。'
@@ -1226,7 +1282,7 @@ def replace_section(tables: dict[int, list[dict]]) -> str:
             cards.append(replace_card(n, tables[n][-1] if tables.get(n) else None))
         except Exception as exc:  # a half-written score must not stop the page
             print(f"replace checklist for {n} not shown: {exc!r}", file=sys.stderr)
-    return ('<h2 class="group">幾時可以取代 rules+EV？</h2>'
+    return ('<i id="goals"></i><h2 class="group">幾時可以取代 rules+EV？</h2>'
             '<p class="plain">AI 要喺 7、9、3 人枱全部過晒呢五項，先可以取代建議工具用緊嘅 rules+EV。'
             '每個新版本評完分都會自動再檢查。✓ 過關，✗ 未過，– 未量。</p>' + "".join(c for c in cards if c))
 
@@ -1280,18 +1336,18 @@ def static_page(data: dict, now: float) -> str:
     return ('<!doctype html><html lang="zh-Hant-HK"><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
             f"<title>撲克 AI 訓練進度</title><style>{PAGE_STYLE}</style>"
-            '<header class="top"><div><h1>撲克 AI 訓練進度</h1>'
+            '<aside class="rail" id="rail"><span class="logo" aria-hidden="true">♠</span><a href="#top" aria-label="概覽" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></a><a href="#run-9" aria-label="9 人枱"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></a><a href="#run-3" aria-label="3 人枱"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="6" r="3"/><circle cx="6" cy="17" r="3"/><circle cx="18" cy="17" r="3"/></svg></a><a href="#goals" aria-label="達標條件"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg></a><a href="#bots" aria-label="對手比較"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20V10M12 20V4M18 20v-7"/></svg></a><a href="#archive" aria-label="舊紀錄"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v4H3zM5 8v12h14V8M10 12h4"/></svg></a><span class="grow"></span><a href="../poker-advisor/dist/" aria-label="撲克建議工具"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7M8 7h9v9"/></svg></a></aside><script>document.getElementById("rail").addEventListener("click",e=>{const a=e.target.closest("a[href^='#']");if(a){document.querySelectorAll("#rail a").forEach(x=>x.classList.toggle("on",x===a))}})</script><header class="top" id="top"><div><h1>撲克 AI 訓練進度</h1>'
             '<p class="lead">我哋喺一部雲端電腦度訓練一個德州撲克 AI。佢大約每個鐘出一個新版本，'
             '再同幾種固定對手打幾千局嚟評分。大數字係最新版本對規則機械人嘅成績：正數即係贏，越大越好。</p>'
             f'<div class="heads">{"".join(headline(run) for _, run in current)}</div>'
             f'<p class="stamp">更新時間：{zh_when(now)} · 每 10 分鐘自動更新 · <a href="../poker-advisor/dist/">撲克建議工具</a></p>'
             '</div></header><main><p class="warn" id="stale" hidden></p>'
-            f'<h2 class="group">而家訓練緊</h2><div class="runs">{cards}</div>'
+            f'<i id="now"></i><h2 class="group">而家訓練緊</h2><div class="runs">{cards}</div>'
             + replace_section(tables)
             + bots_section(tables, data.get("bots"))
             + f'<details class="big"><summary>點睇啲數字？</summary><dl class="words">{words}</dl></details>'
-            + (f'<h2 class="group">訓練電腦</h2>{computer}' if computer else "")
-            + f'<h2 class="group">舊紀錄</h2><details class="big"><summary>已經停咗嘅訓練（{len(older) + 1} 項）</summary>{archive}</details>'
+            + (f'<i id="machines"></i><h2 class="group">訓練電腦</h2>{computer}' if computer else "")
+            + f'<i id="archive"></i><h2 class="group">舊紀錄</h2><details class="big"><summary>已經停咗嘅訓練（{len(older) + 1} 項）</summary>{archive}</details>'
             + "</main>" + PAGE_SCRIPT + STALE_SCRIPT)
 
 
