@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import html
 import json
+import math
 import os
 import re
 import subprocess
@@ -675,7 +676,7 @@ h2.group{font-size:13px;font-weight:700;letter-spacing:.08em;color:var(--muted);
 .ref{border-top:1px dashed var(--grid);margin:4px 0 10px;padding-top:8px}
 .ref .lbl{font-size:12.5px;color:var(--muted);margin:0 0 6px}
 .ref .scores{grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin:0}
-.ref .score{padding:6px 10px;opacity:.85}
+.ref .score{padding:6px 10px}
 .ref .score .num{font-size:18px}
 .good{color:var(--good)}.bad{color:var(--bad)}.even{color:var(--even)}
 .checks{list-style:none;padding:0;margin:10px 0 0}.checks li{margin:6px 0;line-height:1.5}
@@ -718,6 +719,8 @@ table.bots tr.sep td{position:static;background:var(--soft);box-shadow:none;colo
 .v{display:inline-block;padding:2px 6px 2px 8px;border-radius:7px;font-variant-numeric:tabular-nums}
 .v::after{content:"";display:inline-block;width:1.1em;text-align:right;font-size:11px}
 .v.hi{background:rgba(194,90,11,.15);color:var(--bad);font-weight:700}.v.hi::after{content:"▲"}
+:root[data-theme=light] .ai .v.hi{color:#991b1b}
+@media (prefers-color-scheme:light){:root[data-theme=system] .ai .v.hi{color:#991b1b}}
 .v.lo{background:rgba(42,120,214,.15);color:var(--c0);font-weight:700}.v.lo::after{content:"▼"}
 .v.na{color:var(--muted)}
 .blegend{display:flex;gap:8px 16px;flex-wrap:wrap;align-items:center;font-size:12.5px;color:var(--muted);margin-top:10px}
@@ -735,6 +738,117 @@ dl.words div{margin:0}dl.words dt{font-weight:700;margin-bottom:2px}dl.words dd{
 .archive{font-size:13.5px}.archive section{background:none;border:0;padding:0;margin:14px 0}
 .archive .tiles .tile{box-shadow:none}
 #tip{position:fixed;display:none;pointer-events:none;background:var(--ink);color:var(--bg);padding:6px 9px;border-radius:6px;font-size:13px;max-width:320px;z-index:9}
+/* design system: near-black, icon rail, large rounded cards, pill controls; Fira Sans / Fira Code (system fallbacks), 8px scale */
+:root,:root[data-theme]{color-scheme:dark;--sans:"Fira Sans",-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang HK","Noto Sans HK","Microsoft JhengHei",sans-serif;--mono:"Fira Code",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--bg:#070708;--card:#0f0f12;--soft:#17171b;--ink:#f5f5f7;--muted:#9a9aa6;--grid:#232328;--good:#5be3a0;--bad:#ff9466;--even:#9a9aa6;--c0:#8fb1ff;--c1:#ff9466;--c2:#5eead4;--c3:#c4a1f5;--line:#8fb1ff;--accent:#8fb1ff;--felt:#0f0f12;--felt2:#0f0f12;--chalk:#f5f5f7;--shadow:none;--r:24px;--r-s:12px}
+@media (prefers-color-scheme:light){:root:not([data-theme=dark]){color-scheme:dark}}
+body{margin:0;padding:0 24px 24px 104px;background:var(--bg);color:var(--ink);font:15px/1.6 var(--sans)}
+.rail{position:fixed;left:16px;top:16px;bottom:16px;z-index:30;width:64px;display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px 0;background:var(--card);border:1px solid var(--grid);border-radius:32px}
+.rail .logo{display:grid;place-items:center;width:40px;height:40px;margin-bottom:24px;font-size:24px;color:var(--ink)}
+.rail a{position:relative;display:grid;place-items:center;width:44px;height:44px;border-radius:14px;color:var(--muted);transition:background .15s,color .15s}
+.rail a svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;margin:0}
+.rail a:hover{background:var(--soft);color:var(--ink)}
+.rail a.on{background:var(--ink);color:var(--bg)}
+.rail a::after{content:attr(aria-label);position:absolute;left:56px;padding:4px 12px;border-radius:8px;background:var(--ink);color:var(--bg);font-size:13px;font-weight:600;white-space:nowrap;opacity:0;pointer-events:none;transform:translateX(-4px);transition:opacity .15s,transform .15s}
+.rail a:hover::after,.rail a:focus-visible::after{opacity:1;transform:none}
+.rail .grow{flex:1}
+header.top{background:none;color:var(--ink);padding:32px 0 0}
+header.top>div{max-width:1200px;margin:0 auto;padding:0}
+header.top h1{font-size:40px;line-height:1.15;font-weight:500;letter-spacing:-.02em;margin:0 0 8px}
+.lead{font-size:16px;color:var(--muted);margin:0 0 32px;max-width:720px}
+.heads{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
+.headline{background:var(--card);border:1px solid var(--grid);border-radius:var(--r);padding:28px 32px}
+.headline .t{font-size:14px;color:var(--muted)}
+.headline .big{font-size:64px;font-weight:700;line-height:1.05;letter-spacing:-.03em;margin:12px 0 8px;color:var(--ink)}
+.headline .big small{font-size:15px;font-weight:500;color:var(--muted);opacity:1;margin-left:8px;letter-spacing:0}
+.headline .w{display:inline-block;font-size:13px;font-weight:600;padding:4px 12px;border-radius:999px;background:color-mix(in srgb,var(--good) 16%,transparent);color:var(--good)}
+.stamp{color:var(--muted);opacity:1;font-size:13px;margin:24px 0 0}.stamp a{color:var(--c0)}
+main{max-width:1200px;margin:0 auto;padding:0 0 64px}
+a{color:var(--c0)}
+h2.group{font-size:24px;font-weight:500;letter-spacing:-.01em;color:var(--ink);margin:56px 0 16px;display:block;padding:0;border:0}
+h2.group::after{content:none}
+h2.group+p{margin:0 0 16px;color:var(--muted)}
+i[id]{display:block;scroll-margin-top:16px}
+.card,details.big,.tile{background:var(--card);border:1px solid var(--grid);border-radius:var(--r);box-shadow:none}
+.card{padding:28px 32px;margin-bottom:16px}
+.runs{display:grid;grid-template-columns:repeat(auto-fit,minmax(460px,1fr));gap:16px}
+.head h3{font-size:24px;font-weight:500;letter-spacing:-.01em}
+.pill{font-size:12px;font-weight:600;padding:4px 12px;border-radius:999px;background:var(--soft);color:var(--muted)}
+.pill.live{background:color-mix(in srgb,var(--good) 16%,transparent);color:var(--good)}
+.pill.off{background:color-mix(in srgb,var(--bad) 16%,transparent);color:var(--bad)}
+.score{background:var(--soft);border:1px solid var(--grid);border-radius:var(--r-s);padding:16px 20px}
+.score .who{font-size:13px;color:var(--muted)}
+.score .num{font-size:40px;font-weight:700;letter-spacing:-.03em}
+.score .say{display:inline-block;font-size:12px;font-weight:600;padding:2px 12px;border-radius:999px;background:var(--card);margin-top:8px}
+.score .say.good{background:color-mix(in srgb,var(--good) 16%,transparent)}.score .say.bad{background:color-mix(in srgb,var(--bad) 16%,transparent)}
+.ref{border-top:1px solid var(--grid)}.ref .score{padding:12px 16px}.ref .score .num{font-size:24px}
+.checks li{padding:8px 0;border-bottom:1px solid var(--grid)}.checks li:last-child{border:0}
+svg{margin-top:16px}svg text{font-family:var(--mono);font-size:10.5px}
+polyline{stroke-width:2.5}
+details>summary{color:var(--c0);min-height:40px;display:flex;align-items:center;font-weight:600}
+details.big{padding:12px 32px}details.big>summary{color:var(--ink);font-size:16px}
+table{font-size:14px}th{font-size:12px;font-weight:600;color:var(--muted)}
+th,td{padding:14px 12px;border-bottom:1px solid var(--grid)}
+.n,table td{font-variant-numeric:tabular-nums}
+.bt{border-radius:var(--r);background:var(--card)}
+table.bots thead th{background:var(--soft);color:var(--muted)}
+table.bots th:first-child,table.bots td:first-child{background:var(--card)}
+table.bots tr.ai td{background:color-mix(in srgb,var(--c0) 12%,var(--card))}
+table.bots tr.ai td:first-child{box-shadow:inset 3px 0 0 var(--c0),1px 0 0 var(--grid)}
+.aitag{background:var(--ink);color:var(--bg)}
+.v{border-radius:999px}
+.tiles{gap:16px}.tile{padding:20px 24px}.tile strong{font-size:28px;font-weight:700}
+.bar,.bar i{border-radius:999px}
+.warn{border-radius:var(--r-s)}
+:focus-visible{outline:2px solid var(--c0);outline-offset:2px;border-radius:8px}
+@media (max-width:720px){body{padding:0 12px 88px}.rail{top:auto;left:12px;right:12px;bottom:12px;width:auto;flex-direction:row;justify-content:space-around;padding:8px;border-radius:24px}.rail .logo,.rail .grow{display:none}.rail a::after{display:none}header.top h1{font-size:30px}.headline .big{font-size:48px}.runs{grid-template-columns:1fr}.card{padding:20px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* views */
+body[data-view="overview"] [data-views]:not([data-views~="overview"]){display:none}
+body[data-view="r9"] [data-views]:not([data-views~="r9"]){display:none}
+body[data-view="r3"] [data-views]:not([data-views~="r3"]){display:none}
+body[data-view="goals"] [data-views]:not([data-views~="goals"]){display:none}
+body[data-view="bots"] [data-views]:not([data-views~="bots"]){display:none}
+body[data-view="archive"] [data-views]:not([data-views~="archive"]){display:none}
+body[data-view="r9"] #run-3,body[data-view="r3"] #run-9{display:none}
+.rail button{border:0;background:none;padding:0;cursor:pointer;font:inherit;position:relative;display:grid;place-items:center;width:44px;height:44px;border-radius:14px;color:var(--muted);transition:background .15s,color .15s}
+.rail button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.rail button:hover{background:var(--soft);color:var(--ink)}.rail button[aria-current=page]{background:var(--ink);color:var(--bg)}
+.rail button::after{content:attr(aria-label);position:absolute;left:56px;padding:4px 12px;border-radius:8px;background:var(--ink);color:var(--bg);font-size:13px;font-weight:600;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .15s}
+.rail button:hover::after,.rail button:focus-visible::after{opacity:1}
+@media (max-width:720px){.rail button::after{display:none}}
+
+/* training card */
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:16px 0 24px}
+.facts>div{background:var(--soft);border:1px solid var(--grid);border-radius:16px;padding:12px 16px}
+.facts dt{font-size:12px;color:var(--muted);margin:0 0 4px}.facts dd{margin:0;font-size:14px;font-weight:600;line-height:1.4}
+.facts dd small{display:block;font-weight:400;color:var(--muted);font-size:12px}
+.scores{align-items:stretch}.score{display:flex;flex-direction:column}
+.score .num{display:flex;align-items:baseline;gap:4px;white-space:nowrap}.score .num small{font-size:13px;font-weight:500;color:var(--muted);margin:0}
+.score .pm{font-size:13px;color:var(--ink);margin-top:4px;white-space:nowrap}
+.score .hands{font-size:12px;color:var(--muted);margin-top:2px}
+.score .say{align-self:flex-start;margin-top:auto}.score .pm+.hands+.say{margin-top:12px}
+.ref{margin-top:24px;padding-top:24px}
+.ref .scores{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}
+.card .plain{margin:24px 0 8px;font-weight:600}
+figure.chartcard{margin:8px 0 16px;padding:20px;background:var(--soft);border:1px solid var(--grid);border-radius:20px}
+figure.chartcard figcaption{font-size:13px;font-weight:600;color:var(--muted)}
+figure.chartcard svg{margin-top:12px;max-height:340px}
+svg text{font-size:12px}
+svg .xl{font-size:12px;fill:var(--muted)}svg .val{font-size:14px;font-weight:700;fill:var(--ink)}
+svg .band{opacity:.14;stroke:none}svg .err{fill:none;stroke-width:1.5;opacity:.7}
+svg .latest{fill:none;stroke-width:2;opacity:.9}
+.card details:not(.big){margin:8px 0 0;background:var(--soft);border:1px solid var(--grid);border-radius:16px;padding:0 16px}
+.card details:not(.big)>summary{min-height:48px;justify-content:space-between;color:var(--ink);font-size:14px}
+.card details:not(.big)>summary::before{content:none}
+.card details:not(.big)>summary::after{content:"";width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);transition:transform .15s;margin-right:4px}
+.card details:not(.big)[open]>summary::after{transform:rotate(-135deg)}
+.card details:not(.big)[open]{padding-bottom:16px}
+.card .meta:last-child{margin-top:16px}
+:root[data-theme=light]{--bg:#f3f4f7;--card:#fff;--soft:#f1f3f7;--ink:#0f172a;--muted:#55607a;--grid:#dde1ea;--good:#116532;--bad:#b91c1c;--even:#55607a;--c0:#1d4ed8;--c1:#b45309;--c2:#0f766e;--c3:#7e22ce;--line:#1d4ed8;--accent:#1d4ed8;--felt:#fff;--felt2:#fff;--chalk:#0f172a;--shadow:0 1px 2px rgba(15,23,42,.06),0 8px 24px -12px rgba(15,23,42,.12);color-scheme:light}
+@media (prefers-color-scheme:light){:root[data-theme=system]{--bg:#f3f4f7;--card:#fff;--soft:#f1f3f7;--ink:#0f172a;--muted:#55607a;--grid:#dde1ea;--good:#116532;--bad:#b91c1c;--even:#55607a;--c0:#1d4ed8;--c1:#b45309;--c2:#0f766e;--c3:#7e22ce;--line:#1d4ed8;--accent:#1d4ed8;--felt:#fff;--felt2:#fff;--chalk:#0f172a;--shadow:0 1px 2px rgba(15,23,42,.06),0 8px 24px -12px rgba(15,23,42,.12);color-scheme:light}}
+.theme svg{display:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}.theme[data-t=system] .i-system,.theme[data-t=light] .i-light,.theme[data-t=dark] .i-dark{display:block}
+.rail .theme{border:0;background:none;padding:0;cursor:pointer;display:grid;place-items:center;width:44px;height:44px;border-radius:14px;color:var(--muted)}.rail .theme:hover{background:var(--soft);color:var(--ink)}.rail .theme svg{width:22px;height:22px}
 """
 
 PAGE_SCRIPT = """<div id="tip"></div><script>
@@ -827,7 +941,7 @@ def score_box(who: str, mean: float, se: float, hands: int) -> str:
     m = margin(mean, se)
     return (f'<div class="score"><div class="who">{who}</div>'
             f'<div class="num {kind}">{whole(mean)}<small>bb/100</small></div>'
-            f'<div class="pm">±{m:.0f}（{whole(mean - m)} 至 {whole(mean + m)}）· {hands:,} 局</div>'
+            f'<div class="pm">±{m:.0f}（{whole(mean - m)} 至 {whole(mean + m)}）</div><div class="hands">{hands:,} 局</div>'
             f'<div class="say {kind}">{words}</div></div>')
 
 
@@ -869,53 +983,70 @@ CHART_REFERENCE = (("counter_mean", "counter_se", "c0", "對識反擊嘅 TAG"), 
                    ("lag_mean", "lag_se", "c2", "對 LAG 機械人"), ("pool_mean", "pool_se", "c1", "對混合枱"))
 
 
-def run_chart(rows: list[dict], champion_label: str | None = None, lines: tuple = CHART_MAIN) -> str:
+def run_chart(rows: list[dict], champion_label: str | None = None, lines: tuple = CHART_MAIN,
+              title: str = "每個版本嘅分數（bb/100）") -> str:
     """Each version of one run on x; one line per score in ``lines`` that any version has (headline scores by default,
-    so the huge scripted-bot scores do not squash the rules + EV line)."""
+    so the huge scripted-bot scores do not squash the rules + EV line). Error range is a soft band with capped whiskers."""
     series = [s for s in lines if any(isinstance(r.get(s[0]), (int, float)) for r in rows)]
     points = [(r, key, se, c, name) for key, se, c, name in series for r in rows
               if isinstance(r.get(key), (int, float)) and isinstance(r.get(se), (int, float))]
     if not points:
         return ""
-    w, h, left, bottom = 640, 210, 46, 28
+    w, h, left, bottom = 640, 260, 52, 36
     lows = [r[k] - 1.96 * r[s] for r, k, s, _, _ in points] + [0.0]
     highs = [r[k] + 1.96 * r[s] for r, k, s, _, _ in points] + [0.0]
-    pad = (max(highs) - min(lows)) * 0.08 or 1
+    pad = (max(highs) - min(lows)) * 0.1 or 1
     y0, y1 = min(lows) - pad, max(highs) + pad
     at = lambda r: r.get("run_version", r.get("version", 0))  # noqa: E731
     v0, v1 = at(rows[0]), at(rows[-1])
     span = max(v1 - v0, 1)
 
     def x(v: float) -> float:
-        return left + 12 + (v - v0) / span * (w - left - 30) if v1 != v0 else (left + w) / 2
+        return left + 16 + (v - v0) / span * (w - left - 48) if v1 != v0 else (left + w) / 2
 
     def y(v: float) -> float:
-        return 8 + (y1 - v) / (y1 - y0) * (h - bottom - 8)
+        return 16 + (y1 - v) / (y1 - y0) * (h - bottom - 16)
 
-    zero, right = y(0), w - 10
+    zero, right = y(0), w - 12
+    step = max(10 ** math.floor(math.log10((y1 - y0) / 4 or 1)), 1)
+    step *= next(m for m in (1, 2, 2.5, 5, 10) if (y1 - y0) / (step * m) <= 5)
+    ticks, t = [], math.ceil(y0 / step) * step
+    while t <= y1:
+        ticks.append(t)
+        t += step
     grid = "".join(f'<line class="grid" x1="{left}" x2="{right}" y1="{y(v):.1f}" y2="{y(v):.1f}"/>'
                    f'<text x="{left - 8}" y="{y(v) + 4:.1f}" text-anchor="end">{v:+.0f}</text>'
-                   for v in (y0 + pad, y1 - pad) if abs(y(v) - zero) > 14)
+                   for v in ticks if abs(y(v) - zero) > 12)
     grid += (f'<line class="zero" x1="{left}" x2="{right}" y1="{zero:.1f}" y2="{zero:.1f}"/>'
              f'<text x="{left - 8}" y="{zero + 4:.1f}" text-anchor="end">0</text>')
     marks = ""
     for key, se, c, name in series:
         mine = [r for r in rows if isinstance(r.get(key), (int, float)) and isinstance(r.get(se), (int, float))]
         if len(mine) > 1:
+            upper = [f"{x(at(r)):.1f},{y(r[key] + 1.96 * r[se]):.1f}" for r in mine]
+            lower = [f"{x(at(r)):.1f},{y(r[key] - 1.96 * r[se]):.1f}" for r in reversed(mine)]
+            marks += f'<polygon class="band" points="{" ".join(upper + lower)}" style="fill:var(--{c})"/>'
             marks += f'<polyline points="{" ".join(f"{x(at(r)):.1f},{y(r[key]):.1f}" for r in mine)}" style="stroke:var(--{c})"/>'
         for r in mine:
             px, m = x(at(r)), 1.96 * r[se]
             crown = "（冠軍）" if champion_label and r.get("label") == champion_label else ""
             tip = f"{r.get('label', '')}{crown} {name}：{r[key]:+.1f} ± {m:.1f} bb/100 · {zh_when(r['at'])}"
-            marks += (f'<line class="err" style="stroke:var(--{c})" x1="{px:.1f}" x2="{px:.1f}" '
-                      f'y1="{y(r[key] - m):.1f}" y2="{y(r[key] + m):.1f}"/>'
+            lo, hi = y(r[key] - m), y(r[key] + m)
+            marks += (f'<path class="err" style="stroke:var(--{c})" d="M{px - 4:.1f} {hi:.1f}H{px + 4:.1f}M{px:.1f} {hi:.1f}V{lo:.1f}'
+                      f'M{px - 4:.1f} {lo:.1f}H{px + 4:.1f}"/>'
                       f'<circle class="end" style="fill:var(--{c})" cx="{px:.1f}" cy="{y(r[key]):.1f}"><title>{html.escape(tip)}</title></circle>')
+        last = mine[-1]
+        lx, ly = x(at(last)), y(last[key])
+        marks += (f'<circle class="latest" style="stroke:var(--{c})" cx="{lx:.1f}" cy="{ly:.1f}" r="9"/>'
+                  f'<text class="val" x="{lx:.1f}" y="{ly - 16:.1f}" text-anchor="{"end" if lx > w - 60 else "middle"}">{last[key]:+.0f}</text>')
     name = lambda r: r.get("label", f"v{r.get('version', 0)}").rsplit("-", 1)[-1]  # noqa: E731
-    axis = (f'<text x="{x(v0):.1f}" y="{h - 8}" text-anchor="{"start" if v1 != v0 else "middle"}">{html.escape(name(rows[0]))}</text>'
-            + (f'<text x="{x(v1):.1f}" y="{h - 8}" text-anchor="end">{html.escape(name(rows[-1]))}</text>' if v1 != v0 else ""))
+    skip = max(1, math.ceil(len(rows) / 10))  # at most about ten version labels
+    axis = "".join(f'<text class="xl" x="{x(at(r)):.1f}" y="{h - 10}" text-anchor="middle">{html.escape(name(r))}</text>'
+                   for i, r in enumerate(rows) if i % skip == 0 or i == len(rows) - 1)
     legend = "".join(f'<span><i class="key {c}"></i>{n}</span>' for _, _, c, n in series)
-    return (f'<svg viewBox="0 0 {w} {h}" role="img" aria-label="每個版本嘅分數">{grid}{marks}{axis}</svg>'
-            f'<div class="legend">{legend}<span>直線 = 誤差範圍 · 虛線 = 0（打和）</span></div>')
+    return (f'<figure class="chartcard"><figcaption>{title}</figcaption>'
+            f'<svg viewBox="0 0 {w} {h}" role="img" aria-label="每個版本嘅分數">{grid}{marks}{axis}</svg>'
+            f'<div class="legend">{legend}<span>陰影同短橫線 = 誤差範圍 · 虛線 = 0（打和）</span></div></figure>')
 
 
 def reference_chart(rows: list[dict], champion_label: str | None = None) -> str:
@@ -946,6 +1077,12 @@ def collect_runs(histories: list[tuple[str, list[dict] | None]]) -> dict[int, li
     return tables
 
 
+def _when_lines(ts: float) -> str:
+    """zh_when split over two lines: Paris, then Singapore."""
+    paris, _, sg = zh_when(ts).partition(" · ")
+    return f"{paris}<small>{sg}</small>" if sg else paris
+
+
 def run_card(run: dict, now: float) -> str:
     """The newest run of one table: is it training, its latest scores, a chart of its versions, and the details."""
     rows, first, latest = run["rows"], run["rows"][0], run["rows"][-1]
@@ -970,10 +1107,10 @@ def run_card(run: dict, now: float) -> str:
         done.append(f"學識 {latest['spots_overridden']:,} 個情況")
     how = (f'<details><summary>呢枱點樣訓練？</summary><p class="plain">AI 喺 {players} 人枱學打，每隔大約一個鐘出一個新版本再評分。'
            f'{settings}{start}</p>' + (f'<p class="meta">{" · ".join(done)}</p>' if done else "") + "</details>")
-    return (f'<div class="card"><div class="head"><h3>{ZH_TABLE.get(players, f"{players} 人枱")}</h3>{pill}</div>'
-            f'<p class="sub">最新版本 <b>{html.escape(latest["label"])}</b>'
-            + (f' · <b title="用最近幾個版本計，包埋評分時間">{rate_words(rate)}</b>' if rate else "")
-            + f' · 呢輪由 {zh_when(first["at"])} 開始</p>'
+    return (f'<div class="card" id="run-{players}"><div class="head"><h3>{ZH_TABLE.get(players, f"{players} 人枱")}</h3>{pill}</div>'
+            f'<dl class="facts"><div><dt>最新版本</dt><dd><b>{html.escape(latest["label"])}</b></dd></div>'
+            + (f'<div title="用最近幾個版本計，包埋評分時間"><dt>訓練速度</dt><dd>{rate_words(rate)}</dd></div>' if rate else "")
+            + f'<div><dt>呢輪開始</dt><dd>{_when_lines(first["at"])}</dd></div></dl>'
             f'{score_boxes(latest)}{crown}{run_chart(rows, champ)}{reference_chart(rows, champ)}{how}'
             f'<p class="meta">最後評分：{zh_when(latest["at"])}（{zh_ago(age)}）</p></div>')
 
@@ -1107,7 +1244,7 @@ def bots_section(tables: dict[int, list[dict]], bots_doc: dict | None) -> str:
         return ""
     when = (f'機械人嗰幾行喺 {zh_when(bots_doc["at"])} 用最新程式量度，每個打 {bots_doc.get("deals", 0):,} 局；程式一改就會自動重新量。'
             if isinstance(bots_doc, dict) and isinstance(bots_doc.get("at"), (int, float)) else "")
-    return ('<h2 class="group">每個 bot 點打？</h2>'
+    return ('</div><div data-views="bots"><i id="bots"></i><h2 class="group">每個 bot 點打？</h2>'
             '<p class="plain">同撲克 app 一樣嘅數字：每個 bot 輪流坐每個位，其他位都係規則機械人。'
             '有顏色嘅數字即係超出真人好玩家嘅常見範圍，通常就係漏洞所在。'
             f'C-Bet、3-bet、WT、WSD 係「有機會做嗰陣做咗幾多次」。'
@@ -1218,7 +1355,7 @@ def replace_section(tables: dict[int, list[dict]]) -> str:
             cards.append(replace_card(n, tables[n][-1] if tables.get(n) else None))
         except Exception as exc:  # a half-written score must not stop the page
             print(f"replace checklist for {n} not shown: {exc!r}", file=sys.stderr)
-    return ('<h2 class="group">幾時可以取代 rules+EV？</h2>'
+    return ('</div><div data-views="goals"><i id="goals"></i><h2 class="group">幾時可以取代 rules+EV？</h2>'
             '<p class="plain">AI 要喺 7、9、3 人枱全部過晒呢五項，先可以取代建議工具用緊嘅 rules+EV。'
             '每個新版本評完分都會自動再檢查。✓ 過關，✗ 未過，– 未量。</p>' + "".join(c for c in cards if c))
 
@@ -1271,20 +1408,21 @@ def static_page(data: dict, now: float) -> str:
                f'<details><summary>邊部電腦貢獻咗訓練</summary><div class="archive">{machines}</div></details></div>')
     return ('<!doctype html><html lang="zh-Hant-HK"><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
+            '<script>try{var t=localStorage.getItem("theme");document.documentElement.dataset.theme=t==="light"||t==="dark"?t:"system"}catch(e){document.documentElement.dataset.theme="system"}</script>'
             f"<title>撲克 AI 訓練進度</title><style>{PAGE_STYLE}</style>"
-            '<header class="top"><div><h1>撲克 AI 訓練進度</h1>'
+            '<nav class="rail" id="rail" aria-label="導覽"><span class="logo" aria-hidden="true">♠</span><button type="button" data-view="overview" aria-label="概覽" title="概覽"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></button><button type="button" data-view="r9" aria-label="9 人枱" title="9 人枱"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></button><button type="button" data-view="r3" aria-label="3 人枱" title="3 人枱"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="6" r="3"/><circle cx="6" cy="17" r="3"/><circle cx="18" cy="17" r="3"/></svg></button><button type="button" data-view="goals" aria-label="達標條件" title="達標條件"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg></button><button type="button" data-view="bots" aria-label="對手比較" title="對手比較"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20V10M12 20V4M18 20v-7"/></svg></button><button type="button" data-view="archive" aria-label="電腦與舊紀錄" title="電腦與舊紀錄"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v4H3zM5 8v12h14V8M10 12h4"/></svg></button><span class="grow"></span><a href="../poker-advisor/dist/" aria-label="撲克建議工具"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7M8 7h9v9"/></svg></a><button type="button" class="theme" id="themeBtn" aria-label="Theme: system" data-t="system"><svg class="i-system" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><svg class="i-light" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="i-dark" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button></nav><script>(function(){let v="overview";try{v=localStorage.getItem("dashView")||v}catch(e){}if(!Array.prototype.some.call(document.querySelectorAll("#rail [data-view]"),function(b){return b.dataset.view===v}))v="overview";function set(x){document.body.dataset.view=x;document.querySelectorAll("#rail [data-view]").forEach(function(b){if(b.dataset.view===x)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});try{localStorage.setItem("dashView",x)}catch(e){}}document.getElementById("rail").addEventListener("click",function(e){const b=e.target.closest("[data-view]");if(b){set(b.dataset.view);scrollTo(0,0)}});set(v)})()</script><script>(function(){var K="theme",O=["system","light","dark"],N={theme:"佈景主題",next:"撳一下轉做",system:"跟隨系統",light:"淺色",dark:"深色"},b=document.getElementById("themeBtn");function cur(){try{var t=localStorage.getItem(K);return O.indexOf(t)<0?"system":t}catch(e){return "system"}}function show(t){document.documentElement.dataset.theme=t;b.dataset.t=t;b.setAttribute("aria-label",N.theme+": "+N[t]);b.title=b.getAttribute("aria-label")+" ("+N.next+" "+N[O[(O.indexOf(t)+1)%3]]+")"}b.addEventListener("click",function(){var t=O[(O.indexOf(cur())+1)%3];try{localStorage.setItem(K,t)}catch(e){}show(t)});show(cur())})()</script><header class="top" id="top" data-views="overview"><div><h1>撲克 AI 訓練進度</h1>'
             '<p class="lead">我哋喺一部雲端電腦度訓練一個德州撲克 AI。佢大約每個鐘出一個新版本，'
             '再同幾種固定對手打幾千局嚟評分。大數字係最新版本對規則機械人嘅成績：正數即係贏，越大越好。</p>'
             f'<div class="heads">{"".join(headline(run) for _, run in current)}</div>'
             f'<p class="stamp">更新時間：{zh_when(now)} · 每 10 分鐘自動更新 · <a href="../poker-advisor/dist/">撲克建議工具</a></p>'
             '</div></header><main><p class="warn" id="stale" hidden></p>'
-            f'<h2 class="group">而家訓練緊</h2><div class="runs">{cards}</div>'
+            f'<div data-views="overview r9 r3"><i id="now"></i><h2 class="group">而家訓練緊</h2><div class="runs">{cards}</div>'
             + replace_section(tables)
             + bots_section(tables, data.get("bots"))
-            + f'<details class="big"><summary>點睇啲數字？</summary><dl class="words">{words}</dl></details>'
-            + (f'<h2 class="group">訓練電腦</h2>{computer}' if computer else "")
-            + f'<h2 class="group">舊紀錄</h2><details class="big"><summary>已經停咗嘅訓練（{len(older) + 1} 項）</summary>{archive}</details>'
-            + "</main>" + PAGE_SCRIPT + STALE_SCRIPT)
+            + f'<details class="big"><summary>點睇啲數字？</summary><dl class="words">{words}</dl></details></div><div data-views="archive">'
+            + (f'<i id="machines"></i><h2 class="group">訓練電腦</h2>{computer}' if computer else "")
+            + f'<i id="archive"></i><h2 class="group">舊紀錄</h2><details class="big"><summary>已經停咗嘅訓練（{len(older) + 1} 項）</summary>{archive}</details>'
+            + "</div></main>" + PAGE_SCRIPT + STALE_SCRIPT)
 
 
 def fetch_static() -> dict:
