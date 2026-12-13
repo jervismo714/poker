@@ -96,7 +96,9 @@ async function runLive(opts) {
   let broadcast = () => {};
   const analyzer = new Analyzer({position: opts.position, profile: opts.profile, bb: opts.bb},
     {bot: makeBot(opts), profiler: makeProfiler(opts), ocr: opts.noNameOcr ? null : recognizeName, onNames: () => broadcast(analyzer.refreshNames())});
-  const started = await startServer(analyzer, opts.port).catch((err) => {
+  let logFile = null;
+  const reviewText = () => { try { return fs.readFileSync(logFile, 'utf8'); } catch { return ''; } };
+  const started = await startServer(analyzer, opts.port, reviewText).catch((err) => {
     throw new Error(err.code === 'EADDRINUSE' ? `Port ${opts.port} is busy (is another mirror-advisor running?). Use --port.` : err.message);
   });
   const {url} = started;
@@ -104,6 +106,7 @@ async function runLive(opts) {
   console.log(`Overlay: ${url}`);
   if (!opts.noSessionLog) {
     const {file, recorder} = attachRecorder(analyzer, {dir: opts.sessionDir || defaultDir()});
+    logFile = file;
     onShutdown(() => recorder.flush());
     console.log(`Session log (for review after play): ${file}`);
   }

@@ -4,9 +4,10 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 
+const {reviewSession} = require('../../session-review/review.js');
 const PAGE = fs.readFileSync(path.join(__dirname, '..', 'ui.html'));
 
-function startServer(analyzer, port) {
+function startServer(analyzer, port, reviewText = () => '') {
   const clients = new Set();
   const origins = new Set([`http://127.0.0.1:${port}`, `http://localhost:${port}`]);
   const send = (res, state) => res.write(`data: ${JSON.stringify({state, settings: analyzer.settings, frameAt: analyzer.frameAt || null, now: Date.now()})}\n\n`);
@@ -20,6 +21,12 @@ function startServer(analyzer, port) {
       res.writeHead(200, {'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store'});
       return res.end(PAGE);
     }
+    if (req.method === 'GET' && req.url === '/review') {
+      res.writeHead(200, {'content-type': 'application/json', 'cache-control': 'no-store'});
+      const {summary, hands} = reviewSession(reviewText(), 'live');
+      const row = ({n, hole, position, net, reached}) => ({n, hole, position, net, reached});
+      return res.end(JSON.stringify({summary: {...summary, biggestWins: summary.biggestWins.map(row), biggestLosses: summary.biggestLosses.map(row), showdownLosses: undefined, differs: summary.differs.length, byPosition: summary.byPosition}, recent: hands.slice(-15).reverse().map(row)}));
+    }
     if (req.method === 'GET' && req.url === '/events') {
       res.writeHead(200, {'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive'});
       clients.add(res);
@@ -30,6 +37,7 @@ function startServer(analyzer, port) {
       '/config': (b) => analyzer.configure(b),
       '/seat': (b) => analyzer.setOpponent(b.n, b.action),
       '/nickname': (b) => analyzer.setNickname(b.n, b.name),
+      '/stats': (b) => analyzer.setStats(b.n, {vpip: b.vpip, pfr: b.pfr}),
       '/card': (b) => analyzer.setCard(b.zone, b.i, b.card),
       '/wipe': () => analyzer.wipeProfiles(),
     };
