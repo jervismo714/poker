@@ -33,3 +33,14 @@ test('mirror advisor: the JS-filled panels are in the page whichever view is ope
     assert.ok(html.includes(`id="${id}"`), `#${id} kept`);
   }
 });
+
+for (const [name, file] of Object.entries(PAGES)) {
+  test(`${name}: theme toggle is a rail button, saved, and applied before first paint`, () => {
+    const html = fs.readFileSync(file, 'utf8');
+    assert.match(html, /<button[^>]*id="themeBtn"[^>]*aria-pressed=/);
+    assert.ok(html.indexOf('dataset.theme') < html.indexOf('<style>') + 1 || html.indexOf('dataset.theme=') < html.indexOf('<style>'), 'head script runs before the styles');
+    assert.match(html, /:root\[data-theme=light\]\{/);
+    assert.match(html, /prefers-color-scheme:\s*light\)\s*\{:root\[data-theme=system\]/);
+    assert.match(html, /localStorage\.setItem\(K,t\)/);
+  });
+}
