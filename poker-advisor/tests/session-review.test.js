@@ -8,7 +8,7 @@ const {prepareFrame} = require('../tools/mirror-advisor/lib/frame.js');
 const {Analyzer} = require('../tools/mirror-advisor/lib/analyzer.js');
 const {HandRecorder, attachRecorder} = require('../tools/mirror-advisor/lib/recorder.js');
 const {reviewSession, heroAction, netOf, parseLog, groupRows, cumulative} = require('../tools/session-review/review.js');
-const {htmlReport, textSummary, tableHtml} = require('../tools/session-review/render.js');
+const {htmlReport, textSummary, tableHtml, filterRows} = require('../tools/session-review/render.js');
 
 const c = (s) => (s === '?' ? {rank: null, suit: null} : s.length === 1 ? {rank: s, suit: null} : {rank: s[0], suit: s[1]});
 const cards = (s) => (s ? s.split(' ').map(c) : []);
@@ -301,3 +301,68 @@ test('the report page has the rail, filters and segmented controls, no brand, no
   for (const needle of ['class="rail"', 'id="fpanel"', 'data-by="position"', 'data-by="session"', 'data-by="date"', 'data-adv="1"', 'Cumulative profit', 'Hands won', 'bb/100', 'VPIP']) assert.ok(html.includes(needle), needle);
   assert.doesNotMatch(html.replace(/<(script|style)[\s\S]*?<\/\1>/g, ''), /pokertracker|holdem manager|NaN|undefined/i);
 });
+
+// ---- opponents view ------------------------------------------------------------------------------------------------
+
+const {aggregateOpp, sortOpp, oppTableHtml, oppDetailHtml} = require('../tools/session-review/render.js');
+const ORow = (o) => ({id: 'p1', uid: 'u', t0: 1000, players: 6, bb: null, pos: 'BTN', line: 'open', cls: null, shown: null, fixed: false,
+  v: [[1, 1, 0], [0, 1, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]], ...o});
+
+test('opponent rows aggregate per player; percentages need 20 opportunities; unknown is never 0', () => {
+  const rows = [...Array.from({length: 20}, (_, i) => ORow({id: 'a', t0: i, v: [[i < 5 ? 1 : 0, 1, 0], [0, 1, 0], [0, 0, 1], [0, 0, 0], [0, 0, 0]]})),
+    ORow({id: 'b', line: 'walk'}), ORow({id: 'b', cls: 'AKs', shown: 'AsKs', fixed: true})];
+  const [a, b] = aggregateOpp(rows);
+  assert.deepStrictEqual([a.hands, a.stats.vpip.n, a.stats.vpip.opp, a.stats.vpip.pct, a.sample], [20, 5, 20, 25, 'medium']);
+  assert.strictEqual(a.stats.threeBet.pct, null);                  // no opportunity: unknown
+  assert.strictEqual(a.stats.threeBet.unknown, 20);
+  assert.deepStrictEqual([b.hands, b.walks, b.showdowns, b.fixed, b.stats.vpip.pct, b.sample], [2, 1, 1, 1, null, 'small']);
+  const html = oppTableHtml([a, b], {key: 'hands', dir: -1}, {b: {manual: true, verify: 'due · 15 completed hands'}});
+  assert.match(html, /25%/);
+  assert.match(html, /5\/20/);                                      // numerator/denominator under the figure
+  assert.match(html, /unknown/);
+  assert.match(html, /1 fixed · snapshot/);
+  assert.match(html, /title="due · 15 completed hands"/);
+  assert.doesNotMatch(html, /NaN|undefined/);
+});
+
+test('opponent sorting: by stat or text, both ways, unknown always last, ties stable by id', () => {
+  const mk = (id, n, opp) => aggregateOpp([ORow({id, v: [[n, opp, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]]})])[0];
+  const list = [mk('c', 1, 4), mk('a', 3, 4), mk('u', 0, 0), mk('b', 1, 4)];
+  assert.deepStrictEqual(sortOpp(list, 'vpip', -1).map((g) => g.id), ['a', 'b', 'c', 'u']);
+  assert.deepStrictEqual(sortOpp(list, 'vpip', 1).map((g) => g.id), ['b', 'c', 'a', 'u']);
+  assert.deepStrictEqual(sortOpp(list, 'id', 1).map((g) => g.id), ['a', 'b', 'c', 'u']);
+  assert.deepStrictEqual(sortOpp(list, 'id', -1).map((g) => g.id), ['u', 'c', 'b', 'a']);
+  assert.deepStrictEqual(list.map((g) => g.id), ['c', 'a', 'u', 'b']);   // input untouched
+  assert.match(oppTableHtml(sortOpp(list, 'vpip', 1), {key: 'vpip', dir: 1}, {}), /aria-sort="ascending"/);
+});
+
+test('opponent filters reuse table size and date; detail groups shown hands by type and lists lines', () => {
+  const d = (day) => new Date(2026, 0, day, 12).getTime();
+  const rows = [ORow({id: 'a', t0: d(5), players: 6, cls: 'AKs', shown: 'AsKs'}), ORow({id: 'a', t0: d(6), players: 6, cls: 'AKs', shown: 'AhKh', line: '3bet', pos: 'CO'}),
+    ORow({id: 'a', t0: d(7), players: 9}), ORow({id: 'a', t0: d(5), players: 6, cls: '77', shown: '7c7d'})];
+  assert.strictEqual(aggregateOpp(filterRows(rows, {size: 6}))[0].hands, 3);
+  assert.strictEqual(aggregateOpp(filterRows(rows, {from: '2026-01-06'}))[0].hands, 2);
+  const g = aggregateOpp(filterRows(rows, {size: 6}))[0];
+  const html = oppDetailHtml(g, {});
+  assert.match(html, /<b>AKs<\/b> ×2[^]*As Ks[^]*Ah Kh/);
+  assert.match(html, /<b>77<\/b> ×1/);
+  assert.match(html, /CO · 3bet/);
+  assert.match(html, /Fold to 3-bet<\/th><td><span class="muted">unknown \(not recorded\)/);
+  assert.match(html, /data-close/);
+  assert.doesNotMatch(oppDetailHtml(aggregateOpp([ORow({id: '<img onerror=x>'})])[0], {}), /<img/);
+});
+
+test('the report has the four rail views, an opponents table with sortable headers and the manual controls per player', () => {
+  const h = hand({inv: 8, startStack: 100, opp: [], uid: 'u1', t0: 5});
+  const review = reviewSession(JSON.stringify(h));
+  review.opponents = [{id: 'p1', hands: 1, walks: 0, lines: new Map(), stats: {}, since: 0}];
+  review.opponentRows = [ORowFull()];
+  review.scope = 'session'; review.every = 15; review.target = '/tmp/x.jsonl';
+  const html = htmlReport(review, 'x');
+  for (const v of ['overview', 'positions', 'opponents', 'hands']) assert.ok(html.includes(`data-view="${v}"`), v);
+  assert.match(html, /data-sort="vpip"/);
+  assert.match(html, /<template id="opp-tpl-0">[^]*Edit or clear session snapshot/);
+  assert.match(html, /<section class="card detail" id="opp-detail"/);
+  assert.match(htmlReport(reviewSession(JSON.stringify(hand())), 'x'), /Opponent actions not recorded in this log/);
+});
+function ORowFull() { return {id: 'p1', uid: 'u1', t0: 5, players: 6, pos: 'BTN', line: 'open', cls: null, shown: null, revision: 0, stats: {vpip: {n: 1, opp: 1, unknown: 0}, pfr: {n: 0, opp: 1, unknown: 0}, threeBet: {n: 0, opp: 0, unknown: 0}, cbet: {n: 0, opp: 0, unknown: 0}, af: {n: 0, opp: 0, unknown: 0}}}; }

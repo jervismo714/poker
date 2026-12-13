@@ -94,6 +94,7 @@ function update(review, file, opts) {
   if (!rows.length) return;
   save(observations, records);
   const visible = records.filter(r => r.id ? ids.has(r.id) : current.has(r.uid));
+  review.opponentRows = visible;
   review.opponents = summarizeOpponents(visible);
   review.scope = opts.scope;
   review.every = opts.every;

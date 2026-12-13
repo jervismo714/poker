@@ -77,30 +77,33 @@ function controls(review, g) {
   </form><p>Switch scope by running <code>${esc(base)} --scope ${review.scope === 'session' ? 'table' : 'session'} --verify-every ${review.every}</code></p></details>`;
 }
 
-function opponentSection(review) {
-  if (!review.opponents?.length) return '<h2>Opponents, offline</h2><p>Opponent actions not recorded in this log.</p>';
-  const manual = v => v == null ? '—' : esc(v) + '%';
-  return `<h2>Opponents, offline</h2>
-  <p>Manual values are entered by hand from the table's profile and not combined with observed counts.
-  Observed percentages require 20 known opportunities. AF shows bets and raises over calls.</p>
-  <p>Cards shown at showdown are only the hands that got there; they are not this player's range.</p>
-  ${review.opponents.map(g => {
-    const m = g.manual;
-    const label = g.id || 'Unattributed (session totals)';
-    const rows = [['VPIP', 'vpip'], ['PFR', 'pfr'], ['3-bet', 'threeBet'], ['C-bet', 'cbet'], ['AF', 'af']].map(([label, key]) => {
-      const s = g.stats[key];
-      return `<tr><th>${label}</th><td>${manual(m?.[key + 'Pct'])}</td><td>${s.n}/${s.opp} (+${s.unknown} unknown) ${s.pct === null ? '' : s.pct + '%'}</td></tr>`;
-    }).join('');
-    return `<h3>${esc(label)}</h3>
-    <table><tr><th>Stat</th><th>Manual · ${esc(review.scope || 'session')} ${m ? date(m.at) : ''}</th><th>Observed · walks excluded: ${g.walks}</th></tr>
-    <tr><th>Hands</th><td>${esc(m?.hands ?? '—')}</td><td>${g.hands}</td></tr>${rows}
-    <tr><th>Won %</th><td>${manual(m?.wonPct)}</td><td>not recorded</td></tr></table>
-    ${m ? `<p>Verified at hand ${esc(m.asOf.uid)} / ${date(m.asOf.t0)}; ${g.since} distinct completed hands observed since.</p>` : ''}
-    ${g.id ? controls(review, g) : ''}
-    ${g.id ? listItems([...g.lines], ([key, l]) => `${esc(key)}: ${l.hands} ${key.endsWith(' unknown') ? 'unknown' : 'known'}, shown ${l.classes.length} ${esc(l.classes.join(', '))}`) : ''}`;
-  }).join('')}`;
+/** Manual snapshot, verification note and correct/clear controls for one player (the page shows it in the detail panel). */
+function manualHtml(review, g) {
+  const m = g.manual, manual = v => v == null ? '—' : esc(v) + '%';
+  const rows = [['VPIP', 'vpip'], ['PFR', 'pfr'], ['3-bet', 'threeBet'], ['C-bet', 'cbet'], ['AF', 'af']].map(([label, key]) =>
+    `<tr><th scope="row" class="l">${label}</th><td>${manual(m?.[key + 'Pct'])}</td></tr>`).join('');
+  return `<section class="manual"><h4>Manual snapshot · ${esc(review.scope || 'session')} ${m ? esc(date(m.at)) : ''}</h4>
+  <p class="muted">Entered by hand from the table's profile; never combined with the observed counts.</p>
+  <table class="kvt"><tr><th scope="row" class="l">Hands</th><td>${esc(m?.hands ?? '—')}</td></tr>${rows}<tr><th scope="row" class="l">Won %</th><td>${manual(m?.wonPct)} <span class="muted">(observed: not recorded)</span></td></tr></table>
+  ${m ? `<p>Verified at hand ${esc(m.asOf.uid)} / ${esc(date(m.asOf.t0))}; ${g.since} distinct completed hands observed since.</p>` : ''}
+  ${g.id ? controls(review, g) : ''}</section>`;
 }
 
+function opponentView(review, rows) {
+  if (!rows.length) return '<p class="muted">Opponent actions not recorded in this log.</p>';
+  const meta = {};
+  review.opponents.forEach((g, i) => {
+    const due = review.reminders?.find(p => p.id === g.id);
+    meta[g.id || ''] = {tpl: i, manual: Boolean(g.manual), verify: due ? due.reason + ' · ' + due.hands + ' completed hands' : null};
+  });
+  const slim = rows.map(slimOpp), sort = {key: 'hands', dir: -1};
+  return `<p class="muted">Select a player for shown hands, lines and the manual controls. Observed percentages need 20 known opportunities; unknown means not recorded, never 0. Cards shown at showdown are only the hands that got there; they are not this player's range.</p>
+  <div class="scroll" id="otable">${oppTableHtml(sortOpp(aggregateOpp(slim), 'hands', -1), sort, meta)}</div>
+  <section class="card detail" id="opp-detail" aria-live="polite" hidden></section>
+  <script type="application/json" id="orows">${JSON.stringify(slim).replace(/</g, '\\u003c')}</script>
+  <script type="application/json" id="ometa">${JSON.stringify(meta).replace(/</g, '\\u003c')}</script>
+  ${review.opponents.map((g, i) => `<template id="opp-tpl-${i}">${manualHtml(review, g)}</template>`).join('')}`;
+}
 
 // The functions below are written into the page as well (String(fn)), so they may only use each other.
 const slimRow = (r) => ({n: r.n, check: r.check, t0: r.t0, position: r.position, net: r.net, estimated: r.estimated, unit: r.unit, bb: r.bb, vpip: r.vpip,
@@ -173,13 +176,98 @@ function chartSvg(points, unit) {
     '<line class="cursor" y1="' + T + '" y2="' + (H - B) + '" stroke="var(--dim)" visibility="hidden"/></svg>';
 }
 
+// Opponent view helpers: also written into the page, so they only use each other.
+const slimOpp = (r) => ({id: r.id || '', uid: r.uid, t0: r.t0, players: r.players || null, bb: r.bb || null, pos: r.pos, line: r.line, cls: r.cls, shown: r.shown,
+  fixed: (r.revision || 0) > 0, v: ['vpip', 'pfr', 'threeBet', 'cbet', 'af'].map((m) => [r.stats[m].n, r.stats[m].opp, r.stats[m].unknown])});
+
+/** One entry per player from the (filtered) rows; stats are sums, a percentage only from 20 known opportunities. */
+function aggregateOpp(rows) {
+  const names = ['vpip', 'pfr', 'threeBet', 'cbet', 'af'], map = new Map();
+  for (const r of rows) {
+    if (!map.has(r.id)) map.set(r.id, {id: r.id, hands: 0, walks: 0, showdowns: 0, fixed: 0, stats: {}, classes: {}, lines: {}, recent: []});
+    const g = map.get(r.id);
+    g.hands++; if (r.line === 'walk') g.walks++; if (r.fixed) g.fixed++;
+    names.forEach((m, i) => {
+      const s = g.stats[m] || (g.stats[m] = {n: 0, opp: 0, unknown: 0});
+      s.n += r.v[i][0]; s.opp += r.v[i][1]; s.unknown += r.v[i][2];
+    });
+    const key = (r.pos || '?') + ' ' + r.line;
+    const l = g.lines[key] || (g.lines[key] = {hands: 0, shown: 0});
+    l.hands++;
+    if (r.cls) { g.showdowns++; l.shown++; (g.classes[r.cls] || (g.classes[r.cls] = [])).push(r.shown); }
+    g.recent.push({t0: r.t0, pos: r.pos, line: r.line, cls: r.cls, shown: r.shown});
+  }
+  for (const g of map.values()) {
+    for (const m of names) g.stats[m].pct = g.stats[m].opp >= 20 && m !== 'af' ? Math.round((100 * g.stats[m].n) / g.stats[m].opp) : null;
+    g.recent.sort((a, b) => b.t0 - a.t0);
+    g.sample = g.hands >= 100 ? 'large' : g.hands >= 20 ? 'medium' : 'small';
+  }
+  return [...map.values()];
+}
+
+/** Sort key: a number (or text for the player), null when unknown. Unknown always sorts last. */
+function sortOpp(list, key, dir) {
+  const val = (g) => (key === 'id' ? g.id : key === 'hands' || key === 'showdowns' ? g[key] : key === 'sample' ? ['small', 'medium', 'large'].indexOf(g.sample)
+    : g.stats[key] && g.stats[key].opp ? g.stats[key].n / g.stats[key].opp : null);
+  return [...list].sort((a, b) => {
+    const x = val(a), y = val(b);
+    if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;
+    return (x < y ? -1 : x > y ? 1 : 0) * dir || (a.id < b.id ? -1 : 1);
+  });
+}
+
+function oppTableHtml(list, sort, meta) {
+  const E = (x) => String(x == null ? '' : x).replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+  const short = (id) => (!id ? 'Unattributed' : id.length > 20 ? id.slice(0, 9) + '…' + id.slice(-6) : id);
+  const stat = (g, m) => {
+    const s = g.stats[m];
+    if (!s.opp) return '<span class="muted" title="' + (s.unknown ? s.unknown + ' hand(s) could not be told' : 'no opportunities seen') + '">unknown</span>';
+    const thin = s.pct === null;
+    return '<span class="' + (thin ? 'thin' : '') + '" title="' + s.n + ' of ' + s.opp + ' opportunities' + (s.unknown ? ', ' + s.unknown + ' unknown' : '') + (thin ? '; fewer than 20, so no percentage' : '') + '">' +
+      (thin ? s.n + '/' + s.opp : s.pct + '%') + '</span><div class="muted sub">' + s.n + '/' + s.opp + (s.unknown ? ' +' + s.unknown + '?' : '') + '</div>';
+  };
+  const heads = [['id', 'Player', 1], ['hands', 'Hands seen'], ['vpip', 'VPIP'], ['pfr', 'PFR'], ['threeBet', '3-bet'], ['cbet', 'C-bet'], [null, 'Fold to 3-bet'], ['showdowns', 'Showdowns'], [null, 'Manual'], [null, 'Verify'], ['sample', 'Sample']];
+  const th = ([k, label, left]) => k ? '<th scope="col" aria-sort="' + (sort.key === k ? (sort.dir > 0 ? 'ascending' : 'descending') : 'none') + '"' + (left ? ' class="l"' : '') + '><button type="button" class="sortb" data-sort="' + k + '">' + label + (sort.key === k ? (sort.dir > 0 ? ' ▲' : ' ▼') : '') + '</button></th>' : '<th scope="col">' + label + '</th>';
+  const row = (g) => {
+    const m = (meta && meta[g.id]) || {};
+    const manual = [g.fixed ? g.fixed + ' fixed' : '', m.manual ? 'snapshot' : ''].filter(Boolean).join(' · ');
+    return '<tr class="orow" tabindex="0" data-opp="' + E(g.id) + '"><th scope="row" class="l"><span class="pid" title="' + E(g.id || 'Unattributed') + '">' + E(short(g.id)) + '</span></th><td>' + g.hands + (g.walks ? '<div class="muted sub">' + g.walks + ' walks</div>' : '') + '</td>' +
+      ['vpip', 'pfr', 'threeBet', 'cbet'].map((k) => '<td>' + stat(g, k) + '</td>').join('') +
+      '<td><span class="muted" title="not recorded by the logger">unknown</span></td><td>' + g.showdowns + '</td>' +
+      '<td>' + (manual ? '<span class="tag" title="hands with a manual correction, or a manual snapshot, exist for this player">' + E(manual) + '</span>' : '<span class="muted">–</span>') + '</td>' +
+      '<td>' + (m.verify ? '<span class="tag warnb" title="' + E(m.verify) + '">verify</span>' : '<span class="muted">–</span>') + '</td>' +
+      '<td><span class="badge ' + g.sample + '" title="' + g.hands + ' hands seen">' + g.sample + '</span></td></tr>';
+  };
+  return '<table class="grid otable"><thead><tr>' + heads.map(th).join('') + '</tr></thead><tbody>' + list.map(row).join('') + '</tbody></table>';
+}
+
+function oppDetailHtml(g, meta) {
+  const E = (x) => String(x == null ? '' : x).replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+  const pairs = (c) => String(c).match(/../g) || [];
+  const stat = (m, label) => {
+    const s = g.stats[m];
+    return '<tr><th scope="row" class="l">' + label + '</th><td>' + (s.opp ? s.n + '/' + s.opp + (s.pct === null ? '' : ' · ' + s.pct + '%') : '<span class="muted">unknown</span>') + (s.unknown ? ' <span class="muted">(+' + s.unknown + ' unknown)</span>' : '') + '</td></tr>';
+  };
+  const classes = Object.entries(g.classes).sort((a, b) => b[1].length - a[1].length || (a[0] < b[0] ? -1 : 1));
+  const lines = Object.entries(g.lines).sort((a, b) => b[1].hands - a[1].hands || (a[0] < b[0] ? -1 : 1));
+  const when = (t) => (t ? new Date(t).toLocaleString([], {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'}) : '');
+  return '<div class="dhead"><h3>' + E(g.id || 'Unattributed (session totals)') + '</h3><span class="badge ' + g.sample + '">' + g.sample + ' sample · ' + g.hands + ' hands</span>' +
+    '<button type="button" class="closeb" data-close="1" aria-label="Close player details">Close</button></div>' +
+    '<div class="dgrid"><section><h4>Observed stats</h4><table class="kvt">' + stat('vpip', 'VPIP') + stat('pfr', 'PFR') + stat('threeBet', '3-bet') + stat('cbet', 'C-bet') + stat('af', 'AF (bets+raises / calls)') +
+    '<tr><th scope="row" class="l">Fold to 3-bet</th><td><span class="muted">unknown (not recorded)</span></td></tr><tr><th scope="row" class="l">Walks excluded</th><td>' + g.walks + '</td></tr></table>' +
+    '<p class="muted">Percentages need 20 known opportunities. Cards shown are only the hands that reached showdown, not this player\'s range.</p></section>' +
+    '<section><h4>Shown hands by type</h4>' + (classes.length ? '<ul class="plain">' + classes.map(([c, list]) => '<li><b>' + E(c) + '</b> ×' + list.length + ' <span class="muted">' + list.map((x) => pairs(x).map(E).join(' ')).join(' · ') + '</span></li>').join('') + '</ul>' : '<p class="muted">No showdown hands for this player in the current selection.</p>') + '</section>' +
+    '<section><h4>Lines</h4><div class="capped"><table class="kvt"><tr><th class="l">Position · line</th><th>Hands</th><th>Shown</th></tr>' + lines.map(([k, l]) => '<tr><td class="l">' + E(k) + '</td><td>' + l.hands + '</td><td>' + l.shown + '</td></tr>').join('') + '</table></div></section>' +
+    '<section><h4>Recent hands</h4><ul class="plain capped">' + g.recent.slice(0, 15).map((r) => '<li><span class="muted">' + E(when(r.t0)) + '</span> ' + E(r.pos || '?') + ' · ' + E(r.line) + (r.cls ? ' · showed ' + E(r.cls) : '') + '</li>').join('') + '</ul></section></div>';
+}
+
 const ICONS = {
   overview: '<rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/>',
   positions: '<path d="M3 3v18h18"/><path d="M7 16v-5M12 16V7M17 16v-3"/>',
   opponents: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
   hands: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
 };
-const rail = ([id, label]) => `<a href="#${id}" aria-label="${label}" title="${label}"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[id]}</svg><span>${label}</span></a>`;
+const rail = ([id, label], i) => `<button type="button" data-view="${id}" aria-label="${label}" title="${label}"${i ? '' : ' class="on" aria-current="page"'}><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[id]}</svg><span>${label}</span></button>`;
 
 const CSS = `
 :root{color-scheme:dark;--bg:#070708;--card:#0f0f12;--line:#26262c;--text:#f5f5f7;--dim:#9a9aa6;--good:#5be3a0;--bad:#ff8a8a;--warn:#fbbf24;--field:#0a0a0c;--sheet:#15151a;--win:var(--good);--loss:var(--bad);--muted:var(--dim)}
@@ -188,8 +276,8 @@ body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 'Fira Sans',s
 h1{font-size:20px;margin:0 0 2px}h2{font-size:15px;margin:0 0 12px}h3{overflow-wrap:anywhere}
 .num,td,.kv dd,svg text{font-family:'Fira Code',ui-monospace,monospace;font-variant-numeric:tabular-nums}
 .rail{position:fixed;left:12px;top:12px;bottom:12px;width:64px;background:var(--card);border:1px solid var(--line);border-radius:32px;display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 0}
-.rail a{width:44px;height:44px;display:grid;place-items:center;border-radius:22px;color:var(--dim);text-decoration:none}
-.rail a:hover{background:var(--sheet);color:var(--text)}.rail a span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.rail button{width:44px;height:44px;display:grid;place-items:center;border:0;padding:0;border-radius:14px;background:transparent;color:var(--dim);min-height:44px}
+.rail button:hover{background:var(--sheet);color:var(--text)}.rail button.on{background:var(--text);color:var(--bg)}.rail button span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 :focus-visible{outline:2px solid var(--warn);outline-offset:2px}
 .layout{display:grid;grid-template-columns:260px minmax(0,1fr);gap:16px;margin-top:14px;align-items:start}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px;min-width:0}
@@ -209,8 +297,17 @@ button{cursor:pointer}button:hover{background:var(--sheet)}.fpanel button{width:
 span.card{display:inline-block;background:var(--sheet);border-radius:4px;padding:0 4px;margin-right:2px;font-weight:600;border:0;margin-bottom:0;min-width:0}span.card.red{color:var(--bad)}span.card.unread{color:var(--warn)}
 .diff{color:var(--warn)}.filters button{margin-right:6px;min-height:36px;border-radius:18px;padding:0 12px}.filters button.on{border-color:var(--text)}tr.hl{outline:2px solid var(--warn)}
 code{overflow-wrap:anywhere}a{color:var(--text)}
+body[data-view="overview"] [data-views]:not([data-views~="overview"]),body[data-view="positions"] [data-views]:not([data-views~="positions"]),body[data-view="opponents"] [data-views]:not([data-views~="opponents"]),body[data-view="hands"] [data-views]:not([data-views~="hands"]){display:none}
+.l{text-align:left!important}.sub{font-size:11px;line-height:1.2}.thin{color:var(--dim)}.sortb{all:unset;cursor:pointer;color:inherit;padding:10px 0;min-height:24px;box-sizing:border-box}.sortb:focus-visible{outline:2px solid var(--warn);outline-offset:2px}
+.orow{cursor:pointer}.orow:hover,.orow.sel{background:var(--sheet)}.orow th .pid{font-family:'Fira Code',ui-monospace,monospace}
+.otable{font-size:13px}.otable td,.otable th{padding:8px 5px;vertical-align:middle}.otable .tag{padding:1px 6px;font-size:11px}.tag{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:1px 8px;font-size:12px;white-space:nowrap}.tag.warnb{border-color:var(--warn);color:var(--warn)}
+.badge{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:1px 10px;font-size:12px;font-family:'Fira Sans',system-ui,sans-serif}.badge.small{border-color:var(--warn);color:var(--warn)}.badge.large{border-color:var(--good);color:var(--good)}
+.detail{margin-top:16px;background:var(--sheet)}.dhead{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:12px}.dhead h3{margin:0;font-size:16px}.closeb{margin-left:auto}
+.dgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px 24px}h4{margin:0 0 8px;font-size:13px;color:var(--dim);font-weight:600}
+.capped{max-height:320px;overflow:auto}.kvt{width:100%}.kvt td,.kvt th{padding:6px 8px;font-weight:400}ul.plain{list-style:none;margin:0;padding:0}ul.plain li{padding:4px 0;border-bottom:1px solid var(--line)}
 @media (max-width:900px){.layout{grid-template-columns:1fr}.fpanel{position:static}}
 @media (max-width:767px){body{padding:12px 12px 88px}.rail{top:auto;left:8px;right:8px;bottom:8px;width:auto;height:60px;flex-direction:row;justify-content:space-around;border-radius:30px;z-index:5}}
+body[data-view="hands"] .layout{display:none}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important;animation:none!important}}
 `;
 
@@ -223,6 +320,7 @@ function paint() {
   const sel = filterRows(rows, S), res = groupRows(sel, S.by, {estimated: S.est});
   $('overview').innerHTML = overviewHtml(sel, res, S.est);
   $('grouped').innerHTML = tableHtml(res, S.by, S.adv, LABEL[S.by]);
+  paintOpp();
   $('chart').innerHTML = chartSvg(cumulative(sel, {estimated: S.est}), res.total.unit === 'BB' ? 'BB' : res.total.unit === 'mixed' ? 'mixed units' : 'chips');
   document.querySelectorAll('[data-by]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.by === S.by));
   document.querySelectorAll('[data-adv]').forEach((b) => b.setAttribute('aria-pressed', (b.dataset.adv === '1') === S.adv));
@@ -238,6 +336,39 @@ document.querySelectorAll('[data-adv]').forEach((b) => b.onclick = () => { S.adv
 for (const k of ['from', 'to', 'size', 'stake']) $('f-' + k).onchange = (e) => { S[k] = e.target.value; paint(); };
 $('f-est').onchange = (e) => { S.est = e.target.checked; paint(); };
 $('f-clear').onclick = () => { Object.assign(S, {from: '', to: '', size: '', stake: '', est: false}); document.querySelectorAll('.fpanel input,.fpanel select').forEach((x) => { x.checked = false; x.value = ''; }); paint(); };
+const orows = $('orows') ? JSON.parse($('orows').textContent) : [], ometa = $('ometa') ? JSON.parse($('ometa').textContent) : {};
+const O = {key: 'hands', dir: -1, open: null, list: []};
+function paintOpp() {
+  if (!$('otable')) return;
+  O.list = aggregateOpp(filterRows(orows, S));
+  $('otable').innerHTML = oppTableHtml(sortOpp(O.list, O.key, O.dir), O, ometa);
+  const g = O.open === null ? null : O.list.find((x) => x.id === O.open);
+  const box = $('opp-detail');
+  if (!g) { box.hidden = true; box.innerHTML = ''; return; }
+  box.hidden = false;
+  box.innerHTML = oppDetailHtml(g, ometa) + '<div id="manual-slot"></div>';
+  const tpl = ometa[g.id] && $('opp-tpl-' + ometa[g.id].tpl);
+  if (tpl) $('manual-slot').appendChild(tpl.content.cloneNode(true));
+  else $('manual-slot').innerHTML = '<p class="muted">No manual controls for unattributed observations.</p>';
+  document.querySelectorAll('.orow').forEach((r) => r.classList.toggle('sel', r.dataset.opp === g.id));
+}
+function openOpp(id, scroll) { O.open = id; paintOpp(); if (scroll) $('opp-detail').scrollIntoView({block: 'nearest'}); }
+if ($('otable')) {
+  $('otable').onclick = (e) => {
+    const b = e.target.closest('[data-sort]'), r = e.target.closest('.orow');
+    if (b) { O.dir = O.key === b.dataset.sort ? -O.dir : (b.dataset.sort === 'id' ? 1 : -1); O.key = b.dataset.sort; paintOpp(); $('otable').querySelector('[data-sort="' + O.key + '"]').focus(); }
+    else if (r) openOpp(r.dataset.opp, true);
+  };
+  $('otable').onkeydown = (e) => { const r = e.target.closest('.orow'); if (r && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openOpp(r.dataset.opp, true); } };
+  $('opp-detail').onclick = (e) => { if (e.target.closest('[data-close]')) { O.open = null; paintOpp(); } };
+}
+function view(v) {
+  if (!['overview', 'positions', 'opponents', 'hands'].includes(v)) v = 'overview';
+  document.body.dataset.view = v;
+  document.querySelectorAll('.rail [data-view]').forEach((b) => { b.classList.toggle('on', b.dataset.view === v); if (b.dataset.view === v) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+}
+document.querySelectorAll('.rail [data-view]').forEach((b) => b.onclick = () => { view(b.dataset.view); history.replaceState(null, '', '#' + b.dataset.view); scrollTo(0, 0); });
+view(location.hash.slice(1));
 if (innerWidth < 768) $('fpanel').open = false;
 `;
 
@@ -249,17 +380,16 @@ function htmlReport(review, file) {
   const res = groupRows(slim, 'position', {});
   const handRef = (r) => `<a href="#" data-goto="${r.n}">#${r.n}</a> ${cardsHtml(pairs(r.hole))}`;
   const json = JSON.stringify(slim).replace(/</g, '\\u003c');
-  const fns = [filterRows, groupRows, cumulative, tableHtml, overviewHtml, chartSvg].map(String).join('\n');
+  const fns = [filterRows, groupRows, cumulative, tableHtml, overviewHtml, chartSvg, aggregateOpp, sortOpp, oppTableHtml, oppDetailHtml].map(String).join('\n');
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Session review ${esc(date(s.start))}</title>
-<style>${CSS}</style></head><body>
+<style>${CSS}</style></head><body data-view="overview">
 <nav class="rail" aria-label="Report sections">${[['overview', 'Overview'], ['positions', 'Positions'], ['opponents', 'Opponents'], ['hands', 'Hands']].map(rail).join('')}</nav>
 <main>
 <h1>Session review</h1>
 <div class="muted">${esc(date(s.start))} to ${esc(time(s.end))} · ${esc(file)}</div>
-${review.reminders?.length ? '<h2>Verification reminders</h2>' + listItems(review.reminders, p => (p.fresh ? '<strong>New</strong> ' : '') + esc(p.id) + ' · ' + p.reason + ' · ' + p.hands + ' completed hands') : ''}
-<div class="layout">
+<div class="layout" data-views="overview positions opponents">
 <details class="card fpanel" id="fpanel" open><summary>Filters</summary>
   <label>Player<select disabled aria-label="Player"><option>Hero</option></select></label>
   <label>From<input type="date" id="f-from"></label><label>To<input type="date" id="f-to"></label>
@@ -269,36 +399,42 @@ ${review.reminders?.length ? '<h2>Verification reminders</h2>' + listItems(revie
   <button type="button" id="f-clear">Clear filters</button>
 </details>
 <div>
-<section class="card" id="overview-card" aria-labelledby="t-ov"><h2 id="t-ov">Overview</h2><div id="overview">${overviewHtml(slim, res, false)}</div>
+<section class="card" id="overview-card" data-views="overview" aria-labelledby="t-ov"><h2 id="t-ov">Overview</h2><div id="overview">${overviewHtml(slim, res, false)}</div>
 ${s.incomplete ? `<p class="warn">${s.incomplete} hand(s) have board cards that were never read; they show as ?? and are marked incomplete.</p>` : ''}
 <p class="muted">Walks excluded from VPIP and PFR. A figure that cannot be told from the log shows unknown, never 0. Results marked * are estimated from the last stack seen.</p></section>
-<section class="card" aria-labelledby="t-ch"><h2 id="t-ch">Cumulative profit vs hands</h2>
+<section class="card" aria-labelledby="t-ch" data-views="overview"><h2 id="t-ch">Cumulative profit vs hands</h2>
 <p id="readout" class="muted" aria-live="polite">Hover or move across the chart to read a hand.</p>
 <div id="chart">${chartSvg(cumulative(slim), s.unit === 'BB' ? 'BB' : 'chips')}</div>
 <details><summary>Values as a table</summary><div class="scroll"><table><tr><th>Hand with a result</th><th>Cumulative</th></tr>${cumulative(slim).map((q) => `<tr><td>${q.n}</td><td>${signed(q.cum)}</td></tr>`).join('')}</table></div></details></section>
-<section class="card" id="positions" aria-labelledby="t-gr"><h2 id="t-gr">Results</h2>
+<section class="card" id="positions" aria-labelledby="t-gr" data-views="positions"><h2 id="t-gr">Results</h2>
 <div class="seg" role="group" aria-label="Group by"><button type="button" data-by="position" aria-pressed="true">By Position</button><button type="button" data-by="session" aria-pressed="false">By Session</button><button type="button" data-by="date" aria-pressed="false">By Date</button><button type="button" disabled title="needs a table id, which the log does not record">By Table</button></div>
 <div class="seg" role="group" aria-label="Columns"><button type="button" data-adv="0" aria-pressed="true">Basic</button><button type="button" data-adv="1" aria-pressed="false">Advanced</button></div>
 <div class="scroll" id="grouped">${tableHtml(res, 'position', false, 'Position')}</div>
 <p class="muted">MP = HJ and LJ, EP = UTG and earlier. Rows are tinted only from 20 hands with a result. All-in-adjusted results and opponent win rates are not recorded.</p></section>
+<section class="card" id="opponents" aria-labelledby="t-op" data-views="opponents"><h2 id="t-op">Opponents, offline</h2>
+${review.reminders?.length ? `<details><summary>Verification reminders (${review.reminders.length})</summary>` + listItems(review.reminders, p => (p.fresh ? '<strong>New</strong> ' : '') + esc(p.id) + ' · ' + p.reason + ' · ' + p.hands + ' completed hands') + '</details>' : ''}
+${opponentView(review, review.opponentRows || [])}</section>
 </div></div>
+<div data-views="hands">
 <h2>Biggest losses</h2>${listItems(s.biggestLosses, (r) => `${handRef(r)} <span class="loss">${signed(r.net)}</span>`)}
 <h2>Biggest wins</h2>${listItems(s.biggestWins, (r) => `${handRef(r)} <span class="win">${signed(r.net)}</span>`)}
 <h2>Lost at showdown</h2>${listItems(s.showdownLosses, (r) => `${handRef(r)} lost to ${r.shown.map((o) => cardsHtml(pairs(o.cards))).join(' / ')} on ${cardsHtml(r.board)} <span class="loss">${signed(r.net)}</span>`)}
 <h2>Played differently from the advice</h2>${listItems(s.differs, (r) => `${handRef(r)} ${r.streets.filter((x) => x.differs).map((x) => `${esc(x.street)}: you ${esc(x.did.toLowerCase())}, advice ${esc(x.headline || x.advised)}`).join('; ')} <span class="${r.net > 0 ? 'win' : r.net < 0 ? 'loss' : 'muted'}">${signed(r.net)}</span>`)}
-<div id="opponents">${opponentSection(review)}</div>
 <h2 id="hands">All hands</h2>
 <div class="filters"><button class="on" data-f="">All</button><button data-f="lost">Lost</button><button data-f="differs">Differs from advice</button><button data-f="showdown">Showdown</button><button data-f="incomplete">Incomplete</button></div>
 <div class="scroll"><table id="hands-table"><tr><th>#</th><th>Pos</th><th>Hand</th><th>Board</th><th>Net ${u}</th><th>Streets</th></tr>
 ${review.hands.map(handRow).join('\n')}
 </table></div>
 <p class="muted">What you did is worked out from the chips seen in front of you, so a quick call can be missed (shown as "not seen"). Result method: exact = stack read after the payout settled; stack-delta = next hand's starting stack; action-based = folded, minus the chips put in; * estimated = last stack seen. Advice is what the overlay showed on your turn.</p>
+</div>
 </main>
 <script type="application/json" id="rows">${json}</script>
 <script>
 ${fns}
 ${PAGE_JS}
-document.querySelectorAll('form[data-base]').forEach(form => form.onsubmit = e => {
+document.addEventListener('submit', e => {
+  const form = e.target.closest('form[data-base]');
+  if (!form) return;
   e.preventDefault();
   const data = new FormData(form);
   let command = form.dataset.base + ' --scope ' + data.get('scope') + ' --verify-every ' + Number(data.get('interval'));
@@ -328,4 +464,4 @@ document.querySelectorAll('[data-goto]').forEach((a) => a.onclick = (e) => {
 `;
 }
 
-module.exports = {textSummary, htmlReport, tableHtml};
+module.exports = {textSummary, htmlReport, tableHtml, filterRows, aggregateOpp, sortOpp, oppTableHtml, oppDetailHtml};

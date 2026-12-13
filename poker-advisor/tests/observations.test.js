@@ -289,9 +289,14 @@ test('manual column and observed opportunities stay separate, including differen
   fold.opp[2].pid = id;
   write(Array.from({length:12}, (_,i) => ({...(i < 10 ? h : fold), uid:'u'+i, t0:i+1})));
   ok('--snapshot', id, 'hands=51', 'vpip=52.08', 'pfr=31.25', 'won=27.45');
-  const section = html().split('<h3>'+id+'</h3>')[1].split('</table>')[0];
-  assert.match(section, /<td>51<\/td><td>12<\/td>/);
-  assert.match(section, /<td>52\.08%<\/td><td>10\/12/);
+  const page = html();
+  const manual = page.match(/<template id="opp-tpl-\d+">[\s\S]*?<\/template>/g).find(x => x.includes('52.08%'));   // the manual snapshot, in the detail panel
+  assert.match(manual, /<td>51<\/td>/);
+  assert.match(manual, /<td>52\.08%<\/td>/);
+  const obs = JSON.parse(page.match(/<script type="application\/json" id="orows">([\s\S]*?)<\/script>/)[1]).filter(r => r.id === id);
+  assert.equal(obs.length, 12);                                                     // observed counts come from the log rows
+  assert.equal(obs.reduce((a, r) => a + r.v[0][1], 0), 12);
+  const section = manual;
   assert.doesNotMatch(section, /<td>(25|61|63|26\.56%?)<\/td>/);
 });
 

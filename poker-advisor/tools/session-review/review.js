@@ -383,7 +383,7 @@ function oppHand(h, log = 'session') {
     const id = k === 'hero' || p.ambiguous || duplicate ? null : pid || (sid ? `session:${session}:${sid}` : null);
     const show = shows.find(s => s.k === k && (s.pid ?? null) === pid);
     const shown = id && show && h.complete !== false ? show.cards : null;
-    return {uid: h.uid, revision: (h.revision || 0) + (p.revision || 0), log: session, t0: h.t0, complete: h.complete !== false, id, sid, k, pos, posSure: !!pos,
+    return {players: seats.length, bb: h.bb > 0 ? h.bb : null, uid: h.uid, revision: (h.revision || 0) + (p.revision || 0), log: session, t0: h.t0, complete: h.complete !== false, id, sid, k, pos, posSure: !!pos,
       line: p.line, reached: STREETS[p.gone?.[0] ?? h.street], shown, cls: shown ? handClass(shown) : null,
       board: h.board.map(c => c?.card || null), coverage, stats};
   });
@@ -416,7 +416,8 @@ function summarizeOpponents(rows, minHands = 20) {
 function reviewSession(text, log) {
   const {hands, skipped} = parseLog(text);
   const reviewed = hands.map((_, i) => reviewHand(hands, i, log));
-  return {opponents: summarizeOpponents(reviewed.flatMap(h => h.opponents)), hands: reviewed, summary: summarize(reviewed), skipped};
+  const opponentRows = reviewed.flatMap(h => h.opponents);
+  return {opponentRows, opponents: summarizeOpponents(opponentRows), hands: reviewed, summary: summarize(reviewed), skipped};
 }
 
 module.exports = {groupRows, cumulative, oppHand, summarizeOpponents, pair, hash, parseLog, reviewHand, reviewSession, summarize, heroAction, netOf, category, STREETS};
