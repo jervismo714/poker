@@ -5,3 +5,7 @@ __pycache__/
 *.pkl
 *.npz
 node_modules/
+graphify-out/cache/
+graphify-out/.graphify_*
+graphify-out/manifest.json
+graphify-out/graph.html

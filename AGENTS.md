@@ -7,6 +7,10 @@ Poker AI monorepo (CFR bots and tools). Each top-level folder is an independent 
 - Node (built-in `node --test`) for `poker-advisor/`. No Git LFS.
 - Cloud sandboxes cannot reach slumbot.com; run Slumbot benchmarks from a local machine.
 
+## Code graph
+- Use `graphify def/callers/callees/query/explain` (`graphify-out/graph.json`) before `rg` or opening files.
+- After code changes, run `graphify update .` (AST-only, no LLM needed).
+
 ## Tests
 - Advisor: `node --test tests/*.test.js` (from `poker-advisor/`).
 - Python modules: `python -m pytest` from the module folder (`pip install -e ".[dev]"` first).
