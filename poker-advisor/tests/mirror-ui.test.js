@@ -82,3 +82,33 @@ test('card picker layers above the rail and the warning panel, and closes the wa
     });
   }
 });
+
+test('picker keeps keyboard focus, fits 44px targets and restores the current slot after refresh', {skip}, async () => {
+  for (const viewport of [{width: 1440, height: 960}, {width: 390, height: 844}]) {
+    await withMirror(viewport, async (page, push) => {
+      const trigger = '.hand button[data-i="0"]';
+      const focused = (selector) => page.evaluate((s) => document.activeElement.matches(s), selector);
+      await page.press(trigger, 'Enter');
+      assert.ok(await focused('#pickGrid button:enabled'));
+      const cards = await rects(page, '#pickGrid button');
+      assert.strictEqual(cards.length, 52);
+      for (const r of cards) {
+        assert.ok(r.right - r.left >= 44 && r.bottom - r.top >= 44);
+        assert.ok(r.left >= 0 && r.right <= viewport.width);
+      }
+      await page.keyboard.press('Shift+Tab');
+      assert.ok(await focused('#pickCancel'));
+      await page.keyboard.press('Tab');
+      assert.ok(await focused('#pickGrid button:enabled'));
+      await page.keyboard.press('Tab');
+      assert.ok(await focused('#pickGrid button:enabled'));
+      push({...STATE, shown: {...STATE.shown, hole: 'As Qs'}});
+      await page.waitForSelector('.hand button:has-text("A")');
+      await page.keyboard.press('Escape');
+      assert.ok(await focused(trigger));
+      await page.press(trigger, 'Enter');
+      await page.click('#pickCancel');
+      assert.ok(await focused(trigger));
+    });
+  }
+});

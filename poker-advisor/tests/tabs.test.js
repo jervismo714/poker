@@ -76,6 +76,7 @@ test('mirror advisor: picker layers above rail and warning panel, banner has no 
   assert.ok(z('#picker') > z('#bannerPanel') && z('#picker') > z('\\.rail'));
   assert.ok(!/id="banner"[^>]*tabindex/.test(html));
   assert.ok(!/--line:\s*var\(--line\)/.test(html), 'no self-referencing variable');
+  assert.doesNotMatch(html, /#bannerToggle \.more\s*\{[^}]*opacity:/);
   assert.ok(!html.includes('fill="#aec3b8"'), 'unread-card "?" uses the theme colour');
   assert.match(html, /a seat empty for 90 seconds is forgotten/);
   assert.match(html, /VPIP counts only raises and calls \(limps are not read yet/);
@@ -85,4 +86,26 @@ test('dashboard: light "bad" is not the chart-series amber (regression)', () => 
   const html = fs.readFileSync(PAGES.dashboard, 'utf8');
   const m = html.match(/:root\[data-theme=light\]\{[^}]*--bad:[^}]*\}/)[0];
   assert.notStrictEqual(m.match(/--bad:(#\w+)/)[1], m.match(/--c1:(#\w+)/)[1]);
+});
+
+test('light dashboard score badges maintain 4.5:1 contrast on tinted surfaces', () => {
+  const html = fs.readFileSync(PAGES.dashboard, 'utf8');
+  assert.doesNotMatch(html, /\.ref \.score\{[^}]*opacity:\./);
+  const luminance = (rgb) => rgb.reduce((sum, channel, i) => {
+    const v = channel / 255;
+    return sum + [0.2126, 0.7152, 0.0722][i] * (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+  }, 0);
+  for (const theme of ['light', 'system']) {
+    const css = html.match(new RegExp(`:root\\[data-theme=${theme}\\]\\{[^}]*--good:[^}]*\\}`))[0];
+    const rgb = (key) => {
+      const hex = css.match(new RegExp(`--${key}:#([a-f0-9]+)`))[1];
+      const full = hex.length === 3 ? hex.replace(/./g, '$&$&') : hex;
+      return full.match(/../g).map((v) => parseInt(v, 16));
+    };
+    const good = rgb('good');
+    for (const surface of ['card', 'soft']) {
+      const background = rgb(surface).map((v, i) => v * 0.84 + good[i] * 0.16);
+      assert.ok((luminance(background) + 0.05) / (luminance(good) + 0.05) >= 4.5, theme + ' ' + surface);
+    }
+  }
 });

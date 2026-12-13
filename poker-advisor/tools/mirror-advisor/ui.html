@@ -13,12 +13,20 @@
   button.slot { background: none; border: 0; padding: 0; cursor: pointer; border-radius: 9px; font: inherit; }
   button.slot.picked { outline: 2px solid var(--good); outline-offset: 2px; }
   button.slot.add { width: 50px; height: 70px; border: 2px dashed var(--line); color: var(--dim); font-size: 24px; }
-  #picker { position: fixed; inset: 0; background: #000b; display: none; align-items: center; justify-content: center; z-index: 50; }
-  #picker.open { display: flex; }
-  #picker .box { background: var(--sheet); border-radius: 12px; padding: 12px; max-width: 96vw; }
-  #picker .grid { display: grid; grid-template-columns: repeat(13, 1fr); gap: 3px; }
-  #picker .grid button { min-width: 0; padding: 6px 0; font-size: 15px; font-weight: 800; border-radius: 6px; border: 1px solid var(--line); background: #fbfbf8; cursor: pointer; }
+  #picker { position: fixed; inset: 0; margin: 0; border: 0; padding: 0; width: 100%; height: 100%; max-width: none; max-height: none; color: inherit; background: #000b; display: none; align-items: center; justify-content: center; z-index: 50; }
+  #picker::backdrop { background: transparent; }
+  #picker[open] { display: flex; }
+  #picker .box { background: var(--sheet); border-radius: 12px; padding: 12px; width: min(96vw, 700px); max-height: 96dvh; overflow: auto; overscroll-behavior: contain; }
+  #picker .grid { display: grid; grid-template-columns: repeat(13, 1fr); gap: 5px; margin-top: 6px; }
+  @media (max-width: 699px) {
+    #picker .box { width: min(96vw, 360px); }
+    #picker .grid { grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(13, auto); grid-auto-flow: column; }
+  }
+  #picker button { min-width: 44px; min-height: 44px; cursor: pointer; }
+  #picker .grid button:focus-visible { outline: 3px solid #1d4ed8; outline-offset: -3px; }
+  #picker .grid button { padding: 6px 0; font-size: 15px; font-weight: 800; border-radius: 6px; border: 1px solid var(--line); background: #fbfbf8; cursor: pointer; }
   #picker .grid button:disabled { opacity: .25; cursor: default; }
+  #picker .bar button { border: 1px solid var(--line); background: var(--field); color: var(--text); border-radius: 10px; padding: 0 12px; font: inherit; }
   #picker .bar { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; }
   .card { width: 50px; height: 70px; border-radius: 7px; display: block; filter: drop-shadow(0 2px 3px #0008); animation: deal .28s cubic-bezier(.2,.9,.3,1.2) both; }
   .card:nth-child(2) { animation-delay: .05s; } .card:nth-child(3) { animation-delay: .1s; }
@@ -116,7 +124,7 @@
   #banner[hidden] { display: none !important; }
   #bannerToggle { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; max-width: 100%; padding: 4px 16px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--warn) 60%, transparent); background: color-mix(in srgb, var(--warn) 14%, var(--card)); color: var(--warn-t); font: inherit; font-size: 14px; font-weight: 600; line-height: 1.3; cursor: pointer; }
   #banner.bad #bannerToggle { color: var(--bad-t); border-color: color-mix(in srgb, var(--bad) 60%, transparent); background: color-mix(in srgb, var(--bad) 16%, var(--card)); }
-  #bannerToggle .first { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #bannerToggle .more { font-size: 12px; opacity: .85; }
+  #bannerToggle .first { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #bannerToggle .more { font-size: 12px; }
   #bannerPanel { position: fixed; right: 16px; bottom: 48px; z-index: 40; width: min(380px, calc(100vw - 32px)); padding: 16px; border-radius: 20px; border: 1px solid var(--line); background: var(--sheet); color: var(--text); box-shadow: 0 16px 40px -8px #000c; }
   #bannerPanel[hidden] { display: none; }
   #bannerPanel ul { margin: 0 0 8px; padding: 0; list-style: none; } #bannerPanel li { margin: 0 0 8px; font-size: 14px; }
@@ -195,7 +203,7 @@
 <div id="layout"><main id="main">
 <div id="cards" class="muted" data-views="live">—</div>
 <div id="turn" data-views="live">YOUR TURN</div>
-<div id="picker" role="dialog" aria-modal="true" aria-label="Pick a card"><div class="box"><div id="pickTitle" class="muted"></div><div class="grid" id="pickGrid"></div><div class="bar"><button type="button" id="pickUse">Use what was read</button><button type="button" id="pickCancel">Cancel</button></div></div></div>
+<dialog id="picker" aria-modal="true" aria-label="Pick a card"><div class="box"><div id="pickTitle" class="muted"></div><div class="grid" id="pickGrid"></div><div class="bar"><button type="button" id="pickUse">Use what was read</button><button type="button" id="pickCancel">Cancel</button></div></div></dialog>
 <div id="primary" data-views="live"></div>
 <div id="rulesLine" data-views="live"></div>
 <div id="ranges" data-views="live"></div>
@@ -227,7 +235,7 @@ const $ = (id) => document.getElementById(id);
 const POSITIONS = ['UTG', 'UTG+1', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB'];
 $('position').innerHTML = POSITIONS.map((p) => `<option>${p}</option>`).join('');
 const text = (s) => String(s).replace(/[&<>]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'}[c]));
-const SUIT = {s: ['\u2660', '#1b1f23'], h: ['\u2665', '#d6312b'], d: ['\u2666', '#1f6fd1'], c: ['\u2663', '#1e8a3c']}; // four-colour deck, as on the tables
+const SUIT = {s: ['\u2660', '#1b1f23'], h: ['\u2665', '#d6312b'], d: ['\u2666', '#1f6fd1'], c: ['\u2663', '#177535']}; // four-colour deck, as on the tables
 /** One photo-style card face as inline SVG; `r` is the rank (T = 10), `su` the suit letter. Unread cards ('?') show as a dashed blank. */
 function cardSvg(rank, suit) {
   const [sym, col] = SUIT[suit] || [];
@@ -261,16 +269,32 @@ function openPicker(zone, i) {
   $('pickGrid').innerHTML = ['s', 'h', 'd', 'c'].map((su) => RANKS.split('').map((r) =>
     `<button type="button" data-card="${r}${su}" ${used.has(r + su) ? 'disabled' : ''} style="color:${SUIT[su][1]}" aria-label="${r === 'T' ? '10' : r} of ${{s: 'spades', h: 'hearts', d: 'diamonds', c: 'clubs'}[su]}">${r === 'T' ? '10' : r}${SUIT[su][0]}</button>`).join('')).join('');
   bannerOpen = false; applyBanner();
-  $('picker').classList.add('open');
+  $('picker').showModal();
 }
-const closePicker = () => { picking = null; $('picker').classList.remove('open'); };
+function focusSlot({zone, i}) {
+  const slot = document.querySelector(`#cards button[data-zone="${zone}"][data-i="${i}"]`);
+  (slot || document.querySelector('#cards button') || document.querySelector('#rail [aria-current]'))?.focus();
+}
+function closePicker() {
+  $('picker').close();
+  focusSlot(picking);
+  picking = null;
+}
 const sendCard = (card) => { const {zone, i} = picking; closePicker(); fetch('/card', {method: 'POST', body: JSON.stringify({zone, i, card})}); };
 $('cards').onclick = (e) => { const b = e.target.closest('button.slot'); if (b && lastState) openPicker(b.dataset.zone, +b.dataset.i); };
 $('pickGrid').onclick = (e) => { const b = e.target.closest('button[data-card]'); if (b && !b.disabled) sendCard({rank: b.dataset.card[0], suit: b.dataset.card[1]}); };
 $('pickUse').onclick = () => sendCard(null);
 $('pickCancel').onclick = closePicker;
 $('picker').onclick = (e) => { if (e.target === $('picker')) closePicker(); };
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && picking) closePicker(); });
+$('picker').oncancel = (e) => { e.preventDefault(); closePicker(); };
+$('picker').onkeydown = (e) => {
+  if (e.key !== 'Tab') return;
+  const first = $('pickGrid').querySelector('button:enabled'), last = $('pickCancel');
+  if (e.target === (e.shiftKey ? first : last)) {
+    e.preventDefault();
+    (e.shiftKey ? last : first).focus();
+  }
+};
 /**
  * The main panel (left): the hybrid answer. Where the trained bot is asked (3-handed pots, or folded to the button
  * at a bigger table) it shows the bot's mix with its most likely action as the headline; everywhere else it shows the
@@ -324,6 +348,7 @@ function render({state: s, settings, frameAt: f, now}) {
   const fromButton = s.status === 'ready' && s.position && s.position.fromButton;
   $('seat').hidden = !fromButton; $('posLabel').hidden = fromButton;
   if (fromButton) $('seat').querySelector('b').textContent = s.position.name;
+  const focusedSlot = document.activeElement.closest('#cards button.slot');
   if (s.shown) {
     $('cards').className = s.status === 'folded' ? 'folded' : '';
     const pick = Boolean(s.canPick), pk = s.picked || {};
@@ -333,6 +358,7 @@ function render({state: s, settings, frameAt: f, now}) {
     $('cards').className = ''; const key = 'blank';
     if ($('cards').dataset.key !== key) $('cards').dataset.key = key, $('cards').innerHTML = `<div class="hand">${cardRow('', 'hole', [], true, 2)}</div>`;
   } else { $('cards').className = 'muted'; $('cards').textContent = '\u2014'; delete $('cards').dataset.key; }
+  if (focusedSlot && !focusedSlot.isConnected) focusSlot(focusedSlot.dataset);
   lastState = s;
   const ready = s.status === 'ready';
   $('turn').style.display = s.heroTurn ? 'block' : 'none';
