@@ -143,6 +143,15 @@
     return (n - 3 + steps) % n;
   }
 
+  /** The seats posting a blind (SB, BB) from the dealer button; an empty list when no seat holds the button. */
+  function blindSeats(seats, {width = 1, height = 1} = {}) {
+    const n = seats.length, dealerSeat = seats.find((s) => s.dealer);
+    if (n < 2 || !dealerSeat) return [];
+    const angle = (s) => Math.atan2((s.y - TABLE_CENTRE_Y) * height, (s.x - 0.5) * width);
+    const ring = [...seats].sort((a, b) => angle(a) - angle(b)), d = ring.indexOf(dealerSeat);
+    return n === 2 ? ring : [ring[(d + 1) % n], ring[(d + 2) % n]]; // heads-up: the button is the small blind
+  }
+
   // --- Seats ---------------------------------------------------------------
 
   /** Share of near-grey pixels in a box: the grey card backs above an active player's plate. */
@@ -204,5 +213,5 @@
     return seats;
   }
 
-  return {readSeats, chipLabels, readChipLabel, readDealerButton, heroPositionIndex};
+  return {readSeats, chipLabels, readChipLabel, readDealerButton, heroPositionIndex, blindSeats};
 });

@@ -103,6 +103,7 @@
       });
 
       const out = {seats: [...seats], actions};
+      out.seats.size = seats.size; // the profiler orders seats round the table with it
       const {width = 0, height = 0} = seats.size || {};
       for (const m of this.memory) {
         if (mems.includes(m)) continue;
