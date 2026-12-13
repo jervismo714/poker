@@ -263,11 +263,11 @@ class Analyzer {
     return this.read ? this.publish(this.spotFor(this.read)) : this.state;
   }
 
-  /** Sets opponent `n`'s VPIP/PFR by hand (percent, or null to go back to the counted figure). */
-  setStats(n, vpip, pfr) {
+  /** Sets opponent `n`'s VPIP/PFR by hand (percent, null to go back to the counted figure; a field left out is unchanged). */
+  setStats(n, patch) {
     const seat = this.profiler && this.read && this.read.seats.filter((s) => !s.hero)[n - 1];
     if (!seat) throw new Error(`no opponent ${n} to edit`);
-    this.profiler.setOverride(seat.x, seat.y, {vpip, pfr});
+    this.profiler.setOverride(seat.x, seat.y, patch);
     return this.read ? this.publish(this.spotFor(this.read)) : this.state;
   }
 

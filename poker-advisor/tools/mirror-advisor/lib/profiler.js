@@ -104,12 +104,13 @@ class OpponentProfiler {
     return dropped;
   }
 
-  /** Typed-in VPIP/PFR percent for the seat (null clears one); advice and the overlay use it over the counted figure. */
-  setOverride(x, y, {vpip = null, pfr = null}) {
-    const ok = (v) => v === null || (Number.isFinite(v) && v >= 0 && v <= 100);
-    if (!ok(vpip) || !ok(pfr)) throw new Error('VPIP and PFR must be 0 to 100');
+  /** Typed-in VPIP/PFR percent for the seat (null clears one, a missing key leaves it); advice and the overlay use it over the counted figure. */
+  setOverride(x, y, patch) {
+    const ok = (v) => v === undefined || v === null || (Number.isFinite(v) && v >= 0 && v <= 100);
+    if (!ok(patch.vpip) || !ok(patch.pfr)) throw new Error('VPIP and PFR must be 0 to 100');
     const seat = this.seatAt(x, y);
-    seat.override = vpip === null && pfr === null ? null : {vpip, pfr};
+    const next = {vpip: null, pfr: null, ...seat.override, ...patch}; // a field left out keeps what it was
+    seat.override = next.vpip === null && next.pfr === null ? null : next;
     this.save();
   }
 

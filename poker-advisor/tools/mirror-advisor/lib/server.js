@@ -37,7 +37,7 @@ function startServer(analyzer, port, reviewText = () => '') {
       '/config': (b) => analyzer.configure(b),
       '/seat': (b) => analyzer.setOpponent(b.n, b.action),
       '/nickname': (b) => analyzer.setNickname(b.n, b.name),
-      '/stats': (b) => analyzer.setStats(b.n, b.vpip ?? null, b.pfr ?? null),
+      '/stats': (b) => analyzer.setStats(b.n, {vpip: b.vpip, pfr: b.pfr}),
       '/card': (b) => analyzer.setCard(b.zone, b.i, b.card),
       '/wipe': () => analyzer.wipeProfiles(),
     };

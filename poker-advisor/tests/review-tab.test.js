@@ -12,9 +12,14 @@ test('a typed VPIP/PFR overrides the counted one, is trusted at once, and can be
   p.setOverride(0.5, 0.5, {vpip: 30, pfr: null});
   let [st] = p.statsAt([{x: 0.5, y: 0.5}]);
   assert.deepStrictEqual([st.vpip, st.pfr, st.edited, st.reliable], [30, null, true, true]);
-  p.setOverride(0.5, 0.5, {});
+  p.setOverride(0.5, 0.5, {pfr: 20}); // touching PFR leaves the VPIP edit alone
+  [st] = p.statsAt([{x: 0.5, y: 0.5}]);
+  assert.deepStrictEqual([st.vpip, st.pfr], [30, 20]);
+  p.setOverride(0.5, 0.5, {vpip: null, pfr: null});
   [st] = p.statsAt([{x: 0.5, y: 0.5}]);
   assert.deepStrictEqual([st.edited, st.reliable], [false, false]);
+  p.setOverride(0.6, 0.6, {vpip: 40}); // the untouched PFR stays counted, not frozen
+  assert.strictEqual(p.seats.find((s) => s.override).override.pfr, null);
   assert.throws(() => p.setOverride(0.5, 0.5, {vpip: 140}));
 });
 

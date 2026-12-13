@@ -119,6 +119,7 @@
   <label id="posLabel">You are <select id="position"></select></label>
   <label title="Only for tables that show chips instead of BB">1 BB = <input id="bb" type="number" min="1" step="any" placeholder="chips" style="width:4.5em"></label>
   <label>Opponents <select id="profile"><option>normal</option><option>tight</option><option>loose</option></select></label>
+</div>
 <aside id="rules" hidden><h2>Rules + EV</h2><div class="sub">the rules and the numbers behind the advice</div><div id="rulesAction"></div><ul id="why"></ul><div id="ev"></div><div id="sizes"></div></aside>
 </main></div></div>
 <section id="reviewView" hidden aria-labelledby="tabReview"><div id="review" aria-live="polite">Loading…</div></section>
@@ -293,8 +294,7 @@ $('profiling').onclick = (e) => { if (e.target.id === 'wipe') fetch('/wipe', {me
 $('profiling').onchange = (e) => { if (e.target.dataset.nick) fetch('/nickname', {method: 'POST', body: JSON.stringify({n: +e.target.dataset.nick, name: e.target.value})}); };
 $('profiling').addEventListener('change', (e) => {
   const d = e.target.dataset; if (!d.stat) return;
-  const row = e.target.closest('.prof'), val = (k) => { const v = row.querySelector(`[data-stat=${k}]`).value; return v === '' ? null : +v; };
-  fetch('/stats', {method: 'POST', body: JSON.stringify({n: +d.n, vpip: val('vpip'), pfr: val('pfr')})});
+  fetch('/stats', {method: 'POST', body: JSON.stringify({n: +d.n, [d.stat]: e.target.value === '' ? null : +e.target.value})}); // only the field touched: the other stays counted
 });
 const fmt = (v) => (v > 0 ? '+' : '') + v;
 const cls = (v) => (v > 0 ? 'pos' : v < 0 ? 'neg' : '');
