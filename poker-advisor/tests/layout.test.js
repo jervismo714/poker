@@ -51,6 +51,7 @@ test('every tap target is at least 44px in both directions, in each page state',
     await small('after a scan');
     await page.tap('#scanFix');
     await small('card picker open');
+    await page.tap('#rail [data-view=table]');
     await page.tap('#unit [data-v=chips]');
     await small('chips mode');
     await page.evaluate(() => document.getElementById('pot').click());

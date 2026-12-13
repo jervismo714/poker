@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import html
 import json
+import math
 import os
 import re
 import subprocess
@@ -799,6 +800,49 @@ table.bots tr.ai td:first-child{box-shadow:inset 3px 0 0 var(--c0),1px 0 0 var(-
 :focus-visible{outline:2px solid var(--c0);outline-offset:2px;border-radius:8px}
 @media (max-width:720px){body{padding:0 12px 88px}.rail{top:auto;left:12px;right:12px;bottom:12px;width:auto;flex-direction:row;justify-content:space-around;padding:8px;border-radius:24px}.rail .logo,.rail .grow{display:none}.rail a::after{display:none}header.top h1{font-size:30px}.headline .big{font-size:48px}.runs{grid-template-columns:1fr}.card{padding:20px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* views */
+body[data-view="overview"] [data-views]:not([data-views~="overview"]){display:none}
+body[data-view="r9"] [data-views]:not([data-views~="r9"]){display:none}
+body[data-view="r3"] [data-views]:not([data-views~="r3"]){display:none}
+body[data-view="goals"] [data-views]:not([data-views~="goals"]){display:none}
+body[data-view="bots"] [data-views]:not([data-views~="bots"]){display:none}
+body[data-view="archive"] [data-views]:not([data-views~="archive"]){display:none}
+body[data-view="r9"] #run-3,body[data-view="r3"] #run-9{display:none}
+.rail button{border:0;background:none;padding:0;cursor:pointer;font:inherit;position:relative;display:grid;place-items:center;width:44px;height:44px;border-radius:14px;color:var(--muted);transition:background .15s,color .15s}
+.rail button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.rail button:hover{background:var(--soft);color:var(--ink)}.rail button[aria-current=page]{background:#fff;color:#0a0a0b}
+.rail button::after{content:attr(aria-label);position:absolute;left:56px;padding:4px 12px;border-radius:8px;background:var(--ink);color:#0a0a0b;font-size:13px;font-weight:600;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .15s}
+.rail button:hover::after,.rail button:focus-visible::after{opacity:1}
+@media (max-width:720px){.rail button::after{display:none}}
+
+/* training card */
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:16px 0 24px}
+.facts>div{background:var(--soft);border:1px solid var(--grid);border-radius:16px;padding:12px 16px}
+.facts dt{font-size:12px;color:var(--muted);margin:0 0 4px}.facts dd{margin:0;font-size:14px;font-weight:600;line-height:1.4}
+.facts dd small{display:block;font-weight:400;color:var(--muted);font-size:12px}
+.scores{align-items:stretch}.score{display:flex;flex-direction:column}
+.score .num{display:flex;align-items:baseline;gap:4px;white-space:nowrap}.score .num small{font-size:13px;font-weight:500;color:var(--muted);margin:0}
+.score .pm{font-size:13px;color:var(--ink);margin-top:4px;white-space:nowrap}
+.score .hands{font-size:12px;color:var(--muted);margin-top:2px}
+.score .say{align-self:flex-start;margin-top:auto}.score .pm+.hands+.say{margin-top:12px}
+.ref{margin-top:24px;padding-top:24px}
+.ref .scores{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}
+.card .plain{margin:24px 0 8px;font-weight:600}
+figure.chartcard{margin:8px 0 16px;padding:20px;background:var(--soft);border:1px solid var(--grid);border-radius:20px}
+figure.chartcard figcaption{font-size:13px;font-weight:600;color:var(--muted)}
+figure.chartcard svg{margin-top:12px;max-height:340px}
+svg text{font-size:12px}
+svg .xl{font-size:12px;fill:var(--muted)}svg .val{font-size:14px;font-weight:700;fill:var(--ink)}
+svg .band{opacity:.14;stroke:none}svg .err{fill:none;stroke-width:1.5;opacity:.7}
+svg .latest{fill:none;stroke-width:2;opacity:.9}
+.card details:not(.big){margin:8px 0 0;background:var(--soft);border:1px solid var(--grid);border-radius:16px;padding:0 16px}
+.card details:not(.big)>summary{min-height:48px;justify-content:space-between;color:var(--ink);font-size:14px}
+.card details:not(.big)>summary::before{content:none}
+.card details:not(.big)>summary::after{content:"";width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);transition:transform .15s;margin-right:4px}
+.card details:not(.big)[open]>summary::after{transform:rotate(-135deg)}
+.card details:not(.big)[open]{padding-bottom:16px}
+.card .meta:last-child{margin-top:16px}
 """
 
 PAGE_SCRIPT = """<div id="tip"></div><script>
@@ -891,7 +935,7 @@ def score_box(who: str, mean: float, se: float, hands: int) -> str:
     m = margin(mean, se)
     return (f'<div class="score"><div class="who">{who}</div>'
             f'<div class="num {kind}">{whole(mean)}<small>bb/100</small></div>'
-            f'<div class="pm">±{m:.0f}（{whole(mean - m)} 至 {whole(mean + m)}）· {hands:,} 局</div>'
+            f'<div class="pm">±{m:.0f}（{whole(mean - m)} 至 {whole(mean + m)}）</div><div class="hands">{hands:,} 局</div>'
             f'<div class="say {kind}">{words}</div></div>')
 
 
@@ -933,53 +977,70 @@ CHART_REFERENCE = (("counter_mean", "counter_se", "c0", "對識反擊嘅 TAG"), 
                    ("lag_mean", "lag_se", "c2", "對 LAG 機械人"), ("pool_mean", "pool_se", "c1", "對混合枱"))
 
 
-def run_chart(rows: list[dict], champion_label: str | None = None, lines: tuple = CHART_MAIN) -> str:
+def run_chart(rows: list[dict], champion_label: str | None = None, lines: tuple = CHART_MAIN,
+              title: str = "每個版本嘅分數（bb/100）") -> str:
     """Each version of one run on x; one line per score in ``lines`` that any version has (headline scores by default,
-    so the huge scripted-bot scores do not squash the rules + EV line)."""
+    so the huge scripted-bot scores do not squash the rules + EV line). Error range is a soft band with capped whiskers."""
     series = [s for s in lines if any(isinstance(r.get(s[0]), (int, float)) for r in rows)]
     points = [(r, key, se, c, name) for key, se, c, name in series for r in rows
               if isinstance(r.get(key), (int, float)) and isinstance(r.get(se), (int, float))]
     if not points:
         return ""
-    w, h, left, bottom = 640, 210, 46, 28
+    w, h, left, bottom = 640, 260, 52, 36
     lows = [r[k] - 1.96 * r[s] for r, k, s, _, _ in points] + [0.0]
     highs = [r[k] + 1.96 * r[s] for r, k, s, _, _ in points] + [0.0]
-    pad = (max(highs) - min(lows)) * 0.08 or 1
+    pad = (max(highs) - min(lows)) * 0.1 or 1
     y0, y1 = min(lows) - pad, max(highs) + pad
     at = lambda r: r.get("run_version", r.get("version", 0))  # noqa: E731
     v0, v1 = at(rows[0]), at(rows[-1])
     span = max(v1 - v0, 1)
 
     def x(v: float) -> float:
-        return left + 12 + (v - v0) / span * (w - left - 30) if v1 != v0 else (left + w) / 2
+        return left + 16 + (v - v0) / span * (w - left - 48) if v1 != v0 else (left + w) / 2
 
     def y(v: float) -> float:
-        return 8 + (y1 - v) / (y1 - y0) * (h - bottom - 8)
+        return 16 + (y1 - v) / (y1 - y0) * (h - bottom - 16)
 
-    zero, right = y(0), w - 10
+    zero, right = y(0), w - 12
+    step = max(10 ** math.floor(math.log10((y1 - y0) / 4 or 1)), 1)
+    step *= next(m for m in (1, 2, 2.5, 5, 10) if (y1 - y0) / (step * m) <= 5)
+    ticks, t = [], math.ceil(y0 / step) * step
+    while t <= y1:
+        ticks.append(t)
+        t += step
     grid = "".join(f'<line class="grid" x1="{left}" x2="{right}" y1="{y(v):.1f}" y2="{y(v):.1f}"/>'
                    f'<text x="{left - 8}" y="{y(v) + 4:.1f}" text-anchor="end">{v:+.0f}</text>'
-                   for v in (y0 + pad, y1 - pad) if abs(y(v) - zero) > 14)
+                   for v in ticks if abs(y(v) - zero) > 12)
     grid += (f'<line class="zero" x1="{left}" x2="{right}" y1="{zero:.1f}" y2="{zero:.1f}"/>'
              f'<text x="{left - 8}" y="{zero + 4:.1f}" text-anchor="end">0</text>')
     marks = ""
     for key, se, c, name in series:
         mine = [r for r in rows if isinstance(r.get(key), (int, float)) and isinstance(r.get(se), (int, float))]
         if len(mine) > 1:
+            upper = [f"{x(at(r)):.1f},{y(r[key] + 1.96 * r[se]):.1f}" for r in mine]
+            lower = [f"{x(at(r)):.1f},{y(r[key] - 1.96 * r[se]):.1f}" for r in reversed(mine)]
+            marks += f'<polygon class="band" points="{" ".join(upper + lower)}" style="fill:var(--{c})"/>'
             marks += f'<polyline points="{" ".join(f"{x(at(r)):.1f},{y(r[key]):.1f}" for r in mine)}" style="stroke:var(--{c})"/>'
         for r in mine:
             px, m = x(at(r)), 1.96 * r[se]
             crown = "（冠軍）" if champion_label and r.get("label") == champion_label else ""
             tip = f"{r.get('label', '')}{crown} {name}：{r[key]:+.1f} ± {m:.1f} bb/100 · {zh_when(r['at'])}"
-            marks += (f'<line class="err" style="stroke:var(--{c})" x1="{px:.1f}" x2="{px:.1f}" '
-                      f'y1="{y(r[key] - m):.1f}" y2="{y(r[key] + m):.1f}"/>'
+            lo, hi = y(r[key] - m), y(r[key] + m)
+            marks += (f'<path class="err" style="stroke:var(--{c})" d="M{px - 4:.1f} {hi:.1f}H{px + 4:.1f}M{px:.1f} {hi:.1f}V{lo:.1f}'
+                      f'M{px - 4:.1f} {lo:.1f}H{px + 4:.1f}"/>'
                       f'<circle class="end" style="fill:var(--{c})" cx="{px:.1f}" cy="{y(r[key]):.1f}"><title>{html.escape(tip)}</title></circle>')
+        last = mine[-1]
+        lx, ly = x(at(last)), y(last[key])
+        marks += (f'<circle class="latest" style="stroke:var(--{c})" cx="{lx:.1f}" cy="{ly:.1f}" r="9"/>'
+                  f'<text class="val" x="{lx:.1f}" y="{ly - 16:.1f}" text-anchor="{"end" if lx > w - 60 else "middle"}">{last[key]:+.0f}</text>')
     name = lambda r: r.get("label", f"v{r.get('version', 0)}").rsplit("-", 1)[-1]  # noqa: E731
-    axis = (f'<text x="{x(v0):.1f}" y="{h - 8}" text-anchor="{"start" if v1 != v0 else "middle"}">{html.escape(name(rows[0]))}</text>'
-            + (f'<text x="{x(v1):.1f}" y="{h - 8}" text-anchor="end">{html.escape(name(rows[-1]))}</text>' if v1 != v0 else ""))
+    skip = max(1, math.ceil(len(rows) / 10))  # at most about ten version labels
+    axis = "".join(f'<text class="xl" x="{x(at(r)):.1f}" y="{h - 10}" text-anchor="middle">{html.escape(name(r))}</text>'
+                   for i, r in enumerate(rows) if i % skip == 0 or i == len(rows) - 1)
     legend = "".join(f'<span><i class="key {c}"></i>{n}</span>' for _, _, c, n in series)
-    return (f'<svg viewBox="0 0 {w} {h}" role="img" aria-label="每個版本嘅分數">{grid}{marks}{axis}</svg>'
-            f'<div class="legend">{legend}<span>直線 = 誤差範圍 · 虛線 = 0（打和）</span></div>')
+    return (f'<figure class="chartcard"><figcaption>{title}</figcaption>'
+            f'<svg viewBox="0 0 {w} {h}" role="img" aria-label="每個版本嘅分數">{grid}{marks}{axis}</svg>'
+            f'<div class="legend">{legend}<span>陰影同短橫線 = 誤差範圍 · 虛線 = 0（打和）</span></div></figure>')
 
 
 def reference_chart(rows: list[dict], champion_label: str | None = None) -> str:
@@ -1010,6 +1071,12 @@ def collect_runs(histories: list[tuple[str, list[dict] | None]]) -> dict[int, li
     return tables
 
 
+def _when_lines(ts: float) -> str:
+    """zh_when split over two lines: Paris, then Singapore."""
+    paris, _, sg = zh_when(ts).partition(" · ")
+    return f"{paris}<small>{sg}</small>" if sg else paris
+
+
 def run_card(run: dict, now: float) -> str:
     """The newest run of one table: is it training, its latest scores, a chart of its versions, and the details."""
     rows, first, latest = run["rows"], run["rows"][0], run["rows"][-1]
@@ -1035,9 +1102,9 @@ def run_card(run: dict, now: float) -> str:
     how = (f'<details><summary>呢枱點樣訓練？</summary><p class="plain">AI 喺 {players} 人枱學打，每隔大約一個鐘出一個新版本再評分。'
            f'{settings}{start}</p>' + (f'<p class="meta">{" · ".join(done)}</p>' if done else "") + "</details>")
     return (f'<div class="card" id="run-{players}"><div class="head"><h3>{ZH_TABLE.get(players, f"{players} 人枱")}</h3>{pill}</div>'
-            f'<p class="sub">最新版本 <b>{html.escape(latest["label"])}</b>'
-            + (f' · <b title="用最近幾個版本計，包埋評分時間">{rate_words(rate)}</b>' if rate else "")
-            + f' · 呢輪由 {zh_when(first["at"])} 開始</p>'
+            f'<dl class="facts"><div><dt>最新版本</dt><dd><b>{html.escape(latest["label"])}</b></dd></div>'
+            + (f'<div title="用最近幾個版本計，包埋評分時間"><dt>訓練速度</dt><dd>{rate_words(rate)}</dd></div>' if rate else "")
+            + f'<div><dt>呢輪開始</dt><dd>{_when_lines(first["at"])}</dd></div></dl>'
             f'{score_boxes(latest)}{crown}{run_chart(rows, champ)}{reference_chart(rows, champ)}{how}'
             f'<p class="meta">最後評分：{zh_when(latest["at"])}（{zh_ago(age)}）</p></div>')
 
@@ -1171,7 +1238,7 @@ def bots_section(tables: dict[int, list[dict]], bots_doc: dict | None) -> str:
         return ""
     when = (f'機械人嗰幾行喺 {zh_when(bots_doc["at"])} 用最新程式量度，每個打 {bots_doc.get("deals", 0):,} 局；程式一改就會自動重新量。'
             if isinstance(bots_doc, dict) and isinstance(bots_doc.get("at"), (int, float)) else "")
-    return ('<i id="bots"></i><h2 class="group">每個 bot 點打？</h2>'
+    return ('</div><div data-views="bots"><i id="bots"></i><h2 class="group">每個 bot 點打？</h2>'
             '<p class="plain">同撲克 app 一樣嘅數字：每個 bot 輪流坐每個位，其他位都係規則機械人。'
             '有顏色嘅數字即係超出真人好玩家嘅常見範圍，通常就係漏洞所在。'
             f'C-Bet、3-bet、WT、WSD 係「有機會做嗰陣做咗幾多次」。'
@@ -1282,7 +1349,7 @@ def replace_section(tables: dict[int, list[dict]]) -> str:
             cards.append(replace_card(n, tables[n][-1] if tables.get(n) else None))
         except Exception as exc:  # a half-written score must not stop the page
             print(f"replace checklist for {n} not shown: {exc!r}", file=sys.stderr)
-    return ('<i id="goals"></i><h2 class="group">幾時可以取代 rules+EV？</h2>'
+    return ('</div><div data-views="goals"><i id="goals"></i><h2 class="group">幾時可以取代 rules+EV？</h2>'
             '<p class="plain">AI 要喺 7、9、3 人枱全部過晒呢五項，先可以取代建議工具用緊嘅 rules+EV。'
             '每個新版本評完分都會自動再檢查。✓ 過關，✗ 未過，– 未量。</p>' + "".join(c for c in cards if c))
 
@@ -1336,19 +1403,19 @@ def static_page(data: dict, now: float) -> str:
     return ('<!doctype html><html lang="zh-Hant-HK"><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
             f"<title>撲克 AI 訓練進度</title><style>{PAGE_STYLE}</style>"
-            '<aside class="rail" id="rail"><span class="logo" aria-hidden="true">♠</span><a href="#top" aria-label="概覽" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></a><a href="#run-9" aria-label="9 人枱"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></a><a href="#run-3" aria-label="3 人枱"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="6" r="3"/><circle cx="6" cy="17" r="3"/><circle cx="18" cy="17" r="3"/></svg></a><a href="#goals" aria-label="達標條件"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg></a><a href="#bots" aria-label="對手比較"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20V10M12 20V4M18 20v-7"/></svg></a><a href="#archive" aria-label="舊紀錄"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v4H3zM5 8v12h14V8M10 12h4"/></svg></a><span class="grow"></span><a href="../poker-advisor/dist/" aria-label="撲克建議工具"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7M8 7h9v9"/></svg></a></aside><script>document.getElementById("rail").addEventListener("click",e=>{const a=e.target.closest("a[href^='#']");if(a){document.querySelectorAll("#rail a").forEach(x=>x.classList.toggle("on",x===a))}})</script><header class="top" id="top"><div><h1>撲克 AI 訓練進度</h1>'
+            '<aside class="rail" id="rail"><span class="logo" aria-hidden="true">♠</span><button type="button" data-view="overview" aria-label="概覽" title="概覽"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></button><button type="button" data-view="r9" aria-label="9 人枱" title="9 人枱"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></button><button type="button" data-view="r3" aria-label="3 人枱" title="3 人枱"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="6" r="3"/><circle cx="6" cy="17" r="3"/><circle cx="18" cy="17" r="3"/></svg></button><button type="button" data-view="goals" aria-label="達標條件" title="達標條件"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg></button><button type="button" data-view="bots" aria-label="對手比較" title="對手比較"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20V10M12 20V4M18 20v-7"/></svg></button><button type="button" data-view="archive" aria-label="電腦與舊紀錄" title="電腦與舊紀錄"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v4H3zM5 8v12h14V8M10 12h4"/></svg></button><span class="grow"></span><a href="../poker-advisor/dist/" aria-label="撲克建議工具"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7M8 7h9v9"/></svg></a></aside><script>(function(){let v="overview";try{v=localStorage.getItem("dashView")||v}catch(e){}if(!Array.prototype.some.call(document.querySelectorAll("#rail [data-view]"),function(b){return b.dataset.view===v}))v="overview";function set(x){document.body.dataset.view=x;document.querySelectorAll("#rail [data-view]").forEach(function(b){if(b.dataset.view===x)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});try{localStorage.setItem("dashView",x)}catch(e){}}document.getElementById("rail").addEventListener("click",function(e){const b=e.target.closest("[data-view]");if(b){set(b.dataset.view);scrollTo(0,0)}});set(v)})()</script><header class="top" id="top" data-views="overview"><div><h1>撲克 AI 訓練進度</h1>'
             '<p class="lead">我哋喺一部雲端電腦度訓練一個德州撲克 AI。佢大約每個鐘出一個新版本，'
             '再同幾種固定對手打幾千局嚟評分。大數字係最新版本對規則機械人嘅成績：正數即係贏，越大越好。</p>'
             f'<div class="heads">{"".join(headline(run) for _, run in current)}</div>'
             f'<p class="stamp">更新時間：{zh_when(now)} · 每 10 分鐘自動更新 · <a href="../poker-advisor/dist/">撲克建議工具</a></p>'
             '</div></header><main><p class="warn" id="stale" hidden></p>'
-            f'<i id="now"></i><h2 class="group">而家訓練緊</h2><div class="runs">{cards}</div>'
+            f'<div data-views="overview r9 r3"><i id="now"></i><h2 class="group">而家訓練緊</h2><div class="runs">{cards}</div>'
             + replace_section(tables)
             + bots_section(tables, data.get("bots"))
-            + f'<details class="big"><summary>點睇啲數字？</summary><dl class="words">{words}</dl></details>'
+            + f'<details class="big"><summary>點睇啲數字？</summary><dl class="words">{words}</dl></details></div><div data-views="archive">'
             + (f'<i id="machines"></i><h2 class="group">訓練電腦</h2>{computer}' if computer else "")
             + f'<i id="archive"></i><h2 class="group">舊紀錄</h2><details class="big"><summary>已經停咗嘅訓練（{len(older) + 1} 項）</summary>{archive}</details>'
-            + "</main>" + PAGE_SCRIPT + STALE_SCRIPT)
+            + "</div></main>" + PAGE_SCRIPT + STALE_SCRIPT)
 
 
 def fetch_static() -> dict:

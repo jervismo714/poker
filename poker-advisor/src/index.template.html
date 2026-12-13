@@ -221,10 +221,19 @@ input[type=checkbox]:checked{background:var(--good)}
 .botStamp{left:96px;border-radius:0}
 .botStamp::before{background:var(--good)}
 @media(max-width:720px){body{padding:0 12px 96px}.rail{top:auto;left:12px;right:12px;bottom:12px;width:auto;flex-direction:row;justify-content:space-around;padding:8px;border-radius:28px}.rail .logo,.rail .grow,.rail a::after{display:none}.botStamp{position:static;border:1px solid var(--line);border-radius:12px;white-space:normal;margin-top:12px}.titlebar h1{font-size:26px}.titlebar .btn{display:none}#primary .pHead{font-size:44px}}
+/* views */
+body[data-view="cards"] [data-views]:not([data-views~="cards"]),body[data-view="seat"] [data-views]:not([data-views~="seat"]),
+body[data-view="table"] [data-views]:not([data-views~="table"]),body[data-view="bot"] [data-views]:not([data-views~="bot"]){display:none!important}
+.rail button{border:0;background:none;padding:0;cursor:pointer;font:inherit;position:relative;display:grid;place-items:center;width:44px;height:44px;border-radius:14px;color:var(--dim);transition:background .15s,color .15s}
+.rail button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.rail button:hover{background:var(--sheet);color:var(--text)}.rail button[aria-current=page]{background:#fff;color:#0a0a0b}
+.rail button::after{content:attr(aria-label);position:absolute;left:56px;padding:4px 12px;border-radius:8px;background:var(--text);color:#0a0a0b;font-size:13px;font-weight:600;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .15s}
+.rail button:hover::after,.rail button:focus-visible::after{opacity:1}
+@media(max-width:720px){.rail button::after{display:none}}
 </style>
 </head>
 <body>
-<aside class="rail" id="rail"><span class="logo" aria-hidden="true">♠</span><a href="#secHand" aria-label="Cards" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="9" height="13" rx="2"/><path d="M15 7l5 1.5-3 11-4-1"/></svg></a><a href="#secSeat" aria-label="Seat"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-4 3-6 7-6s7 2 7 6"/></svg></a><a href="#secTable" aria-label="Table"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg></a><a href="#trainedSec" aria-label="Trained bot"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01"/></svg></a><span class="grow"></span><a href="../../dashboard/" aria-label="Training dashboard"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20V10M12 20V4M18 20v-7"/></svg></a></aside>
+<aside class="rail" id="rail" role="tablist" aria-orientation="vertical"><span class="logo" aria-hidden="true">♠</span><button type="button" role="tab" data-view="cards" aria-label="Cards" title="Cards"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="9" height="13" rx="2"/><path d="M15 7l5 1.5-3 11-4-1"/></svg></button><button type="button" role="tab" data-view="seat" aria-label="Seat" title="Seat"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-4 3-6 7-6s7 2 7 6"/></svg></button><button type="button" role="tab" data-view="table" aria-label="Table" title="Table"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg></button><button type="button" role="tab" data-view="bot" aria-label="Trained bot" title="Trained bot"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01"/></svg></button><span class="grow"></span><a href="../../dashboard/" aria-label="Training dashboard"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20V10M12 20V4M18 20v-7"/></svg></a></aside>
 <header class="titlebar"><h1><span>♠</span> Hold'em Table Advisor</h1><a class="btn" href="../../dashboard/">Training dashboard</a></header>
 <main>
   <div id="tbStamp" class="botStamp" data-time="/*BOT_TIME*/" data-iterations="/*BOT_ITERATIONS*/"></div>
@@ -245,9 +254,9 @@ input[type=checkbox]:checked{background:var(--good)}
     <ul id="why"></ul>
   </section>
   </div>
-  <div id="hint">Scan a screenshot to enter your cards.</div>
+  <div id="hint" data-views="cards">Scan a screenshot to enter your cards.</div>
 
-  <section id="secHand">
+  <section id="secHand" data-views="cards">
     <h2>Your hand</h2>
     <div class="slots" id="holeSlots"></div>
     <h2 style="margin-top:12px">Board</h2>
@@ -259,18 +268,18 @@ input[type=checkbox]:checked{background:var(--good)}
   </section>
 
 
-  <section id="seatsSec" class="hidden">
+  <section id="seatsSec" data-views="cards" class="hidden">
     <h2>Opponents</h2>
     <div class="seatMap" id="seatMap"></div>
     <div class="tbNote" id="seatsNote">Tap a player to say what they did. Guessed from the screenshot: no card backs means folded, chips in front mean a bet or call. A name picture is shown because the names themselves are not read.<b id="seatsFolded"></b></div>
   </section>
 
-  <section id="secSeat">
+  <section id="secSeat" data-views="seat">
     <h2>Your seat <span id="posHint"></span></h2>
     <div class="seg" id="position"></div>
   </section>
 
-  <section id="preSec">
+  <section id="preSec" data-views="seat">
     <h2>What happened before you</h2>
     <div class="seg" id="facing">
       <button data-v="none">Folded to me</button><button data-v="limp">Limpers</button><button data-v="raise">Raise</button><button data-v="threebet">Re-raise</button>
@@ -282,7 +291,7 @@ input[type=checkbox]:checked{background:var(--good)}
     </div>
   </section>
 
-  <section id="postSec" class="hidden">
+  <section id="postSec" data-views="seat" class="hidden">
     <h2>What happened this street</h2>
     <div class="grid">
       <label class="wide">Opponents still in<input id="opps" type="number" inputmode="none" min="1" max="9" data-step="1"></label>
@@ -295,7 +304,7 @@ input[type=checkbox]:checked{background:var(--good)}
 
 
 
-  <section id="secTable">
+  <section id="secTable" data-views="table">
     <h2>Table</h2>
     <div class="grid">
       <label class="wide">Players dealt in<input id="players" type="number" inputmode="none" min="2" max="10" data-step="1"></label>
@@ -309,7 +318,7 @@ input[type=checkbox]:checked{background:var(--good)}
     </div>
   </section>
 
-  <section id="trainedSec">
+  <section id="trainedSec" data-views="bot">
     <h2>Trained bot <span id="tbMeta"></span></h2>
     <div id="tbMsg" class="tbNote"></div>
     <div id="tbBody" class="hidden">
@@ -323,7 +332,7 @@ input[type=checkbox]:checked{background:var(--good)}
     <div class="tbNote">Mix learned by self-play for 3 players at 100bb. It is not exploit-tuned and the card and bet sizes are coarse. Falls back to the rules-based advice above when a spot is missing.</div>
   </section>
 
-  <details>
+  <details data-views="table">
     <summary>Assumptions and limits</summary>
     <ul>
       <li>Preflop ranges are position-based rules of thumb (top X% of hands by Chen score), not solved strategy. Open range shrinks as more players are left to act.</li>
@@ -355,6 +364,21 @@ input[type=checkbox]:checked{background:var(--good)}
   <div class="padKeys" id="padKeys"></div>
 </div></div>
 
+<script>
+/** Rail tabs: one group of panels at a time; the others keep updating in the background. The last tab is remembered. */
+(function () {
+  const VIEWS = ['cards', 'seat', 'table', 'bot'];
+  function setView(v) {
+    if (!VIEWS.includes(v)) v = 'cards';
+    document.body.dataset.view = v;
+    document.querySelectorAll('#rail [data-view]').forEach((b) => { const on = b.dataset.view === v; b.setAttribute('aria-selected', on); on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); });
+    try { localStorage.setItem('advisorView', v); } catch (e) { /* storage blocked: the tab just is not remembered */ }
+  }
+  document.getElementById('rail').addEventListener('click', (e) => { const b = e.target.closest('[data-view]'); if (b) setView(b.dataset.view); });
+  let start = 'cards'; try { start = localStorage.getItem('advisorView') || start; } catch (e) { /* ignore */ }
+  setView(start);
+})();
+</script>
 <script>
 /*CORE*/
 </script>

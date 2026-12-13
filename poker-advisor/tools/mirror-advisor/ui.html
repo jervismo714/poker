@@ -143,32 +143,50 @@
   :is(select, input, summary, button, a):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   @media (min-width: 760px) { #layout { grid-template-columns: minmax(0, 1fr) 380px; gap: 24px; } }
   @media (max-width: 720px) { body { padding: 0 0 80px; } .rail { top: auto; left: 12px; right: 12px; bottom: 12px; width: auto; flex-direction: row; justify-content: space-around; padding: 8px; border-radius: 28px; } .rail .logo, .rail .grow, .rail a::after { display: none; } .statusbar { margin-bottom: 8px; } .toolbar, #layout { padding-left: 12px; padding-right: 12px; } }
+  /* views */
+  body[data-view="live"] [data-views]:not([data-views~="live"]), body[data-view="rules"] [data-views]:not([data-views~="rules"]),
+  body[data-view="opps"] [data-views]:not([data-views~="opps"]), body[data-view="settings"] [data-views]:not([data-views~="settings"]) { display: none !important; }
+  #rulesLine { margin: 8px 0; padding: 8px 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--dim); font: 13px var(--mono); }
+  #rulesLine:empty { display: none; }
+  #rulesNone { display: none; } body[data-view="rules"] #rules[hidden] + #rulesNone { display: block !important; }
+  #settingsView { padding: 24px; border: 1px solid var(--line); border-radius: 24px; background: var(--card); max-width: 640px; }
+  #settingsView h2 { margin: 0 0 16px; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
+  #settingsView .row { margin: 0; gap: 16px; }
+  @media (min-width: 760px) { #layout { display: block; max-width: 960px; } }
+  .rail button { border: 0; background: none; padding: 0; cursor: pointer; font: inherit; position: relative; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; color: var(--dim); transition: background .15s, color .15s; }
+  .rail button svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+  .rail button:hover { background: var(--sheet); color: var(--text); } .rail button[aria-current=page] { background: #fff; color: #0a0a0b; }
+  .rail button::after { content: attr(aria-label); position: absolute; left: 56px; padding: 4px 12px; border-radius: 8px; background: var(--text); color: #0a0a0b; font-size: 13px; font-weight: 600; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity .15s; }
+  .rail button:hover::after, .rail button:focus-visible::after { opacity: 1; }
+  @media (max-width: 720px) { .rail button::after { display: none; } }
 </style></head><body>
-<aside class="rail" id="rail"><span class="logo" aria-hidden="true">♠</span><a href="#main" aria-label="Live" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="9" height="13" rx="2"/><path d="M15 7l5 1.5-3 11-4-1"/></svg></a><a href="#rules" aria-label="Rules + EV"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20V10M12 20V4M18 20v-7"/></svg></a><a href="#opps" aria-label="Opponents"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.5 2.5-5.5 6-5.5s6 2 6 5.5M17 6a3 3 0 0 1 0 6M21 20c0-2.5-1.3-4.3-3.5-5"/></svg></a><a href="#position" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></a><span class="grow"></span></aside>
+<aside class="rail" id="rail" role="tablist" aria-orientation="vertical"><span class="logo" aria-hidden="true">♠</span><button type="button" role="tab" data-view="live" aria-label="Live" title="Live"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="9" height="13" rx="2"/><path d="M15 7l5 1.5-3 11-4-1"/></svg></button><button type="button" role="tab" data-view="rules" aria-label="Rules + EV" title="Rules + EV"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20V10M12 20V4M18 20v-7"/></svg></button><button type="button" role="tab" data-view="opps" aria-label="Opponents" title="Opponents"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.5 2.5-5.5 6-5.5s6 2 6 5.5M17 6a3 3 0 0 1 0 6M21 20c0-2.5-1.3-4.3-3.5-5"/></svg></button><button type="button" role="tab" data-view="settings" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button><span class="grow"></span></aside>
 <div id="app">
 <header class="toolbar"><h1>Mirror advisor</h1><div id="banner" role="alert" tabindex="0" hidden></div>
-<span class="grow"></span><div class="row">
+<span class="grow"></span></header>
+<div id="layout"><main id="main">
+<div id="cards" class="muted" data-views="live">—</div>
+<div id="turn" data-views="live">YOUR TURN</div>
+<div id="picker" role="dialog" aria-modal="true" aria-label="Pick a card"><div class="box"><div id="pickTitle" class="muted"></div><div class="grid" id="pickGrid"></div><div class="bar"><button type="button" id="pickUse">Use what was read</button><button type="button" id="pickCancel">Cancel</button></div></div></div>
+<div id="primary" data-views="live"></div>
+<div id="rulesLine" data-views="live"></div>
+<div id="folded" data-views="live" aria-live="polite"></div>
+<div id="msg" data-views="live" class="muted"></div>
+<div id="live" data-views="live" aria-live="off"></div>
+<div id="opps" data-views="opps"></div>
+<small id="assume" data-views="opps"></small>
+<div id="profiling" data-views="opps"></div>
+<ul id="problems" data-views="live"></ul>
+<div id="frozen" data-views="live"></div>
+<section id="settingsView" data-views="settings"><h2>Settings</h2><div class="row">
   <span id="seat" hidden>You are <b></b> <span>(read from the dealer button)</span></span>
   <label id="posLabel">You are <select id="position"></select></label>
   <label title="Only for tables that show chips instead of BB">1 BB = <input id="bb" type="number" min="1" step="any" placeholder="chips" style="width:4.5em"></label>
   <label>Opponents <select id="profile"><option>normal</option><option>tight</option><option>loose</option></select></label>
 </div>
-</header>
-<div id="layout"><main id="main">
-<div id="cards" class="muted">—</div>
-<div id="turn">YOUR TURN</div>
-<div id="picker" role="dialog" aria-modal="true" aria-label="Pick a card"><div class="box"><div id="pickTitle" class="muted"></div><div class="grid" id="pickGrid"></div><div class="bar"><button type="button" id="pickUse">Use what was read</button><button type="button" id="pickCancel">Cancel</button></div></div></div>
-<div id="primary"></div>
-<div id="folded" aria-live="polite"></div>
-<div id="msg" class="muted"></div>
-<div id="live" aria-live="off"></div>
-<div id="opps"></div>
-<small id="assume"></small>
-<div id="profiling"></div>
-<ul id="problems"></ul>
-<div id="frozen"></div>
+</section>
 </main>
-<aside id="rules" hidden><h2>Rules + EV</h2><div class="sub">for reference</div><div id="rulesAction"></div><ul id="why"></ul><div id="ev"></div><div id="sizes"></div></aside></div>
+<aside id="rules" data-views="rules" hidden><h2>Rules + EV</h2><div class="sub">for reference</div><div id="rulesAction"></div><ul id="why"></ul><div id="ev"></div><div id="sizes"></div></aside><p id="rulesNone" class="muted" data-views="rules">No hand to analyse yet.</p></div>
 <footer class="statusbar"><span class="conn" id="sbConn">Connecting…</span><span id="sbRead">Last read: –</span><span id="sbPos"></span></footer>
 </div>
 <div id="stale">Lost the helper connection. Is it still running?</div>
@@ -275,7 +293,8 @@ function render({state: s, settings, frameAt: f, now}) {
   $('turn').style.display = s.heroTurn ? 'block' : 'none';
   const main = ready ? primaryHtml(s) : null;
   $('primary').innerHTML = main ? main.html : ''; $('primary').className = main ? main.act : '';
-  $('rulesAction').textContent = ready ? s.headline : ''; if (ready && s.exploit) { const chip = document.createElement('span'); chip.className = 'chip'; chip.textContent = s.exploit.chip; chip.title = 'Adjusted for this opponent\'s counted habits'; $('rulesAction').append(chip); } $('rulesAction').className = ready ? s.action.replace('-', '') : '';
+  $('rulesAction').textContent = ready ? s.headline : '';
+  $('rulesLine').textContent = ready ? 'Rules + EV: ' + s.headline : ''; if (ready && s.exploit) { const chip = document.createElement('span'); chip.className = 'chip'; chip.textContent = s.exploit.chip; chip.title = 'Adjusted for this opponent\'s counted habits'; $('rulesAction').append(chip); } $('rulesAction').className = ready ? s.action.replace('-', '') : '';
   $('live').style.display = ready && s.live ? 'block' : 'none';
   $('live').innerHTML = ready && s.live ? liveHtml(s.live) : '';
   $('folded').style.display = s.status === 'folded' ? 'block' : 'none';
@@ -352,6 +371,18 @@ setInterval(() => { // frames stopped arriving: the mirror is frozen, the phone 
 }, 1000);
 const push = () => fetch('/config', {method: 'POST', body: JSON.stringify({position: $('position').value, profile: $('profile').value, bb: $('bb').value})});
 $('position').onchange = $('profile').onchange = $('bb').onchange = push;
+
+/** Rail tabs: one view at a time; the page keeps updating the hidden ones. The last tab is remembered. */
+const VIEWS = ['live', 'rules', 'opps', 'settings'];
+function setView(v) {
+  if (!VIEWS.includes(v)) v = 'live';
+  document.body.dataset.view = v;
+  document.querySelectorAll('#rail [data-view]').forEach((b) => { const on = b.dataset.view === v; b.setAttribute('aria-selected', on); on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); });
+  try { localStorage.setItem('mirrorView', v); } catch (e) { /* storage blocked: the tab just is not remembered */ }
+}
+$('rail').addEventListener('click', (e) => { const b = e.target.closest('[data-view]'); if (b) setView(b.dataset.view); });
+let startView = 'live'; try { startView = localStorage.getItem('mirrorView') || startView; } catch (e) { /* ignore */ }
+setView(startView);
 const es = new EventSource('/events');
 es.onmessage = (e) => { $('stale').style.display = 'none'; $('sbConn').textContent = 'Connected'; $('sbConn').classList.remove('lost'); render(JSON.parse(e.data)); };
 es.onerror = () => { $('stale').style.display = 'block'; $('sbConn').textContent = 'Disconnected'; $('sbConn').classList.add('lost'); };
