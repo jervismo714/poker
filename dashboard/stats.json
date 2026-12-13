@@ -1,50 +1,14 @@
 {
  "host": {
-  "at": 1797187094.5308683,
+  "at": 1797188950.4048665,
   "cores": 2,
   "cpu_percent": 100.0,
   "memory_total_gb": 11.65,
-  "memory_used_gb": 6.54,
+  "memory_used_gb": 6.59,
   "swap_used_gb": 0.05,
-  "uptime_seconds": 409301
+  "uptime_seconds": 411157
  },
  "host_history": [
-  {
-   "at": 1797098319.1679068,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 8.23,
-   "swap_used_gb": 0.0
-  },
-  {
-   "at": 1797098628.1993835,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 8.25,
-   "swap_used_gb": 0.0
-  },
-  {
-   "at": 1797098937.6042316,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 8.24,
-   "swap_used_gb": 0.0
-  },
-  {
-   "at": 1797099247.2538595,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 8.26,
-   "swap_used_gb": 0.0
-  },
-  {
-   "at": 1797099556.2648616,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 8.25,
-   "swap_used_gb": 0.0
-  },
-  {
-   "at": 1797099865.2878847,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 8.66,
-   "swap_used_gb": 0.0
-  },
   {
    "at": 1797100174.0026972,
    "cpu_percent": 100.0,
@@ -1736,6 +1700,42 @@
    "cpu_percent": 100.0,
    "memory_used_gb": 6.54,
    "swap_used_gb": 0.05
+  },
+  {
+   "at": 1797187402.85788,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 6.54,
+   "swap_used_gb": 0.05
+  },
+  {
+   "at": 1797187713.270654,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 6.56,
+   "swap_used_gb": 0.05
+  },
+  {
+   "at": 1797188021.7198646,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 6.56,
+   "swap_used_gb": 0.05
+  },
+  {
+   "at": 1797188332.0585167,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 6.59,
+   "swap_used_gb": 0.05
+  },
+  {
+   "at": 1797188641.934861,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 6.57,
+   "swap_used_gb": 0.05
+  },
+  {
+   "at": 1797188950.4048665,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 6.59,
+   "swap_used_gb": 0.05
   }
  ],
  "now_running": [
@@ -1751,12 +1751,12 @@
   },
   {
    "cores": 2,
-   "cpu_percent": 199,
+   "cpu_percent": 200,
    "detail": {},
    "phase": "Training the 9-player bot against the rules + EV bot, scored every hour",
    "service": "exploit",
    "started_at": 1797177869.4128985,
-   "updated_at": 1797187065.1586106
+   "updated_at": 1797188928.580635
   },
   {
    "cores": 2,
@@ -2269,5 +2269,5 @@
   ],
   "version": 34
  },
- "updated": "2026-12-13T18:38:14+00:00"
+ "updated": "2026-12-13T19:09:10+00:00"
 }
