@@ -283,6 +283,24 @@ test('replaying the original after a correction preserves it and distinct logs m
   assert.equal(players(noName)[2].id,null);
 });
 
+// Manual figures (51 hands, 52.08%) must not show up in observed stat cells. Only cell text is checked: the player id is random
+// hex and may legitimately contain "51" in an attribute or the id cell.
+const statText = html => [...html.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/g)].map(m => m[1].replace(/<[^>]*>/g, '')).join('|');
+const noManualInStats = html => assert.doesNotMatch(statText(html), /52\.08|\b51\b/);
+
+test('observed cells ignore a player id containing 51 but still catch manual values leaking in', () => {
+  const id = 'a51a51a51a51a51a', rows = Array.from({length: 12}, (_, i) => ({id, uid: 'u' + i, t0: i, players: 6, pos: 'CO', line: 'open', cls: null, shown: null, fixed: false,
+    v: [[i < 10 ? 1 : 0, 1, 0], [0, 1, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]]}));
+  const g = aggregateOpp(rows)[0], meta = {[id]: {tpl: 0, manual: true, verify: null}};
+  const page = oppTableHtml([g], {key: 'hands', dir: -1}, meta) + oppDetailHtml(g, meta);
+  assert.match(page, /a51a51/);                       // the raw HTML does contain 51
+  noManualInStats(page);                              // the stat cells do not
+  const leak = structuredClone(g); leak.stats.vpip.n = 51;
+  assert.throws(() => noManualInStats(oppTableHtml([leak], {key: 'hands', dir: -1}, meta)));            // 51 in a stat cell
+  assert.throws(() => noManualInStats(page.replace('<td>12</td>', '<td>52.08%</td>')));                  // manual VPIP in a cell
+  assert.throws(() => noManualInStats(oppDetailHtml(leak, meta)));
+});
+
 test('manual column and observed opportunities stay separate, including different denominators', t => {
   const {h,id,ok,write,html} = cli(t);
   const fold = record([deal, [[0,.5,1,0],'',[3]]]);
@@ -303,7 +321,7 @@ test('manual column and observed opportunities stay separate, including differen
   assert.ok(tr.includes('data-opp="' + id + '"'));
   assert.match(tr, /10\/12/);
   assert.match(oppDetailHtml(g, meta), /VPIP<\/th><td>10\/12<\/td>/);                  // 12 opportunities: counts only, no percentage
-  assert.doesNotMatch(tr + oppDetailHtml(g, meta), /52\.08|51/);
+  noManualInStats(tr + oppDetailHtml(g, meta));
   assert.doesNotMatch(manual, /10\/12/);
   const section = manual;
   assert.doesNotMatch(section, /<td>(25|61|63|26\.56%?)<\/td>/);
