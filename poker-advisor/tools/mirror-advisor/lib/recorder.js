@@ -255,6 +255,7 @@ class HandRecorder {
     const stale = this.now() - p.line.t1 > 300000;
     if (p.run >= STABLE_FRAMES && !stale) {
       p.line.endStack = v;
+      p.line.endChecked = true;
       if (this.hand.startStack !== v) {
         this.hand.startStack = v;
         this.hand.startAdded = heroBet;

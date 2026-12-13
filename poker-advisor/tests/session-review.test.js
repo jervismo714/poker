@@ -259,6 +259,7 @@ const opening = (hand) => fakeFrame({hand, stack: 90, heroBet: 10, pot: 30});
 
 function assertInterrupted(lines) {
   const [before, after] = lines.map(JSON.parse);
+  assert.strictEqual(before.endChecked, undefined);
   assert.deepStrictEqual([before.startStack, before.endStack, before.endUncertain, after.startUncertain], [100, null, true, true]);
   const review = reviewSession(lines.join('\n'));
   assert.deepStrictEqual(review.hands.map(h => [h.method, h.net]), [['needs-check', null], ['needs-check', null]]);
@@ -271,6 +272,19 @@ test('a skipped tracker ID cannot attribute a later +6 payout to the earlier han
   const old = [hand({hand: 1, inv: 10, pot: 30, endStack: 106}), hand({hand: 3, startStack: 106})];
   assert.strictEqual(netOf(old, 0).method, 'needs-check');
   assert.strictEqual(netOf(old, 0).net, null);
+});
+
+test('a verified payout counts once when the next hand has unread hole cards and is omitted', () => {
+  const lines = record([opening(1),
+    ...Array(3).fill(fakeFrame({hand: 2, hole: '? ?', stack: 106})),
+    fakeFrame({hand: 3, stack: 98})]);
+  const logged = lines.map(JSON.parse);
+  assert.deepStrictEqual(logged.map(h => h.hand), [1, 3]);
+  const review = reviewSession(lines.join('\n'));
+  assert.deepStrictEqual([review.hands[0].method, review.hands[0].net], ['exact', 6]);
+  assert.deepStrictEqual([review.summary.counted, review.summary.net], [1, 6]);
+  assert.strictEqual(logged[0].endChecked, true);
+  assert.strictEqual(logged[1].endChecked, undefined);
 });
 
 test('a blank frame followed by the same cards and bet cannot settle a zero payout', () => {
