@@ -6,7 +6,7 @@ const path = require('node:path');
 const {spawnSync} = require('node:child_process');
 const {HandRecorder} = require('../tools/mirror-advisor/lib/recorder.js');
 const {reviewSession, parseLog, summarizeOpponents} = require('../tools/session-review/review.js');
-const {htmlReport} = require('../tools/session-review/render.js');
+const {htmlReport, aggregateOpp, oppTableHtml, oppDetailHtml} = require('../tools/session-review/render.js');
 const {read, upsert} = require('../tools/session-review/observations.js');
 const {dueReminders, sinceVerification} = require('../tools/session-review/snapshots.js');
 
@@ -151,7 +151,7 @@ function cli(t) {
   const h = shown(dir);
   const write = hands => fs.writeFileSync(file, hands.map(h => JSON.stringify(h)).join('\n'));
   write([h]);
-  const run = (...args) => spawnSync(process.execPath, ['tools/session-review/cli.js', file, ...args], {encoding: 'utf8'});
+  const run = (...args) => spawnSync(process.execPath, [path.join(__dirname, '..', 'tools', 'session-review', 'cli.js'), file, ...args], {encoding: 'utf8'});
   const ok = (...args) => {
     const r = run(...args);
     assert.equal(r.status, 0, r.stderr);
@@ -283,15 +283,50 @@ test('replaying the original after a correction preserves it and distinct logs m
   assert.equal(players(noName)[2].id,null);
 });
 
+// Manual figures (51 hands, 52.08%) must not show up in observed stat cells. Only cell text is checked: the player id is random
+// hex and may legitimately contain "51" in an attribute or the id cell.
+const statText = html => [...html.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/g)].map(m => m[1].replace(/<[^>]*>/g, '')).join('|');
+const noManualInStats = html => assert.doesNotMatch(statText(html), /52\.08|\b51\b/);
+
+test('observed cells ignore a player id containing 51 but still catch manual values leaking in', () => {
+  const id = 'a51a51a51a51a51a', rows = Array.from({length: 12}, (_, i) => ({id, uid: 'u' + i, t0: i, players: 6, pos: 'CO', line: 'open', cls: null, shown: null, fixed: false,
+    v: [[i < 10 ? 1 : 0, 1, 0], [0, 1, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]]}));
+  const g = aggregateOpp(rows)[0], meta = {[id]: {tpl: 0, manual: true, verify: null}};
+  const page = oppTableHtml([g], {key: 'hands', dir: -1}, meta) + oppDetailHtml(g, meta);
+  assert.match(page, /a51a51/);                       // the raw HTML does contain 51
+  noManualInStats(page);                              // the stat cells do not
+  const leak = structuredClone(g); leak.stats.vpip.n = 51;
+  assert.throws(() => noManualInStats(oppTableHtml([leak], {key: 'hands', dir: -1}, meta)));            // 51 in a stat cell
+  assert.throws(() => noManualInStats(page.replace('<td>12</td>', '<td>52.08%</td>')));                  // manual VPIP in a cell
+  assert.throws(() => noManualInStats(oppDetailHtml(leak, meta)));
+});
+
 test('manual column and observed opportunities stay separate, including different denominators', t => {
   const {h,id,ok,write,html} = cli(t);
   const fold = record([deal, [[0,.5,1,0],'',[3]]]);
   fold.opp[2].pid = id;
   write(Array.from({length:12}, (_,i) => ({...(i < 10 ? h : fold), uid:'u'+i, t0:i+1})));
   ok('--snapshot', id, 'hands=51', 'vpip=52.08', 'pfr=31.25', 'won=27.45');
-  const section = html().split('<h3>'+id+'</h3>')[1].split('</table>')[0];
-  assert.match(section, /<td>51<\/td><td>12<\/td>/);
-  assert.match(section, /<td>52\.08%<\/td><td>10\/12/);
+  const page = html();
+  const json = (name) => JSON.parse(page.match(new RegExp('<script type="application/json" id="' + name + '">([\\s\\S]*?)</script>'))[1]);
+  const meta = json('ometa'), rows = json('orows').filter(r => r.id === id);
+  // Manual snapshot: the template this same player's meta points at.
+  const manual = page.match(new RegExp('<template id="opp-tpl-' + meta[id].tpl + '">[\\s\\S]*?</template>'))[0];
+  assert.match(manual, /<td>51<\/td>/);
+  assert.match(manual, /<td>52\.08%<\/td>/);
+  // Observed: 10 of 12 hands VPIP'd, rendered for the same id, apart from the manual figures.
+  const g = aggregateOpp(rows)[0];
+  assert.deepEqual([g.id, g.hands, g.stats.vpip.n, g.stats.vpip.opp], [id, 12, 10, 12]);
+  const tr = oppTableHtml([g], {key: 'hands', dir: -1}, meta).match(/<tr class="orow"[\s\S]*?<\/tr>/)[0];
+  assert.ok(tr.includes('data-opp="' + id + '"'));
+  assert.match(tr, /10\/12/);
+  const rendered = page.match(new RegExp('<tr class="orow"[^>]*data-opp="' + id + '"[^>]*>[^]*?</tr>'))[0];
+  assert.match(rendered, /<td>12<\/td><td><span[^>]*>10\/12<\/span>/);
+  noManualInStats(rendered);
+  assert.match(oppDetailHtml(g, meta), /VPIP<\/th><td>10\/12<\/td>/);                  // 12 opportunities: counts only, no percentage
+  noManualInStats(tr + oppDetailHtml(g, meta));
+  assert.doesNotMatch(manual, /10\/12/);
+  const section = manual;
   assert.doesNotMatch(section, /<td>(25|61|63|26\.56%?)<\/td>/);
 });
 

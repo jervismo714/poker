@@ -25,9 +25,9 @@ test('a typed VPIP/PFR overrides the counted one, is trusted at once, and can be
 
 test('GET /review summarises the session log', async () => {
   const port = 40000 + Math.floor(Math.random() * 20000);
-  const hand = {v: 1, uid: 'a1', hand: 1, t0: 1000, t1: 2000, hole: {card: 'AsKd'}, board: [], boardSeen: 0, street: 0, streets: [{observed: true, bet: 0, raised: false, faced: 0, advice: null}],
+  const hand = {v: 1, uid: 'a1', hand: 1, t0: 1000, t1: 2000, hole: {card: 'AsKd'}, board: [], boardSeen: 0, street: 0, streets: [{observed: true, bet: 3, raised: false, faced: 0, advice: null}],
     unit: 'BB', startStack: 100, lastStack: 97, pot: 3, players: 2, shown: [], opp: [], position: null, complete: true};
-  const next = {...hand, uid: 'a2', hand: 2, t0: 3000, t1: 4000, startStack: 97, lastStack: 97};
+  const next = {...hand, uid: 'a2', hand: 2, streets: [{...hand.streets[0], bet: 0}], t0: 3000, t1: 4000, startStack: 97, lastStack: 97};
   const text = [hand, next].map((h) => JSON.stringify(h)).join('\n');
   const {server} = await startServer({state: null, settings: {}}, port, () => text);
   const body = await new Promise((ok) => http.get({port, path: '/review', headers: {host: `127.0.0.1:${port}`}}, (r) => { let d = ''; r.on('data', (c) => (d += c)); r.on('end', () => ok(d)); }));

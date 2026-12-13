@@ -24,6 +24,7 @@ function top(tally) {
   return {card: entries[0][0], n: entries[0][1], of: entries.reduce((a, e) => a + e[1], 0)};
 }
 
+const STABLE_FRAMES = 3, SETTLE_FRAMES = 12;
 const defaultDir = () => path.join(os.homedir(), 'poker-sessions');
 const stamp = (d) => {
   const p = (n) => String(n).padStart(2, '0');
@@ -89,6 +90,8 @@ class HandRecorder {
     this.now = now;
     this.readReveal = readReveal;
     this.hand = null;
+    this.pending = null;
+    this.interrupted = false;
   }
 
   /** Looks at what the analyzer holds after one frame. Never throws into the caller. */
@@ -99,11 +102,22 @@ class HandRecorder {
   observe(analyzer, img) {
     const read = analyzer.read;
     const id = analyzer.tracker ? analyzer.tracker.hands : 0;
-    if (this.hand && this.now() - this.hand.t1 > 300000) this.flush();
-    if (this.hand && this.hand.id !== id) this.flush(true);
-    if (!read) return;
-    if (!this.hand) this.hand = fresh(id, this.now());
+    if (this.hand && this.now() - this.hand.t1 > 300000) this.interrupt();
+    if (!read) {
+      // A blank during settlement invalidates the opening balance too. Keep
+      // frames of the same tracker hand together if its ID hasn't changed.
+      if (this.pending && this.hand?.id === id) this.commit();
+      else this.interrupt();
+      return;
+    }
+    if (this.hand && this.hand.id !== id) this.flush(true, true);
+    if (!this.hand) {
+      this.hand = fresh(id, this.now());
+      this.hand.startUncertain = this.interrupted || !!this.pending;
+      this.interrupted = false;
+    }
     const h = this.hand;
+    if (!read?.amounts || !read.cards) { this.settle(null); return; }
     h.t1 = this.now();
     h.frames++;
     const {cards, amounts, seats = [], actions = [], folded} = read;
@@ -115,28 +129,36 @@ class HandRecorder {
     const street = streetOf(board.length);
     h.street = Math.max(h.street, street);
 
-    const unit = amounts.hero && amounts.hero.unit;
+    const unit = amounts.hero?.unit;
+    const wrongUnit = this.pending && unit && unit !== this.pending.line.unit;
+    if (unit && h.unit && unit !== h.unit && !this.pending) h.startUncertain = true;
     if (unit) h.unit = unit;
     const hero = seats.find((s) => s.hero);
+    const setBB = Number(analyzer.settings?.bb);
+    if (setBB > 0) h.bb = setBB;
     if (h.frames === 1) h.fromDeal = street === 0 && !!hero && seats.every(s =>
       (s.hero || s.hasCards) && !s.lost && ((s.bet || 0) <= 1 || s.bet === 2));
     for (const s of seats) trackSeat(h, s, street, analyzer.profiler, this.identify);
     if (folded && h.places.hero) h.places.hero.gone ??= [street, h.frames];
     const heroBet = (hero && hero.bet) || 0;
-    if (amounts.hero && Number.isFinite(amounts.hero.value)) {
-      if (h.startStack === null && street === 0) h.startStack = +(amounts.hero.value + heroBet).toFixed(2); // chips in front still belong to the stack
+    const balance = wrongUnit ? null : stackAfter(read);
+    if (balance !== null) {
+      if (h.startStack === null && street === 0) { h.startStack = balance; h.startAdded = heroBet; }
       h.lastStack = amounts.hero.value;
       if (amounts.hero.value === 0 && h.allIn === null) h.allIn = street;
     }
-    if (amounts.pot && amounts.pot.unit === unit && Number.isFinite(amounts.pot.value)) h.pot = Math.max(h.pot, amounts.pot.value);
+    this.settle(h.street === 0 ? balance : null, heroBet);
+    if (!wrongUnit && amounts.pot && amounts.pot.unit === unit && Number.isFinite(amounts.pot.value)) h.pot = Math.max(h.pot, amounts.pot.value);
     const others = seats.filter((s) => !s.hero && !s.lost);
     h.players = Math.max(h.players, others.length + (hero ? 1 : 0));
     const oppTop = Math.max(0, ...others.map((s) => s.bet || 0));
     const st = h.streets[street];
     st.observed = true;
-    st.bet = Math.max(st.bet, heroBet);
-    if (heroBet > oppTop && heroBet > (street === 0 ? 1 : 0)) st.raised = true;
-    if (oppTop > heroBet) st.faced = Math.max(st.faced, oppTop);
+    if (!wrongUnit) {
+      st.bet = Math.max(st.bet, heroBet);
+      if (heroBet > oppTop && heroBet > (street === 0 ? 1 : 0)) st.raised = true;
+      if (oppTop > heroBet) st.faced = Math.max(st.faced, oppTop);
+    }
     if (folded && h.folded === null) h.folded = street;
 
     const state = analyzer.state || {};
@@ -172,10 +194,19 @@ class HandRecorder {
     });
   }
 
+  /** A capture break can split one deal into two tracker IDs. Trust neither side. */
+  interrupt() {
+    if (!this.hand && !this.pending) return;
+    this.interrupted = true;
+    this.flush(false, true);
+    this.commit();
+  }
+
   /** Writes the hand in progress (if any cards were ever read) and starts over. */
-  flush(complete = false) {
+  flush(complete = false, awaitStack = false) {
     const h = this.hand;
     this.hand = null;
+    this.commit();
     if (!h || !Object.keys(h.hole).length) return;
     const confirmed = h.shown.filter(r => r.confirmed);
     const used = [top(h.hole).card, ...h.board.map(slot => top(slot)?.card), ...confirmed.map(r => r.cards)]
@@ -188,14 +219,59 @@ class HandRecorder {
       hero: h.places.hero, opp: Object.values(h.places).filter(p => p.k !== 'hero'),
       v: 1, hand: h.id, t0: h.t0, t1: h.t1, frames: h.frames,
       hole: top(h.hole), board: h.board.slice(0, h.boardSeen).map(top), boardSeen: h.boardSeen,
-      street: h.street, unit: h.unit, startStack: h.startStack, lastStack: h.lastStack, pot: h.pot || null, players: h.players,
+      street: h.street, unit: h.unit, startStack: h.startStack, lastStack: h.lastStack, endStack: null, startAdded: h.startAdded ?? null, bb: h.bb ?? null, pot: h.pot || null, players: h.players,
       position: h.position, folded: h.folded, allIn: h.allIn,
+      ...(h.startUncertain ? {startUncertain: true} : {}),
       streets: h.streets.map((s) => ({observed: !!s.observed, bet: s.bet, raised: s.raised, faced: s.faced, advice: s.advice})),
       shown: confirmed.filter(unique).map(({key, seat, cards}) =>
         ({seat, cards, k: key, pid: h.places[key].pid, confirmed: true})),
     };
+    // A hand ended by a new deal (awaitStack) waits for the payout to settle (see settle); any other end has no stack after it.
+    if (awaitStack) this.pending = {line, last: null, run: 0, frames: 0};
+    else this.emit(line);
+  }
+
+  emit(line) {
     try { this.write(JSON.stringify(line)); } catch { /* a full disk must not stop the advice */ }
   }
+
+  commit() {
+    const p = this.pending;
+    this.pending = null;
+    if (p) {
+      if (p.line.endStack === null) p.line.endUncertain = true;
+      this.emit(p.line);
+    }
+  }
+
+  /** One settled balance closes the previous hand and opens the new one. */
+  settle(v, heroBet) {
+    const p = this.pending;
+    if (!p) return;
+    if (this.hand.id !== p.line.hand + 1) return this.commit();
+    p.frames++;
+    p.run = v === null ? 0 : v === p.last ? p.run + 1 : 1;
+    p.last = v;
+    const stale = this.now() - p.line.t1 > 300000;
+    if (p.run >= STABLE_FRAMES && !stale) {
+      p.line.endStack = v;
+      p.line.endChecked = true;
+      if (this.hand.startStack !== v) {
+        this.hand.startStack = v;
+        this.hand.startAdded = heroBet;
+      }
+      this.hand.startUncertain = false;
+    }
+    if (p.run >= STABLE_FRAMES || p.frames >= SETTLE_FRAMES || stale) this.commit();
+  }
+}
+
+/** Hero's stack on a frame, chips in front included, or null when it was not read. */
+function stackAfter({amounts, seats = []}) {
+  const v = amounts?.hero?.value;
+  const hero = seats.find(s => s.hero), bet = hero?.bet ?? 0;
+  if (!hero || !amounts?.hero?.unit || !Number.isFinite(v) || v < 0 || !Number.isFinite(bet) || bet < 0) return null;
+  return +(v + bet).toFixed(2);
 }
 
 function fresh(id, t) {
@@ -216,6 +292,17 @@ function attachRecorder(analyzer, {dir = defaultDir(), now = Date.now} = {}) {
     fs.mkdirSync(dir, {recursive: true});
     fs.appendFileSync(file, line + '\n', {mode: 0o600});
   }});
+  // Capture failures and BB changes can reset the tracker outside analyze().
+  for (const method of ['pause', 'configure']) {
+    if (typeof analyzer[method] !== 'function') continue;
+    const original = analyzer[method].bind(analyzer);
+    analyzer[method] = (...args) => {
+      const id = analyzer.tracker.hands;
+      const out = original(...args);
+      if (analyzer.tracker.hands !== id) recorder.frame(analyzer);
+      return out;
+    };
+  }
   const analyze = analyzer.analyze.bind(analyzer);
   analyzer.analyze = (img) => {
     const out = analyze(img);

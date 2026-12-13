@@ -73,18 +73,50 @@ function heroAction(h, s) {
   return null;
 }
 
-/** Net result of hand `i` in the log's unit: next hand's starting stack minus this one's. Null when it cannot be trusted. */
+/** The next hand follows this one in the tracker's count; a hand dropped from the log (cards never read) breaks the chain. */
+const follows = (h, n) => !Number.isInteger(h.hand) || !Number.isInteger(n.hand) || n.hand === h.hand + 1;
+
+/** Chips the hero put in over the hand's streets (blinds, calls, bets, raises), from the chips seen in front of them. */
+const investedOf = (h) => Math.min(h.startStack, +h.streets.slice(0, h.street + 1).reduce((a, s) => a + (s.bet || 0), 0).toFixed(2));
+
+/**
+ * Net result of hand `i` in the log's unit, and how it was found (`method`). Null when it cannot be trusted.
+ * exact: stack read once stable after the payout (endStack). stack-delta: the next hand's starting stack, when it
+ * directly follows. action-based: a fold, so minus the chips put in. estimated: the last stack seen in the hand.
+ * A stack-based result must also fit what the hero put in (between losing it all and winning the pot, a few % of
+ * the stack aside); if not, the hand is `needs-check` and neither figure is used.
+ */
 function netOf(hands, i) {
   const h = hands[i], next = hands[i + 1];
-  if (h.startStack === null || h.startStack === undefined) return {net: null, why: 'stack not read'};
-  let net = null, estimated = false;
-  if (next && next.unit === h.unit && next.startStack !== null && next.startStack !== undefined && next.t0 - h.t1 <= MAX_GAP_MS) net = next.startStack - h.startStack;
-  else if (h.lastStack !== null && h.lastStack !== undefined) { net = h.lastStack - h.startStack; estimated = true; }
-  if (net === null) return {net: null, why: 'no stack after the hand'};
+  const has = (v) => v !== null && v !== undefined;
+  const prev = hands[i - 1];
+  const conflict = prev && h.session && prev.session === h.session && follows(prev, h) &&
+    prev.unit === h.unit && has(prev.endStack) && has(h.startStack) && prev.endStack !== h.startStack;
+  // A checked payout used the adjacent deal even if unread hole cards kept that deal out of the log.
+  const skippedDeal = h.endChecked !== true && has(h.endStack) && next && !follows(h, next) &&
+    !(h.session && next.session && h.session !== next.session);
+  if (h.startUncertain || h.endUncertain || conflict || skippedDeal)
+    return {net: null, why: 'stack at the deal did not settle consistently', method: 'needs-check', check: true};
+  if (!has(h.startStack)) return {net: null, why: 'stack not read', method: null};
+  const invested = investedOf(h), folded = has(h.folded);
+  const chained = next && !next.startUncertain && next.unit === h.unit && has(next.startStack) && next.t0 - h.t1 <= MAX_GAP_MS;
+  let net = null, method = null, why = null;
+  if (has(h.endStack)) { net = h.endStack - h.startStack; method = 'exact'; }
+  else if (chained && follows(h, next)) { net = next.startStack - h.startStack; method = 'stack-delta'; }
+  else if (folded) { net = -invested; method = 'action-based'; why = 'folded: minus the chips put in'; }
+  else if (has(h.lastStack)) {
+    net = h.lastStack - h.startStack; method = 'estimated';
+    why = chained ? 'next hand missing from the log: last stack seen in the hand' : 'from the last stack seen in the hand';
+  }
+  if (net === null) return {net: null, why: 'no stack after the hand', method: null};
   net = +net.toFixed(2);
-  if (net < -h.startStack - 0.01) return {net: null, why: 'lost more than the stack: misread'};
-  if (h.pot && net > h.pot + 0.01) return {net: null, why: 'stack grew more than the pot (rebuy or top-up?)'};
-  return {net, estimated, why: estimated ? 'from the last stack seen in the hand' : null};
+  if (folded && net > 0) return {net: null, why: 'stack grew after folding', method: 'needs-check', check: true};
+  if (net < -h.startStack - 0.01) return {net: null, why: 'lost more than the stack: misread', method: null};
+  if (h.pot && net > h.pot + 0.01) return {net: null, why: 'stack grew more than the pot (rebuy or top-up?)', method: null};
+  const tol = 0.01 * h.startStack;
+  if ((method === 'exact' || method === 'stack-delta') && (folded ? Math.abs(net + invested) > tol : net < -invested - tol || (h.pot && net > h.pot - invested + tol)))
+    return {net: null, why: `stack change ${net} does not fit the ${invested} put in${folded ? ' (folded)' : ''}: check this hand`, method: 'needs-check', check: true};
+  return {net, estimated: method === 'estimated', why, method};
 }
 
 /** One hand made ready to show: cards, result, what the hero did and what the advisor had said, per street. */
@@ -92,7 +124,7 @@ function reviewHand(hands, i, log) {
   const h = hands[i];
   const board = h.board.map((b) => (b ? b.card : null));
   const missing = board.map((c, k) => (c ? null : k + 1)).filter(Boolean);
-  const {net, estimated, why} = netOf(hands, i);
+  const {net, estimated, why, method, check} = netOf(hands, i);
   const streets = [];
   for (let s = 0; s <= h.street; s++) {
     const did = heroAction(h, s);
@@ -111,10 +143,12 @@ function reviewHand(hands, i, log) {
     n: i + 1, hand: h.hand, t0: h.t0, hole: h.hole.card, holeSure: h.hole.n >= 2,
     board, boardSeen: h.boardSeen, incomplete: missing.length > 0, missing,
     position: hero?.pos || h.position?.name || null, positionSure: Boolean(hero?.pos || h.position?.fromButton),
-    unit: h.unit || 'BB', net, estimated: Boolean(estimated), netWhy: why, pot: h.pot,
+    unit: h.unit || 'BB', net, estimated: Boolean(estimated), method, check: Boolean(check), netWhy: why, pot: h.pot,
     reached: STREETS[h.street], folded: h.folded === null ? null : STREETS[h.folded], allIn: h.allIn !== null && h.allIn !== undefined,
     showdown, shown: h.shown, streets, differs: streets.some((s) => s.differs),
     uid: h.uid, opponents: rows.filter(p => p !== hero), walk, vpip,
+    session: typeof h.session === 'string' ? h.session : null, players: h.players || null, bb: h.bb > 0 ? h.bb : null,
+    threeBet: hero?.stats.threeBet.opp ? !!hero.stats.threeBet.n : null,
     pfr: hero ? (hero.stats.pfr.opp ? !!hero.stats.pfr.n : null) : vpip === null ? null : Boolean(h.streets[0].raised),
   };
 }
@@ -129,34 +163,80 @@ function isVpip(h) {
 
 const pct = (a, b) => (b ? Math.round((100 * a) / b) : null);
 
-/** Session totals over reviewed hands. bb/100 only when every counted result is in big blinds. */
+/** Session totals use the same default selection and conversion as the report. */
 function summarize(reviewed) {
-  const counted = reviewed.filter((r) => r.net !== null);
-  const net = +counted.reduce((a, r) => a + r.net, 0).toFixed(2);
-  const units = [...new Set(counted.map((r) => r.unit))];
-  const inBB = units.length === 1 && units[0] === 'BB';
+  const counted = reviewed.filter((r) => r.net !== null && !r.estimated);
+  const {total} = groupRows(reviewed, 'position');
   const byPos = Object.create(null);
   for (const r of reviewed) {
     const k = r.position || 'unknown';
-    const p = byPos[k] || (byPos[k] = {hands: 0, decisions: 0, raisesKnown: 0, vpip: 0, pfr: 0, net: 0, counted: 0});
+    const p = byPos[k] || (byPos[k] = {hands: 0, decisions: 0, raisesKnown: 0, vpip: 0, pfr: 0, net: null, unit: null, counted: 0});
     p.hands++; if (r.vpip !== null) p.decisions++; if (r.pfr !== null) p.raisesKnown++; if (r.vpip) p.vpip++; if (r.pfr) p.pfr++;
-    if (r.net !== null) { p.net = +(p.net + r.net).toFixed(2); p.counted++; }
+    if (r.net !== null && !r.estimated) {
+      p.unit = p.counted && p.unit !== r.unit ? 'mixed' : r.unit;
+      p.net = p.unit === 'mixed' ? null : +((p.net ?? 0) + r.net).toFixed(2);
+      p.counted++;
+    }
   }
   for (const p of Object.values(byPos)) { p.vpipPct = pct(p.vpip, p.decisions); p.pfrPct = pct(p.pfr, p.raisesKnown); }
-  const sorted = [...counted].sort((a, b) => a.net - b.net);
+  const sorted = total.net !== null ? [...counted].sort((a, b) => a.net - b.net) : [];
   const t0 = reviewed.length ? reviewed[0].t0 : null;
   return {
-    hands: reviewed.length, counted: counted.length, unit: units.length === 1 ? units[0] : units.length ? 'mixed' : 'BB',
-    net, bb100: inBB && counted.length ? +((100 * net) / counted.length).toFixed(1) : null,
+    hands: reviewed.length, counted: total.counted, unit: total.unit, net: total.net, bb100: total.bb100,
+    estimated: total.estimated, needsCheck: total.needsCheck,
     vpipPct: pct(reviewed.filter((r) => r.vpip).length, reviewed.filter(r => r.vpip !== null).length), pfrPct: pct(reviewed.filter((r) => r.pfr).length, reviewed.filter(r => r.pfr !== null).length),
     walks: reviewed.filter(r => r.walk).length, unknown: reviewed.filter(r => !r.walk && r.vpip === null).length,
     won: counted.filter((r) => r.net > 0).length, lost: counted.filter((r) => r.net < 0).length,
     biggestWins: sorted.filter((r) => r.net > 0).slice(-3).reverse(), biggestLosses: sorted.filter((r) => r.net < 0).slice(0, 3),
-    showdownLosses: reviewed.filter((r) => r.shown.length && r.net !== null && r.net < 0),
+    showdownLosses: counted.filter((r) => r.shown.length && r.net < 0),
     differs: reviewed.filter((r) => r.differs),
     incomplete: reviewed.filter((r) => r.incomplete).length,
     byPosition: byPos, start: t0, end: reviewed.length ? reviewed[reviewed.length - 1].t0 : null,
   };
+}
+
+/**
+ * Rows grouped (position: HJ/LJ are MP, UTG* are EP) by 'position' | 'session' | 'date' with a totals row. Self-contained: the report page runs this same
+ * function. Results flagged estimated count only when `opts.estimated`; a figure that cannot be told is null.
+ */
+function groupRows(rows, by, opts = {}) {
+  const day = (t) => { const d = new Date(t); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  const posKey = (p) => (!p ? 'unknown' : p === 'HJ' || p === 'LJ' ? 'MP' : /^UTG/.test(p) ? 'EP' : p);
+  const keyOf = (r) => (by === 'session' ? r.session || 'unknown' : by === 'date' ? (r.t0 ? day(r.t0) : 'unknown') : posKey(r.position));
+  const pct = (a, b) => (b ? Math.round((100 * a) / b) : null);
+  const map = new Map();
+  if (by === 'position') for (const k of ['BTN', 'CO', 'MP', 'EP', 'SB', 'BB']) map.set(k, []);
+  for (const r of rows) { const k = keyOf(r); if (!map.has(k)) map.set(k, []); map.get(k).push(r); }
+  const sum = (key, list) => {
+    const c = list.filter((r) => r.net !== null && (opts.estimated || !r.estimated));
+    const units = [...new Set(c.map((r) => r.unit))], bbs = [...new Set(c.map((r) => r.bb))];
+    const net = units.length === 1 ? +c.reduce((a, r) => a + r.net, 0).toFixed(2) : null;
+    const bb = bbs.length === 1 ? bbs[0] : null;
+    const ok = c.length && units.length === 1;
+    const inBB = ok && units[0] === 'BB';
+    const profitBB = !ok ? null : inBB ? net : bb ? +(net / bb).toFixed(2) : null;
+    const profitChips = !ok ? null : inBB ? (bb ? +(net * bb).toFixed(2) : null) : net;
+    const dec = (f) => list.filter((r) => r[f] !== null && r[f] !== undefined);
+    return {
+      key, unit: units.length === 1 ? units[0] : units.length ? 'mixed' : null, hands: list.length, counted: c.length, won: c.filter((r) => r.net > 0).length, net, profitBB, profitChips,
+      bb100: profitBB !== null ? +((100 * profitBB) / c.length).toFixed(1) : null,
+      vpipPct: pct(dec('vpip').filter((r) => r.vpip).length, dec('vpip').length), pfrPct: pct(dec('pfr').filter((r) => r.pfr).length, dec('pfr').length),
+      threeBetPct: pct(dec('threeBet').filter((r) => r.threeBet).length, dec('threeBet').length),
+      needsCheck: list.filter((r) => r.check).length, walks: list.filter((r) => r.walk).length, unknown: list.filter((r) => !r.walk && r.vpip === null).length,
+      estimated: list.filter((r) => r.net !== null && r.estimated).length, estimatedUsed: !!opts.estimated,
+    };
+  };
+  const rank = (k) => { const i = ['BTN', 'CO', 'MP', 'EP', 'SB', 'BB', 'SB/BTN', 'unknown'].indexOf(k); return i < 0 ? 99 : i; };
+  const keys = [...map.keys()].sort((a, b) => (by === 'position' ? rank(a) - rank(b) : a < b ? -1 : a > b ? 1 : 0));
+  return {groups: keys.map((k) => sum(k, map.get(k))), total: sum('Total', rows)};
+}
+
+/** Cumulative net over the hands that have a result, in the order played: [{n, cum}]. */
+function cumulative(rows, opts = {}) {
+  let cum = 0, n = 0;
+  const counted = rows.filter((r) => r.net !== null && (opts.estimated || !r.estimated));
+  if (counted.some(r => r.unit !== counted[0].unit)) return [];
+  return counted.map((r) => ({n: ++n, hand: r.n, cum: (cum = +(cum + r.net).toFixed(2))}));
 }
 
 const {positionNames} = require('../../src/core.js');
@@ -315,7 +395,7 @@ function oppHand(h, log = 'session') {
     const id = k === 'hero' || p.ambiguous || duplicate ? null : pid || (sid ? `session:${session}:${sid}` : null);
     const show = shows.find(s => s.k === k && (s.pid ?? null) === pid);
     const shown = id && show && h.complete !== false ? show.cards : null;
-    return {uid: h.uid, revision: (h.revision || 0) + (p.revision || 0), log: session, t0: h.t0, complete: h.complete !== false, id, sid, k, pos, posSure: !!pos,
+    return {players: seats.length, bb: h.bb > 0 ? h.bb : null, uid: h.uid, revision: (h.revision || 0) + (p.revision || 0), log: session, t0: h.t0, complete: h.complete !== false, id, sid, k, pos, posSure: !!pos,
       line: p.line, reached: STREETS[p.gone?.[0] ?? h.street], shown, cls: shown ? handClass(shown) : null,
       board: h.board.map(c => c?.card || null), coverage, stats};
   });
@@ -348,7 +428,8 @@ function summarizeOpponents(rows, minHands = 20) {
 function reviewSession(text, log) {
   const {hands, skipped} = parseLog(text);
   const reviewed = hands.map((_, i) => reviewHand(hands, i, log));
-  return {opponents: summarizeOpponents(reviewed.flatMap(h => h.opponents)), hands: reviewed, summary: summarize(reviewed), skipped};
+  const opponentRows = reviewed.flatMap(h => h.opponents);
+  return {opponentRows, opponents: summarizeOpponents(opponentRows), hands: reviewed, summary: summarize(reviewed), skipped};
 }
 
-module.exports = {oppHand, summarizeOpponents, pair, hash, parseLog, reviewHand, reviewSession, summarize, heroAction, netOf, category, STREETS};
+module.exports = {groupRows, cumulative, oppHand, summarizeOpponents, pair, hash, parseLog, reviewHand, reviewSession, summarize, heroAction, netOf, category, STREETS};
