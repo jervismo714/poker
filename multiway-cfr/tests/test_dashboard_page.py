@@ -167,28 +167,29 @@ def test_lag_score_and_leak_columns_show(monitor):
     assert '<span class="v hi">61.0%' not in table and '<span class="v lo">' not in table.split("61.0%")[0][-40:]
 
 
-def test_headline_scores_are_rules_and_the_tag_that_fights_back(monitor):
-    """TAG, LAG and the mixed table are scripted bots a single habit can farm, so they sit in a labelled reference row
-    and a folded chart; the rules + EV line is no longer squashed by them."""
+def test_rules_is_the_only_headline_score_and_scripted_bots_are_reference(monitor):
+    """TAG, LAG, the mixed table and the TAG that fights back (preflop only) all play fixed lines after the flop, so a
+    version can farm them; they sit in a labelled reference row and a folded chart, and never squash the rules line."""
     row = score(1, 5.0, 1, tag_mean=470.0, tag_se=12.0, tag_hands=3000, lag_mean=700.0, lag_se=30.0,
-                counter_mean=-12.0, counter_se=4.0, counter_hands=3000)
+                counter_mean=260.0, counter_se=9.0, counter_hands=3000)
     boxes = monitor.score_boxes(row)
     main, ref = boxes.split('<div class="ref">')
-    assert "對規則機械人" in main and "對識反擊嘅 TAG" in main
-    assert "-12" in main and "對 TAG 機械人" not in main and "對 LAG 機械人" not in main
-    assert "對 TAG 機械人" in ref and "唔代表實力" in ref
-    rows = [row, score(2, 6.0, 2, tag_mean=480.0, tag_se=12.0, counter_mean=-8.0, counter_se=4.0, label="9人-R3-v2")]
+    assert "對規則機械人" in main and "+5" in main
+    for name in ("對識反擊嘅 TAG", "對 TAG 機械人", "對 LAG 機械人"):
+        assert name not in main and name in ref
+    assert "唔代表實力" in ref
+    rows = [row, score(2, 6.0, 2, tag_mean=480.0, tag_se=12.0, counter_mean=270.0, counter_se=9.0, label="9人-R3-v2")]
     chart = monitor.run_chart(rows)
-    assert "對識反擊嘅 TAG" in chart and "對 TAG 機械人" not in chart and "+480" not in chart
-    assert "對 TAG 機械人" in monitor.reference_chart(rows) and "<details>" in monitor.reference_chart(rows)
+    assert "對規則機械人" in chart and "對 TAG 機械人" not in chart and "對識反擊嘅 TAG" not in chart and "+480" not in chart
+    reference = monitor.reference_chart(rows)
+    assert "對 TAG 機械人" in reference and "對識反擊嘅 TAG" in reference and "<details>" in reference
     band = monitor.headline({"rows": rows})
-    assert "對識反擊嘅 TAG -8" in band and "對 TAG 機械人" not in band
+    assert "+6" in band and "TAG" not in band
 
 
-def test_missing_counter_score_says_so_and_three_seat_rules_score_is_flagged_unpaired(monitor):
-    nine_row = score(1, 5.0, 1, tag_mean=40.0, tag_se=5.0)
-    boxes = monitor.score_boxes(nine_row)
-    assert "未有分數" in boxes and "冇配對" not in boxes
+def test_no_reference_row_without_scripted_scores_and_three_seat_rules_score_is_flagged_unpaired(monitor):
+    boxes = monitor.score_boxes(score(1, 5.0, 1))
+    assert 'class="ref"' not in boxes and "冇配對" not in boxes and "未有分數" not in boxes
     three = {"series": "exploit", "version": 1, "at": 1.8e9, "mean": -7.0, "se": 22.0, "hands": 2500,
              "tag_mean": 475.0, "tag_se": 13.0}
     assert "冇配對" in monitor.score_boxes(three)
@@ -196,7 +197,7 @@ def test_missing_counter_score_says_so_and_three_seat_rules_score_is_flagged_unp
 
 
 def test_strongest_without_a_champion_ignores_scripted_bot_scores(monitor):
-    rows = [score(1, 10.0, 1, stats={"vpip": 20.0}, label="a", tag_mean=500.0),
-            score(2, 12.0, 2, stats={"vpip": 30.0}, label="b", tag_mean=0.0)]
+    rows = [score(1, 10.0, 1, stats={"vpip": 20.0}, label="a", tag_mean=500.0, counter_mean=300.0),
+            score(2, 12.0, 2, stats={"vpip": 30.0}, label="b", tag_mean=0.0, counter_mean=0.0)]
     picked, _ = monitor.strongest([{"rows": rows, "champion": None}])
     assert picked["label"] == "b"
