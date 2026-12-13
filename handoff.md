@@ -59,10 +59,10 @@ Blueprints and checkpoints carry an abstraction fingerprint (`abstraction.signat
 ## How the work is organised
 
 - Jervis talks to a **coordinator** Claude, which starts task **threads** for coding, training and reviews.
-- Jervis writes in Cantonese; reply to him in Traditional Chinese / Cantonese.
+- Jervis writes in Cantonese; reply to him in English.
 - Everything goes through PRs against `main`; never force-push.
-- **Merge only on Jervis's own word** ("merge #N"). This replaced the older "merge once the review clears" rule. A one-off exception: this handoff PR was auto-merged at his request.
-- The bots are for offline study: Jervis studies the trained model, then plays by himself. **Don't add live at-table advice, HUD stats or opponent tracking for real games.**
+- **Auto-merge to `main` once checks pass and required review is done**, unless it is a major decision (ask Jervis then). Retraining from scratch still needs his approval.
+- Never connect any bot to real-money sites.
 - No Slumbot account; Slumbot is heads-up 200bb and not a fit for the multiway bot.
 - Do not copy GPL code (for example `keithlee96/pluribus-poker-AI`).
 - Changes to `poker-advisor/src/core.js` change the advice page Jervis studies from; say so in the PR. Rebuild `dist/` with any advisor `src` change, and keep `src/trained.js` in step with `multiway_cfr.game`.
