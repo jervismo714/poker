@@ -238,7 +238,7 @@ class Analyzer {
     if (!this.profiler || !this.read) return [];
     return this.profiler.statsAt(this.read.seats.filter((s) => !s.hero)).map((st, i) => st && {
       n: i + 1, nickname: st.nickname, name: st.name, nameImage: st.name ? null : this.nameImage(st.id), hands: st.hands, reliable: st.reliable, vpip: st.vpip, pfr: st.pfr, threeBet: st.threeBet,
-      cbet: st.cbet, af: st.af, showdown: st.showdown,
+      cbet: st.cbet, af: st.af, showdown: st.showdown, edited: st.edited,
     });
   }
 
@@ -260,6 +260,14 @@ class Analyzer {
     const seat = this.profiler && this.read && this.read.seats.filter((s) => !s.hero)[n - 1];
     if (!seat) throw new Error(`no opponent ${n} to name`);
     this.profiler.setNickname(seat.x, seat.y, name);
+    return this.read ? this.publish(this.spotFor(this.read)) : this.state;
+  }
+
+  /** Sets opponent `n`'s VPIP/PFR by hand (percent, null to go back to the counted figure; a field left out is unchanged). */
+  setStats(n, patch) {
+    const seat = this.profiler && this.read && this.read.seats.filter((s) => !s.hero)[n - 1];
+    if (!seat) throw new Error(`no opponent ${n} to edit`);
+    this.profiler.setOverride(seat.x, seat.y, patch);
     return this.read ? this.publish(this.spotFor(this.read)) : this.state;
   }
 
