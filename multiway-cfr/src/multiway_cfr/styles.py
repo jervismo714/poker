@@ -25,8 +25,8 @@ from __future__ import annotations
 import zlib
 
 from .blackrain import (
-    BIG_STREET, DRAW, PAIRS, STRONG, TAG_DEFEND, TAG_OPEN, TAG_THREEBET, BlackRainTag, _bet, _expand, _fold,
-    _raise_to, behind, hand_label, strength, top,
+    BIG_STREET, DRAW, PAIRS, STRONG, TAG_DEFEND, TAG_THREEBET, BlackRainTag, _bet, _expand, _fold,
+    _raise_to, behind, hand_label, street_raisers, strength, top,
 )
 from .game import ALL_IN, CALL, FOLD, State
 
@@ -173,6 +173,43 @@ class CallingStation(BlackRainTag):
         if hand == "gutshot" and (state.street == 1 or (state.street == 2 and needed <= 0.26)):
             return CALL
         if hand == "high" and state.street == 1 and needed <= 0.3:
+            return CALL
+        return _fold(state)
+
+
+class CounterTag(BlackRainTag):
+    """A test opponent, not a style of the pool: the TAG regular, except that an opener re-raised by a blind
+    (and by nobody else) does not give up its opening range the way the TAG does (it folds about 58% of it).
+
+    Against a small re-raise (up to three times its open) it continues with ``small_continue`` of its opening range,
+    against a bigger one with ``large_continue``, and re-raises ``counter_four_bet`` of it for value. It answers the
+    question "is a wide blind 3-bet still a winner when the opener fights back?". Everything else, opening ranges
+    included, is the TAG's, so its score sits beside the TAG score on the same deals."""
+
+    name = "counter"
+    small_continue = 0.80
+    large_continue = 0.57
+    counter_four_bet = 0.20
+
+    def _preflop(self, state: State, player: int) -> str:
+        if state.raises == 2:
+            raisers = street_raisers(state)[0]
+            if len(raisers) == 2 and raisers[0] == player and raisers[1] in (1, 2) and player != raisers[1]:
+                return self._answer_blind_threebet(state, player)
+        return super()._preflop(state, player)
+
+    def _answer_blind_threebet(self, state: State, player: int) -> str:
+        cfg = state.cfg
+        label = hand_label(state.deal.hole[player])
+        first = next(i for i, a in enumerate(state.history) if a not in (FOLD, CALL))
+        share = self.open_share[3] * self.iso_factor if player == 2 else self.opening_share(cfg.players, player)
+        share *= 0.7 if state.history.count(CALL) > state.history[:first].count(CALL) else 1.0  # a caller in too
+        small = state.top <= 3 * state.bets[player]
+        if label in top(max(share * self.counter_four_bet, 0.025)):
+            return _raise_to(state, 2.3 * state.top)
+        to_call = state.top - state.bets[player]
+        if label in top(share * (self.small_continue if small else self.large_continue)) \
+                and to_call <= 0.25 * (cfg.stack - state.invested[player]):
             return CALL
         return _fold(state)
 
