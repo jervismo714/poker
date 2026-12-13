@@ -91,6 +91,20 @@
   #primary .opt span { text-align: right; }
   #primary .note { display: block; margin-top: 8px; color: var(--dim); font-size: 13px; font-weight: 400; letter-spacing: 0; }
   @media (min-width: 760px) { #layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 18px; align-items: start; } #rules { margin-top: 12px; position: sticky; top: 14px; } }
+  /* restyle */
+  #banner { margin-bottom: 14px; border: 0; border-radius: 14px; box-shadow: 0 8px 20px -10px #000a; }
+  #cards { padding: 4px 0 2px; }
+  #turn { margin: 10px 0 2px; }
+  #primary { box-shadow: 0 12px 28px -14px color-mix(in srgb, var(--act) 60%, transparent); }
+  #primary .opt { margin: 7px 0; }
+  .ev, #sizes .size, #live, #folded, #rules { box-shadow: 0 1px 0 #ffffff0a inset; }
+  #rules h2 { font-size: 13px; letter-spacing: .12em; text-transform: uppercase; color: var(--dim); }
+  #profiling { margin-top: 4px; }
+  input[type=number] { background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; font: inherit; }
+  :is(select, input, summary, button):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  #assume { display: block; margin: 8px 0 0; }
+  #bb { width: 6em !important; }
+  .row { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
 </style></head><body>
 <div id="banner" role="alert" hidden></div>
 <div id="layout"><main id="main">

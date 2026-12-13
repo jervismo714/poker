@@ -735,6 +735,14 @@ dl.words div{margin:0}dl.words dt{font-weight:700;margin-bottom:2px}dl.words dd{
 .archive{font-size:13.5px}.archive section{background:none;border:0;padding:0;margin:14px 0}
 .archive .tiles .tile{box-shadow:none}
 #tip{position:fixed;display:none;pointer-events:none;background:var(--ink);color:var(--bg);padding:6px 9px;border-radius:6px;font-size:13px;max-width:320px;z-index:9}
+/* restyle */
+h2.group{font-size:15px;letter-spacing:.02em;color:var(--ink);margin:36px 0 14px;padding-left:10px;border-left:3px solid var(--good)}
+h2.group+p{margin:0 0 14px;color:var(--muted)}
+.card{transition:box-shadow .15s,border-color .15s}.card:hover{border-color:color-mix(in srgb,var(--good) 40%,var(--grid))}
+.score .num,.headline .big{letter-spacing:-.02em}
+.headline{backdrop-filter:blur(2px)}
+a:focus-visible,summary:focus-visible{outline:3px solid var(--c0);outline-offset:2px;border-radius:4px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
 """
 
 PAGE_SCRIPT = """<div id="tip"></div><script>

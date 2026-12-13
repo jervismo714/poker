@@ -137,6 +137,14 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
 .tbOpt{display:grid;grid-template-columns:96px 1fr 44px;gap:8px;align-items:center;margin:6px 0;font-size:15px}
 .tbOpt .bar{margin:0}.tbOpt.pick b{color:var(--good)}
 .tbNote{font-size:13px;color:var(--dim);margin-top:8px}
+/* restyle */
+#facing{grid-template-columns:repeat(auto-fit,minmax(112px,1fr))}#facing button{white-space:normal;line-height:1.2;padding:8px 10px}
+.chips button{flex:1 1 auto;min-width:72px;padding:8px 16px;line-height:1.2;white-space:normal}
+.seg button,.chips button,button.reset,.stepper button{transition:border-color .15s,background .15s}
+.seg button:not(.on):hover,.chips button:not(.on):hover,button.reset:hover,.stepper button:hover{border-color:var(--accent)}
+input[type=number],.stat b,.readout{font-variant-numeric:tabular-nums}
+h2{color:color-mix(in srgb,var(--dim) 80%,var(--text))}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
@@ -249,7 +257,7 @@ footer{text-align:center;color:var(--dim);font-size:14px;padding:4px 0 8px}
       <li>Stack depth changes open and re-raise sizes, calling ranges and the postflop jam threshold (stack-to-pot ratio). It ignores position postflop and player history. Treat it as a second opinion, not an oracle.</li>
     </ul>
   </details>
-<footer id="built" data-built="2026-12-13T11:45Z"></footer>
+<footer id="built" data-built="2026-12-13T13:08Z"></footer>
 <footer><a href="../../dashboard/">Training dashboard →</a></footer>
 </main>
 <div class="sheet hidden" id="cardSheet" role="dialog" aria-modal="true" aria-label="Pick a card"><div class="padCard cardCard">
