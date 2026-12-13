@@ -348,7 +348,7 @@ body[data-view="table"] [data-views]:not([data-views~="table"]),body[data-view="
       <li>Stack depth changes open and re-raise sizes, calling ranges and the postflop jam threshold (stack-to-pot ratio). It ignores position postflop and player history. Treat it as a second opinion, not an oracle.</li>
     </ul>
   </details>
-<footer id="built" data-built="2026-12-13T18:21Z"></footer>
+<footer id="built" data-built="2026-12-13T20:16Z"></footer>
 <footer><a href="../../dashboard/">Training dashboard →</a></footer>
 </main>
 <div class="sheet hidden" id="cardSheet" role="dialog" aria-modal="true" aria-label="Pick a card"><div class="padCard cardCard">
@@ -2218,6 +2218,15 @@ body[data-view="table"] [data-views]:not([data-views~="table"]),body[data-view="
     return (n - 3 + steps) % n;
   }
 
+  /** The seats posting a blind (SB, BB) from the dealer button; an empty list when no seat holds the button. */
+  function blindSeats(seats, {width = 1, height = 1} = {}) {
+    const n = seats.length, dealerSeat = seats.find((s) => s.dealer);
+    if (n < 2 || !dealerSeat) return [];
+    const angle = (s) => Math.atan2((s.y - TABLE_CENTRE_Y) * height, (s.x - 0.5) * width);
+    const ring = [...seats].sort((a, b) => angle(a) - angle(b)), d = ring.indexOf(dealerSeat);
+    return n === 2 ? ring : [ring[(d + 1) % n], ring[(d + 2) % n]]; // heads-up: the button is the small blind
+  }
+
   // --- Seats ---------------------------------------------------------------
 
   /** Share of near-grey pixels in a box: the grey card backs above an active player's plate. */
@@ -2279,7 +2288,7 @@ body[data-view="table"] [data-views]:not([data-views~="table"]),body[data-view="
     return seats;
   }
 
-  return {readSeats, chipLabels, readChipLabel, readDealerButton, heroPositionIndex};
+  return {readSeats, chipLabels, readChipLabel, readDealerButton, heroPositionIndex, blindSeats};
 });
 
 /*

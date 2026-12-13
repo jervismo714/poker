@@ -2,6 +2,7 @@
 // Pure bookkeeping (no screen reading, no EV code): feed it `observe` frames and read `stats`. Everything is kept in
 // memory plus an optional store (a small JSON file), expires after `ttlHours`, and `wipe` forgets it all.
 const C = require('../../../src/core.js');
+const Seats = require('../../../src/seats.js');
 const {sameName} = require('./names.js');
 
 const SAME_SEAT = 0.06;      // seats closer than this (0..1 table units) are one seat across frames, as in the tracker
@@ -149,6 +150,10 @@ class OpponentProfiler {
       seat.lastSeen = this.now();
       entries.push({s, seat, rec: this.rec(seat.id), a: actions[i]});
     });
+    const blinds = street === 'pre' ? Seats.blindSeats(seats, seats.size) : [];
+    for (const {s, rec, a} of entries) { // the tracker reads 1 BB preflop as a blind; from a seat that posted none it is a limp
+      if (blinds.length && !cur.raised && a && a.action === 'in' && a.certainty === 'read' && Math.abs((s.bet || 0) - 1) < 0.01 && !blinds.includes(s)) rec.vpip = true;
+    }
     for (const {s, rec, a} of entries) {
       if (s.hasCards || (a && ['call', 'raise', 'allin'].includes(a.action))) rec.dealt = true;
       if (a && a.action === 'fold') rec.folded = true;

@@ -278,3 +278,12 @@ test('store: default file is per overlay port, and a loosened file mode is tight
   new ProfileStore(file).save({seats: []});
   assert.strictEqual(fs.statSync(file).mode & 0o077, 0);
 });
+
+test('a 1 BB preflop bet from a non-blind seat is a limp (VPIP); the blinds are not counted', () => {
+  // Clockwise by angle: V1, V2, V3, hero. The button on V3 makes the hero the small blind and V1 the big blind.
+  const p = new OpponentProfiler();
+  const seats = table({bet: 1}, {bet: 1}, {bet: 1}, {bet: 0.5});
+  seats[3].dealer = true;
+  play(p, [[[0, seats]]]);
+  assert.deepStrictEqual([V1, V2, V3].map((x) => statOf(p, x).vpip), [0, 100, 100]);
+});
