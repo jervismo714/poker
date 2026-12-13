@@ -462,3 +462,18 @@ test('a postflop ready hand carries a live equity readout; preflop has none (pla
   assert.ok(state.live && state.live.equity > 0 && state.live.equity < 1, JSON.stringify(state.live));
   assert.ok(state.live.players >= 1 && state.live.rangePct > 0 && state.live.hand);
 });
+
+test('--record-only keeps the session log and shows nothing while you play', () => {
+  const {parseArgs, liveParts, terminalLine} = require('../tools/mirror-advisor/cli.js');
+  const opts = parseArgs(['--record-only', '--open']);
+  const parts = liveParts(opts);
+  assert.deepStrictEqual(parts, {overlay: false, printAdvice: false, profiling: false, bot: false, names: false, sessionLog: true});
+  assert.strictEqual(terminalLine({status: 'ready', headline: 'Raise 3 BB', shown: {hole: 'AsKs'}}, parts), null);
+  assert.strictEqual(terminalLine({status: 'folded', equity: 0.4, shown: {hole: 'AsKs'}}, parts), null);
+  assert.strictEqual(terminalLine({status: 'paused', message: 'Window too small'}, parts), 'Window too small');
+  assert.throws(() => parseArgs(['--record-only', '--no-session-log']), /session log/);
+  assert.throws(() => parseArgs(['--record-only', '--image', 'x.png']), /live session/);
+  const normal = liveParts(parseArgs([]));
+  assert.ok(normal.overlay && normal.printAdvice && normal.profiling && normal.bot && normal.names && normal.sessionLog);
+  assert.match(terminalLine({status: 'ready', headline: 'Fold', shown: {hole: '7d2c', board: ''}}, normal), /Fold/);
+});

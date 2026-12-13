@@ -38,11 +38,13 @@ const HELP = `Usage: node tools/mirror-advisor/cli.js [options]
   --profile-file F  where the opponent notes are kept (default: a file in the system temp folder)
   --session-dir DIR where the session log for review after play goes (default ~/poker-sessions; one small text line per hand)
   --no-session-log  do not write the session log
+  --record-only     only write the session log for review after play: no overlay page, no advice in the page or the
+                    terminal, no opponent notes, names or bot panel (for real-money tables, where live advice is off)
 `;
 
 function parseArgs(argv) {
   const opts = {interval: 250, trimTop: 0, port: 8765, position: 'BTN', profile: 'normal'};
-  const flags = {'--list': 'list', '--open': 'open', '--no-profiling': 'noProfiling', '--no-bot': 'noBot', '--no-name-ocr': 'noNameOcr', '--keep-profiles': 'keepProfiles', '--no-session-log': 'noSessionLog', '--help': 'help', '-h': 'help'};
+  const flags = {'--list': 'list', '--open': 'open', '--no-profiling': 'noProfiling', '--no-bot': 'noBot', '--no-name-ocr': 'noNameOcr', '--keep-profiles': 'keepProfiles', '--no-session-log': 'noSessionLog', '--record-only': 'recordOnly', '--help': 'help', '-h': 'help'};
   const values = {'--window': 'window', '--image': 'image', '--interval': 'interval', '--trim-top': 'trimTop',
     '--position': 'position', '--profile': 'profile', '--bb': 'bb', '--port': 'port', '--save-frames': 'saveFrames', '--profile-hours': 'profileHours', '--profile-file': 'profileFile', '--session-dir': 'sessionDir'};
   for (let i = 0; i < argv.length; i++) {
@@ -55,6 +57,8 @@ function parseArgs(argv) {
   if (![opts.interval, opts.trimTop, opts.port].every(Number.isFinite)) throw new Error('numbers expected for --interval, --trim-top, --port');
   if (opts.bb !== undefined && !(opts.bb > 0)) throw new Error('--bb needs a positive number of chips');
   if (opts.profileHours !== undefined && !(opts.profileHours > 0)) throw new Error('--profile-hours needs a positive number of hours');
+  if (opts.recordOnly && opts.noSessionLog) throw new Error('--record-only writes the session log, so it cannot be used with --no-session-log');
+  if (opts.recordOnly && opts.image) throw new Error('--record-only is for a live session; --image shows advice on one screenshot');
   opts.interval = Math.max(opts.interval, 100);
   opts.position = checkSetting('position', opts.position);
   opts.profile = checkSetting('profile', opts.profile);
@@ -92,28 +96,51 @@ function makeProfiler(opts) {
   return profiler;
 }
 
+/**
+ * What a live run turns on. --record-only keeps the session log alone: nothing is shown while you play (no overlay
+ * page, no advice or equity in the terminal) and nothing is kept about opponents (no notes, names or bot panel).
+ */
+function liveParts(opts) {
+  const show = !opts.recordOnly;
+  return {overlay: show, printAdvice: show, profiling: show && !opts.noProfiling, bot: show && !opts.noBot,
+    names: show && !opts.noNameOcr, sessionLog: !opts.noSessionLog};
+}
+
+/** The terminal line for a new state, or null when it would show advice or equity and --record-only hides them. */
+function terminalLine(state, parts) {
+  if (!parts.printAdvice && (state.status === 'ready' || state.status === 'folded')) return null;
+  return parts.printAdvice ? describe(state) : state.message || null;
+}
+
 async function runLive(opts) {
+  const parts = liveParts(opts);
   let broadcast = () => {};
   const analyzer = new Analyzer({position: opts.position, profile: opts.profile, bb: opts.bb},
-    {bot: makeBot(opts), profiler: makeProfiler(opts), ocr: opts.noNameOcr ? null : recognizeName, onNames: () => broadcast(analyzer.refreshNames())});
-  const started = await startServer(analyzer, opts.port).catch((err) => {
-    throw new Error(err.code === 'EADDRINUSE' ? `Port ${opts.port} is busy (is another mirror-advisor running?). Use --port.` : err.message);
-  });
-  const {url} = started;
-  broadcast = started.broadcast;
-  console.log(`Overlay: ${url}`);
+    {bot: parts.bot ? makeBot(opts) : null, profiler: parts.profiling ? makeProfiler(opts) : null,
+      ocr: parts.names ? recognizeName : null, onNames: () => broadcast(analyzer.refreshNames())});
+  let url = null;
+  if (parts.overlay) {
+    const started = await startServer(analyzer, opts.port).catch((err) => {
+      throw new Error(err.code === 'EADDRINUSE' ? `Port ${opts.port} is busy (is another mirror-advisor running?). Use --port.` : err.message);
+    });
+    url = started.url;
+    broadcast = started.broadcast;
+    console.log(`Overlay: ${url}`);
+  } else {
+    console.log('Record only: no advice is shown. Hands go to the session log for review after play.');
+  }
   if (!opts.noSessionLog) {
     const {file, recorder} = attachRecorder(analyzer, {dir: opts.sessionDir || defaultDir()});
     onShutdown(() => recorder.flush());
     console.log(`Session log (for review after play): ${file}`);
   }
-  if (opts.open) execFile('open', ['-na', 'Google Chrome', '--args', `--app=${url}`, '--window-size=780,560'], () => execFile('open', [url], () => {}));
+  if (opts.open && url) execFile('open', ['-na', 'Google Chrome', '--args', `--app=${url}`, '--window-size=780,560'], () => execFile('open', [url], () => {}));
   if (opts.saveFrames) fs.mkdirSync(opts.saveFrames, {recursive: true});
   let saved = 0;
   await runLoop({
     analyzer, broadcast, windows, prepareFrame, fingerprint, log: console.log,
     onFrame: (img, changed) => { if (changed && opts.saveFrames) savePng(opts.saveFrames, img, saved++); },
-    onState: (state) => console.log(describe(state)),
+    onState: (state) => { const line = terminalLine(state, parts); if (line) console.log(line); },
   }, {interval: opts.interval, trimTop: opts.trimTop, windowMatch: opts.window});
 }
 
@@ -126,4 +153,6 @@ async function main() {
   return runLive(opts);
 }
 
-main().catch((err) => { console.error(err.message); process.exitCode = 1; });
+if (require.main === module) main().catch((err) => { console.error(err.message); process.exitCode = 1; });
+
+module.exports = {parseArgs, liveParts, terminalLine};
