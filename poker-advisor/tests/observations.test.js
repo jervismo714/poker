@@ -320,6 +320,9 @@ test('manual column and observed opportunities stay separate, including differen
   const tr = oppTableHtml([g], {key: 'hands', dir: -1}, meta).match(/<tr class="orow"[\s\S]*?<\/tr>/)[0];
   assert.ok(tr.includes('data-opp="' + id + '"'));
   assert.match(tr, /10\/12/);
+  const rendered = page.match(new RegExp('<tr class="orow"[^>]*data-opp="' + id + '"[^>]*>[^]*?</tr>'))[0];
+  assert.match(rendered, /<td>12<\/td><td><span[^>]*>10\/12<\/span>/);
+  noManualInStats(rendered);
   assert.match(oppDetailHtml(g, meta), /VPIP<\/th><td>10\/12<\/td>/);                  // 12 opportunities: counts only, no percentage
   noManualInStats(tr + oppDetailHtml(g, meta));
   assert.doesNotMatch(manual, /10\/12/);

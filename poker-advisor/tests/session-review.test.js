@@ -381,3 +381,60 @@ test('opponent sorting: Unattributed and unknown last both ways; Showdowns sorts
   for (const k of ['id', 'hands', 'vpip', 'pfr', 'threeBet', 'cbet', 'showdowns', 'sample']) assert.match(html, new RegExp('data-sort="' + k + '"'));
   assert.doesNotMatch(html, /data-sort="(manual|verify|fold)/i);   // status markers and an unrecorded stat: not sortable by design
 });
+
+// ---- review follow-ups: units in the plot, filter panel, Unattributed, dropped hands ---------------------------------
+
+const {chartSvg} = require('../tools/session-review/render.js');
+
+test('a cumulative plot is drawn for one unit and replaced by a message when BB and chip results mix', () => {
+  const pts = [{n: 1, cum: 2}, {n: 2, cum: -1}];
+  assert.match(chartSvg(pts, 'BB'), /<svg class="chart"[^>]*Cumulative profit in BB/);
+  assert.match(chartSvg(pts, 'chips'), /<svg class="chart"[^>]*Cumulative profit in chips/);
+  const mixed = chartSvg(pts, 'mixed');
+  assert.doesNotMatch(mixed, /<svg/);
+  assert.match(mixed, /different units/);
+  const log = (unit, o) => JSON.stringify(hand({inv: 8, startStack: 100, endStack: 92, unit, ...o}));
+  const page = (...lines) => htmlReport(reviewSession(lines.join('\n')), 'x').split('id="chart"')[1].split('</section>')[0];
+  const one = page(log('BB'), log('BB'));
+  assert.match(one, /<svg class="chart"/);
+  assert.match(one, /Values as a table/);
+  const mix = page(log('BB'), log('chips'));
+  assert.doesNotMatch(mix, /<svg/);
+  assert.match(mix, /different units/);
+  assert.doesNotMatch(mix, /Values as a table/);
+});
+
+test('filter panel: Clear keeps the disabled fields, filter buttons are 44px, Unattributed gets no manual controls', () => {
+  const html = htmlReport(Object.assign(reviewSession(JSON.stringify(hand({inv: 8}))), {
+    opponents: [{id: null, hands: 1, walks: 0, lines: new Map(), stats: {}, since: 0}, {id: 'p1', hands: 1, walks: 0, lines: new Map(), stats: {}, since: 0}],
+    opponentRows: [{...ORowFull(), id: null}, ORowFull()], scope: 'session', every: 15, target: '/tmp/x.jsonl'}), 'x');
+  assert.match(html, /<select disabled aria-label="Player">/);
+  assert.match(html, /if \(x\.disabled\) return;/);
+  assert.match(html, /\.filters button\{[^}]*min-height:44px/);
+  assert.doesNotMatch(html, /<template id="opp-tpl-0">/);          // Unattributed
+  assert.match(html, /<template id="opp-tpl-1">[^]*Edit or clear session snapshot/);
+  assert.deepStrictEqual(JSON.parse(html.match(/id="ometa">([^<]*)</)[1]), {p1: {tpl: 1, manual: false, verify: null}});
+  assert.doesNotMatch(html, /No manual controls/);
+});
+
+test('a hand dropped from the log: the previous result is estimated from its last stack, the surviving pair still chains', () => {
+  const h1 = hand({inv: 8, startStack: 100, lastStack: 92, t1: 1000}), h2 = hand({startStack: 92, t0: 2000, t1: 3000}), h3 = hand({startStack: 95, lastStack: 100, t0: 4000, t1: 5000});
+  [h1.hand, h2.hand, h3.hand] = [10, 12, 13];                       // the log lacks hand 11
+  const first = netOf([h1, h2], 0);
+  assert.deepStrictEqual([first.net, first.method, first.estimated], [-8, 'estimated', true]);
+  assert.match(first.why, /next hand missing from the log/);
+  const second = netOf([h1, h2, h3], 1);
+  assert.deepStrictEqual([second.method, second.net], ['stack-delta', 3]);
+  const review = reviewSession([h1, h2, h3].map((x) => JSON.stringify(x)).join('\n')).hands;
+  assert.deepStrictEqual(review.map((r) => [r.method, r.net]), [['estimated', -8], ['stack-delta', 3], ['estimated', 5]]);
+  assert.notStrictEqual(review[0].method, 'stack-delta');
+});
+
+test('the rendered observed row carries this player\'s own counts, hands and sample badge', () => {
+  const review = Object.assign(reviewSession(JSON.stringify(hand({inv: 8}))), {
+    opponents: [{id: 'p1', hands: 1, walks: 0, lines: new Map(), stats: {}, since: 0}], opponentRows: [ORowFull()], scope: 'session', every: 15, target: '/tmp/x.jsonl'});
+  const row = htmlReport(review, 'x').match(/<tr class="orow"[^>]*data-opp="p1"[\s\S]*?<\/tr>/)[0];
+  const cells = [...row.matchAll(/<(?:td|th)\b[^>]*>([\s\S]*?)<\/(?:td|th)>/g)].map((m) => m[1].replace(/<div/g, ' <div').replace(/<[^>]*>/g, '').trim());
+  assert.deepStrictEqual(cells.slice(0, 5), ['p1', '1', '1/1 1/1', '0/1 0/1', 'unknown']);        // id, hands, VPIP, PFR (figure + n/d line), 3-bet
+  assert.match(row, /class="badge small"/);
+});

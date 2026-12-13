@@ -93,8 +93,9 @@ function opponentView(review, rows) {
   if (!rows.length) return '<p class="muted">Opponent actions not recorded in this log.</p>';
   const meta = {};
   review.opponents.forEach((g, i) => {
+    if (!g.id) return;   // unattributed observations have no manual snapshot or controls
     const due = review.reminders?.find(p => p.id === g.id);
-    meta[g.id || ''] = {tpl: i, manual: Boolean(g.manual), verify: due ? due.reason + ' · ' + due.hands + ' completed hands' : null};
+    meta[g.id] = {tpl: i, manual: Boolean(g.manual), verify: due ? due.reason + ' · ' + due.hands + ' completed hands' : null};
   });
   const slim = rows.map(slimOpp), sort = {key: 'hands', dir: -1};
   return `<p class="muted">Select a player for shown hands, lines and the manual controls. Observed percentages need 20 known opportunities; unknown means not recorded, never 0. Cards shown at showdown are only the hands that got there; they are not this player's range.</p>
@@ -102,7 +103,7 @@ function opponentView(review, rows) {
   <section class="card detail" id="opp-detail" aria-live="polite" hidden></section>
   <script type="application/json" id="orows">${JSON.stringify(slim).replace(/</g, '\\u003c')}</script>
   <script type="application/json" id="ometa">${JSON.stringify(meta).replace(/</g, '\\u003c')}</script>
-  ${review.opponents.map((g, i) => `<template id="opp-tpl-${i}">${manualHtml(review, g)}</template>`).join('')}`;
+  ${review.opponents.map((g, i) => g.id ? `<template id="opp-tpl-${i}">${manualHtml(review, g)}</template>` : '').join('')}`;
 }
 
 // The functions below are written into the page as well (String(fn)), so they may only use each other.
@@ -159,6 +160,8 @@ function overviewHtml(rows, res, estimated) {
 }
 
 function chartSvg(points, unit) {
+  if (unit === 'mixed') return '<p class="warn">These results use different units (big blinds and chips). To see cumulative profit, filter to hands that use one unit.</p>';
+  unit = unit === 'BB' ? 'BB' : 'chips';
   if (!points.length) return '<p class="muted">No hand with a result in this selection: nothing to plot.</p>';
   const W = 640, H = 240, L = 44, R = 12, T = 12, B = 28;
   const ys = points.map((q) => q.cum).concat(0), lo = Math.min(...ys), hi = Math.max(...ys), span = hi - lo || 1;
@@ -174,6 +177,15 @@ function chartSvg(points, unit) {
     '<path d="' + line + '" fill="none" stroke="var(--text)" stroke-width="2" stroke-linejoin="round"/>' +
     '<text x="' + L + '" y="' + (H - 8) + '">hand 1</text><text x="' + (W - R) + '" y="' + (H - 8) + '" text-anchor="end">' + points.length + ' hands with a result</text>' +
     '<line class="cursor" y1="' + T + '" y2="' + (H - B) + '" stroke="var(--dim)" visibility="hidden"/></svg>';
+}
+
+function chartHtml(rows, unit, estimated = false) {
+  const points = unit === 'mixed' ? [] : cumulative(rows, {estimated});
+  const plot = chartSvg(points, unit);
+  if (!points.length) return plot;
+  return `<p id="readout" class="muted" aria-live="polite">Hover or move across the chart to read a hand.</p>
+    ${plot}
+    <details><summary>Values as a table</summary><div class="scroll"><table><tr><th>Hand with a result</th><th>Cumulative</th></tr>${points.map((q) => `<tr><td>${q.n}</td><td>${(q.cum > 0 ? '+' : '') + q.cum}</td></tr>`).join('')}</table></div></details>`;
 }
 
 // Opponent view helpers: also written into the page, so they only use each other.
@@ -306,7 +318,7 @@ button{cursor:pointer}button:hover{background:var(--sheet)}.fpanel button{width:
 .chart{width:100%;height:auto;max-height:280px}.chart text{fill:var(--dim);font-size:11px}
 .card.hand{display:inline-block;background:var(--sheet);border-radius:4px;padding:0 4px;margin-right:2px;font-weight:600}.card.hand.red{color:var(--bad)}
 span.card{display:inline-block;background:var(--sheet);border-radius:4px;padding:0 4px;margin-right:2px;font-weight:600;border:0;margin-bottom:0;min-width:0}span.card.red{color:var(--bad)}span.card.unread{color:var(--warn)}
-.diff{color:var(--warn)}.filters button{margin-right:6px;min-height:36px;border-radius:18px;padding:0 12px}.filters button.on{border-color:var(--text)}tr.hl{outline:2px solid var(--warn)}
+.diff{color:var(--warn)}.filters button{margin-right:8px;min-width:44px;min-height:44px;border-radius:18px;padding:0 12px}.filters button.on{border-color:var(--text)}tr.hl{outline:2px solid var(--warn)}
 code{overflow-wrap:anywhere}a{color:var(--text)}
 body[data-view="overview"] [data-views]:not([data-views~="overview"]),body[data-view="positions"] [data-views]:not([data-views~="positions"]),body[data-view="opponents"] [data-views]:not([data-views~="opponents"]),body[data-view="hands"] [data-views]:not([data-views~="hands"]){display:none}
 .l{text-align:left!important}.sub{font-size:11px;line-height:1.2}.thin{color:var(--dim)}.sortb{all:unset;cursor:pointer;color:inherit;padding:10px 0;min-height:24px;box-sizing:border-box}.sortb:focus-visible{outline:2px solid var(--warn);outline-offset:2px}
@@ -332,7 +344,7 @@ function paint() {
   $('overview').innerHTML = overviewHtml(sel, res, S.est);
   $('grouped').innerHTML = tableHtml(res, S.by, S.adv, LABEL[S.by]);
   paintOpp();
-  $('chart').innerHTML = chartSvg(cumulative(sel, {estimated: S.est}), res.total.unit === 'BB' ? 'BB' : res.total.unit === 'mixed' ? 'mixed units' : 'chips');
+  $('chart').innerHTML = chartHtml(sel, res.total.unit, S.est);
   document.querySelectorAll('[data-by]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.by === S.by));
   document.querySelectorAll('[data-adv]').forEach((b) => b.setAttribute('aria-pressed', (b.dataset.adv === '1') === S.adv));
   const svg = $('chart').querySelector('svg');
@@ -346,7 +358,7 @@ document.querySelectorAll('[data-by]').forEach((b) => b.onclick = () => { S.by =
 document.querySelectorAll('[data-adv]').forEach((b) => b.onclick = () => { S.adv = b.dataset.adv === '1'; paint(); });
 for (const k of ['from', 'to', 'size', 'stake']) $('f-' + k).onchange = (e) => { S[k] = e.target.value; paint(); };
 $('f-est').onchange = (e) => { S.est = e.target.checked; paint(); };
-$('f-clear').onclick = () => { Object.assign(S, {from: '', to: '', size: '', stake: '', est: false}); document.querySelectorAll('.fpanel input,.fpanel select').forEach((x) => { x.checked = false; x.value = ''; }); paint(); };
+$('f-clear').onclick = () => { Object.assign(S, {from: '', to: '', size: '', stake: '', est: false}); document.querySelectorAll('.fpanel input,.fpanel select').forEach((x) => { if (x.disabled) return; x.checked = false; x.value = ''; }); paint(); };
 const orows = $('orows') ? JSON.parse($('orows').textContent) : [], ometa = $('ometa') ? JSON.parse($('ometa').textContent) : {};
 const O = {key: 'hands', dir: -1, open: null, list: []};
 function paintOpp() {
@@ -357,10 +369,9 @@ function paintOpp() {
   const box = $('opp-detail');
   if (!g) { box.hidden = true; box.innerHTML = ''; return; }
   box.hidden = false;
-  box.innerHTML = oppDetailHtml(g, ometa) + '<div id="manual-slot"></div>';
+  box.innerHTML = oppDetailHtml(g, ometa);
   const tpl = ometa[g.id] && $('opp-tpl-' + ometa[g.id].tpl);
-  if (tpl) $('manual-slot').appendChild(tpl.content.cloneNode(true));
-  else $('manual-slot').innerHTML = '<p class="muted">No manual controls for unattributed observations.</p>';
+  if (tpl) box.appendChild(tpl.content.cloneNode(true));
   document.querySelectorAll('.orow').forEach((r) => r.classList.toggle('sel', r.dataset.opp === g.id));
 }
 function openOpp(id, scroll) { O.open = id; paintOpp(); if (scroll) $('opp-detail').scrollIntoView({block: 'nearest'}); }
@@ -391,7 +402,7 @@ function htmlReport(review, file) {
   const res = groupRows(slim, 'position', {});
   const handRef = (r) => `<a href="#" data-goto="${r.n}">#${r.n}</a> ${cardsHtml(pairs(r.hole))}`;
   const json = JSON.stringify(slim).replace(/</g, '\\u003c');
-  const fns = [filterRows, groupRows, cumulative, tableHtml, overviewHtml, chartSvg, aggregateOpp, sortOpp, oppTableHtml, oppDetailHtml].map(String).join('\n');
+  const fns = [filterRows, groupRows, cumulative, tableHtml, overviewHtml, chartSvg, chartHtml, aggregateOpp, sortOpp, oppTableHtml, oppDetailHtml].map(String).join('\n');
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Session review ${esc(date(s.start))}</title>
@@ -414,9 +425,7 @@ ${THEME_HEAD}<style>${CSS}</style></head><body data-view="overview">
 ${s.incomplete ? `<p class="warn">${s.incomplete} hand(s) have board cards that were never read; they show as ?? and are marked incomplete.</p>` : ''}
 <p class="muted">Walks excluded from VPIP and PFR. A figure that cannot be told from the log shows unknown, never 0. Results marked * are estimated from the last stack seen.</p></section>
 <section class="card" aria-labelledby="t-ch" data-views="overview"><h2 id="t-ch">Cumulative profit vs hands</h2>
-<p id="readout" class="muted" aria-live="polite">Hover or move across the chart to read a hand.</p>
-<div id="chart">${chartSvg(cumulative(slim), s.unit === 'BB' ? 'BB' : 'chips')}</div>
-<details><summary>Values as a table</summary><div class="scroll"><table><tr><th>Hand with a result</th><th>Cumulative</th></tr>${cumulative(slim).map((q) => `<tr><td>${q.n}</td><td>${signed(q.cum)}</td></tr>`).join('')}</table></div></details></section>
+<div id="chart">${chartHtml(slim, res.total.unit)}</div></section>
 <section class="card" id="positions" aria-labelledby="t-gr" data-views="positions"><h2 id="t-gr">Results</h2>
 <div class="seg" role="group" aria-label="Group by"><button type="button" data-by="position" aria-pressed="true">By Position</button><button type="button" data-by="session" aria-pressed="false">By Session</button><button type="button" data-by="date" aria-pressed="false">By Date</button><button type="button" disabled title="needs a table id, which the log does not record">By Table</button></div>
 <div class="seg" role="group" aria-label="Columns"><button type="button" data-adv="0" aria-pressed="true">Basic</button><button type="button" data-adv="1" aria-pressed="false">Advanced</button></div>
@@ -476,4 +485,4 @@ document.querySelectorAll('[data-goto]').forEach((a) => a.onclick = (e) => {
 `;
 }
 
-module.exports = {textSummary, htmlReport, tableHtml, filterRows, aggregateOpp, sortOpp, oppTableHtml, oppDetailHtml};
+module.exports = {textSummary, htmlReport, tableHtml, chartSvg, filterRows, aggregateOpp, sortOpp, oppTableHtml, oppDetailHtml};
