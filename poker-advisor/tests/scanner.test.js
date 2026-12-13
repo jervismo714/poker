@@ -62,6 +62,17 @@ for (const [file, [HOLE, BOARD]] of Object.entries(FIXTURES)) {
   }
 }
 
+for (const [file, scale, expected] of [
+  ['mirror-pokerstars-5c2s-Qc7c4sKd.png', 0.75, ['Qc', '7c', '4s', 'Kd']],
+  ['mirror-clubgg-KsTc-2d5h5c-flop.png', 0.45, ['2d', '5h', '5c']],
+  ['table-board-only.png', 0.9, ['3c', '5s', 'As', '3s']],
+]) {
+  test(`${file} at ${scale * 100}%: reads the board when the whitest row is below the centre pips`, () => {
+    const {board} = scan(V.downscale(load(file), scale));
+    assert.deepStrictEqual(names(board), expected);
+  });
+}
+
 test('synthetic tables in typefaces outside the template set, some downscaled: never wrong, mostly read', () => {
   const dir = path.join(__dirname, 'fixtures', 'synthetic');
   const cases = require(path.join(dir, 'expected.json'));
