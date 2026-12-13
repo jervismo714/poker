@@ -6,7 +6,7 @@ const path = require('node:path');
 const {spawnSync} = require('node:child_process');
 const {HandRecorder} = require('../tools/mirror-advisor/lib/recorder.js');
 const {reviewSession, parseLog, summarizeOpponents} = require('../tools/session-review/review.js');
-const {htmlReport} = require('../tools/session-review/render.js');
+const {htmlReport, aggregateOpp, oppTableHtml, oppDetailHtml} = require('../tools/session-review/render.js');
 const {read, upsert} = require('../tools/session-review/observations.js');
 const {dueReminders, sinceVerification} = require('../tools/session-review/snapshots.js');
 
@@ -151,7 +151,7 @@ function cli(t) {
   const h = shown(dir);
   const write = hands => fs.writeFileSync(file, hands.map(h => JSON.stringify(h)).join('\n'));
   write([h]);
-  const run = (...args) => spawnSync(process.execPath, ['tools/session-review/cli.js', file, ...args], {encoding: 'utf8'});
+  const run = (...args) => spawnSync(process.execPath, [path.join(__dirname, '..', 'tools', 'session-review', 'cli.js'), file, ...args], {encoding: 'utf8'});
   const ok = (...args) => {
     const r = run(...args);
     assert.equal(r.status, 0, r.stderr);
@@ -290,12 +290,21 @@ test('manual column and observed opportunities stay separate, including differen
   write(Array.from({length:12}, (_,i) => ({...(i < 10 ? h : fold), uid:'u'+i, t0:i+1})));
   ok('--snapshot', id, 'hands=51', 'vpip=52.08', 'pfr=31.25', 'won=27.45');
   const page = html();
-  const manual = page.match(/<template id="opp-tpl-\d+">[\s\S]*?<\/template>/g).find(x => x.includes('52.08%'));   // the manual snapshot, in the detail panel
+  const json = (name) => JSON.parse(page.match(new RegExp('<script type="application/json" id="' + name + '">([\\s\\S]*?)</script>'))[1]);
+  const meta = json('ometa'), rows = json('orows').filter(r => r.id === id);
+  // Manual snapshot: the template this same player's meta points at.
+  const manual = page.match(new RegExp('<template id="opp-tpl-' + meta[id].tpl + '">[\\s\\S]*?</template>'))[0];
   assert.match(manual, /<td>51<\/td>/);
   assert.match(manual, /<td>52\.08%<\/td>/);
-  const obs = JSON.parse(page.match(/<script type="application\/json" id="orows">([\s\S]*?)<\/script>/)[1]).filter(r => r.id === id);
-  assert.equal(obs.length, 12);                                                     // observed counts come from the log rows
-  assert.equal(obs.reduce((a, r) => a + r.v[0][1], 0), 12);
+  // Observed: 10 of 12 hands VPIP'd, rendered for the same id, apart from the manual figures.
+  const g = aggregateOpp(rows)[0];
+  assert.deepEqual([g.id, g.hands, g.stats.vpip.n, g.stats.vpip.opp], [id, 12, 10, 12]);
+  const tr = oppTableHtml([g], {key: 'hands', dir: -1}, meta).match(/<tr class="orow"[\s\S]*?<\/tr>/)[0];
+  assert.ok(tr.includes('data-opp="' + id + '"'));
+  assert.match(tr, /10\/12/);
+  assert.match(oppDetailHtml(g, meta), /VPIP<\/th><td>10\/12<\/td>/);                  // 12 opportunities: counts only, no percentage
+  assert.doesNotMatch(tr + oppDetailHtml(g, meta), /52\.08|51/);
+  assert.doesNotMatch(manual, /10\/12/);
   const section = manual;
   assert.doesNotMatch(section, /<td>(25|61|63|26\.56%?)<\/td>/);
 });

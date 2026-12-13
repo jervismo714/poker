@@ -366,3 +366,18 @@ test('the report has the four rail views, an opponents table with sortable heade
   assert.match(htmlReport(reviewSession(JSON.stringify(hand())), 'x'), /Opponent actions not recorded in this log/);
 });
 function ORowFull() { return {id: 'p1', uid: 'u1', t0: 5, players: 6, pos: 'BTN', line: 'open', cls: null, shown: null, revision: 0, stats: {vpip: {n: 1, opp: 1, unknown: 0}, pfr: {n: 0, opp: 1, unknown: 0}, threeBet: {n: 0, opp: 0, unknown: 0}, cbet: {n: 0, opp: 0, unknown: 0}, af: {n: 0, opp: 0, unknown: 0}}}; }
+
+test('opponent sorting: Unattributed and unknown last both ways; Showdowns sorts on distinct values', () => {
+  const sd = (id, n) => aggregateOpp(Array.from({length: n || 1}, (_, i) => ORow({id, cls: i < n ? 'AKs' : null, shown: 'AsKs'})))[0];
+  const list = [sd('', 3), sd('b', 2), sd('c', 5), sd('a', 1)];
+  assert.deepStrictEqual(sortOpp(list, 'id', 1).map((g) => g.id), ['a', 'b', 'c', '']);
+  assert.deepStrictEqual(sortOpp(list, 'id', -1).map((g) => g.id), ['c', 'b', 'a', '']);
+  assert.deepStrictEqual(list.map((g) => g.showdowns), [3, 2, 5, 1]);
+  assert.deepStrictEqual(sortOpp(list, 'showdowns', -1).map((g) => g.showdowns), [5, 3, 2, 1]);
+  assert.deepStrictEqual(sortOpp(list, 'showdowns', 1).map((g) => g.showdowns), [1, 2, 3, 5]);
+  const html = oppTableHtml(sortOpp(list, 'showdowns', 1), {key: 'showdowns', dir: 1}, {});
+  assert.deepStrictEqual([...html.matchAll(/data-opp="([^"]*)"/g)].map((m) => m[1]), ['a', 'b', '', 'c']);   // 1, 2, 3, 5 showdowns
+  assert.match(html, /aria-sort="ascending"[^>]*><button[^>]*data-sort="showdowns"/);
+  for (const k of ['id', 'hands', 'vpip', 'pfr', 'threeBet', 'cbet', 'showdowns', 'sample']) assert.match(html, new RegExp('data-sort="' + k + '"'));
+  assert.doesNotMatch(html, /data-sort="(manual|verify|fold)/i);   // status markers and an unrecorded stat: not sortable by design
+});

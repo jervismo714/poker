@@ -205,9 +205,12 @@ function aggregateOpp(rows) {
   return [...map.values()];
 }
 
-/** Sort key: a number (or text for the player), null when unknown. Unknown always sorts last. */
+/**
+ * Sort key: a number (or text for the player), null when unknown. Unknown always sorts last, in both directions: that includes
+ * the Unattributed bucket, which is not a player. Fold to 3-bet (never recorded), Manual and Verify (status markers) have no sort.
+ */
 function sortOpp(list, key, dir) {
-  const val = (g) => (key === 'id' ? g.id : key === 'hands' || key === 'showdowns' ? g[key] : key === 'sample' ? ['small', 'medium', 'large'].indexOf(g.sample)
+  const val = (g) => (key === 'id' ? g.id || null : key === 'hands' || key === 'showdowns' ? g[key] : key === 'sample' ? ['small', 'medium', 'large'].indexOf(g.sample)
     : g.stats[key] && g.stats[key].opp ? g.stats[key].n / g.stats[key].opp : null);
   return [...list].sort((a, b) => {
     const x = val(a), y = val(b);
