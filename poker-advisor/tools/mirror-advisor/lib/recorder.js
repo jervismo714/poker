@@ -171,7 +171,7 @@ class HandRecorder {
       if (s.hasCards || s.lost || !s.plate) return;
       const key = keyOf(s);
       const place = h.places[key];
-      if (!place.named || !place.cards.ever || place.ambiguous) return;
+      if (!place.cards.ever || place.ambiguous) return; // unnamed seats count too: most hands never read a name
       const prior = h.shown.find(r => r.key === key);
       if (prior?.confirmed || prior?.conflict) return;
       const tries = (h.tries[key] || 0) + 1;
@@ -192,7 +192,7 @@ class HandRecorder {
     this.hand = null;
     this.commit();
     if (!h || !Object.keys(h.hole).length) return;
-    const confirmed = h.shown.filter(r => r.confirmed && h.places[r.key].named);
+    const confirmed = h.shown.filter(r => r.confirmed);
     const used = [top(h.hole).card, ...h.board.map(slot => top(slot)?.card), ...confirmed.map(r => r.cards)]
       .filter(Boolean).join('').match(/../g) || [];
     const unique = r => /^([2-9TJQKA][cdhs]){2}$/.test(r.cards) &&

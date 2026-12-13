@@ -238,7 +238,7 @@ body[data-view="table"] [data-views]:not([data-views~="table"]),body[data-view="
 </style>
 </head>
 <body>
-<aside class="rail" id="rail" role="tablist" aria-orientation="vertical"><span class="logo" aria-hidden="true">♠</span><button type="button" role="tab" data-view="cards" aria-label="Cards" title="Cards"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="9" height="13" rx="2"/><path d="M15 7l5 1.5-3 11-4-1"/></svg></button><button type="button" role="tab" data-view="seat" aria-label="Seat" title="Seat"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-4 3-6 7-6s7 2 7 6"/></svg></button><button type="button" role="tab" data-view="table" aria-label="Table" title="Table"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg></button><button type="button" role="tab" data-view="bot" aria-label="Trained bot" title="Trained bot"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01"/></svg></button><span class="grow"></span><a href="../../dashboard/" aria-label="Training dashboard"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20V10M12 20V4M18 20v-7"/></svg></a><button type="button" class="theme" id="themeBtn" aria-pressed="mixed" aria-label="Theme: system" data-t="system"><svg class="i-system" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><svg class="i-light" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="i-dark" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button></aside>
+<nav class="rail" id="rail" aria-label="Views"><span class="logo" aria-hidden="true">♠</span><button type="button" data-view="cards" aria-label="Cards" title="Cards"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="9" height="13" rx="2"/><path d="M15 7l5 1.5-3 11-4-1"/></svg></button><button type="button" data-view="seat" aria-label="Seat" title="Seat"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-4 3-6 7-6s7 2 7 6"/></svg></button><button type="button" data-view="table" aria-label="Table" title="Table"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg></button><button type="button" data-view="bot" aria-label="Trained bot" title="Trained bot"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01"/></svg></button><span class="grow"></span><a href="../../dashboard/" aria-label="Training dashboard"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20V10M12 20V4M18 20v-7"/></svg></a><button type="button" class="theme" id="themeBtn" aria-label="Theme: system" data-t="system"><svg class="i-system" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><svg class="i-light" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="i-dark" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button></nav>
 <header class="titlebar"><h1><span>♠</span> Hold'em Table Advisor</h1><a class="btn" href="../../dashboard/">Training dashboard</a></header>
 <main>
   <div id="tbStamp" class="botStamp" data-time="1796986757" data-iterations="801300"></div>
@@ -348,7 +348,7 @@ body[data-view="table"] [data-views]:not([data-views~="table"]),body[data-view="
       <li>Stack depth changes open and re-raise sizes, calling ranges and the postflop jam threshold (stack-to-pot ratio). It ignores position postflop and player history. Treat it as a second opinion, not an oracle.</li>
     </ul>
   </details>
-<footer id="built" data-built="2026-12-13T16:26Z"></footer>
+<footer id="built" data-built="2026-12-13T20:16Z"></footer>
 <footer><a href="../../dashboard/">Training dashboard →</a></footer>
 </main>
 <div class="sheet hidden" id="cardSheet" role="dialog" aria-modal="true" aria-label="Pick a card"><div class="padCard cardCard">
@@ -376,7 +376,7 @@ body[data-view="table"] [data-views]:not([data-views~="table"]),body[data-view="
   function setView(v) {
     if (!VIEWS.includes(v)) v = 'cards';
     document.body.dataset.view = v;
-    document.querySelectorAll('#rail [data-view]').forEach((b) => { const on = b.dataset.view === v; b.setAttribute('aria-selected', on); on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); });
+    document.querySelectorAll('#rail [data-view]').forEach((b) => { const on = b.dataset.view === v; on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); });
     try { localStorage.setItem('advisorView', v); } catch (e) { /* storage blocked: the tab just is not remembered */ }
   }
   document.getElementById('rail').addEventListener('click', (e) => { const b = e.target.closest('[data-view]'); if (b) setView(b.dataset.view); });
@@ -384,7 +384,7 @@ body[data-view="table"] [data-views]:not([data-views~="table"]),body[data-view="
   setView(start);
 })();
 </script>
-<script>(function(){var K="theme",O=["system","light","dark"],N={theme:"Theme",next:"click for",system:"System",light:"Light",dark:"Dark"},b=document.getElementById("themeBtn");function cur(){try{var t=localStorage.getItem(K);return O.indexOf(t)<0?"system":t}catch(e){return "system"}}function show(t){document.documentElement.dataset.theme=t;b.dataset.t=t;b.setAttribute("aria-pressed",t==="dark"?"true":t==="light"?"false":"mixed");b.setAttribute("aria-label",N.theme+": "+N[t]);b.title=b.getAttribute("aria-label")+" ("+N.next+" "+N[O[(O.indexOf(t)+1)%3]]+")"}b.addEventListener("click",function(){var t=O[(O.indexOf(cur())+1)%3];try{localStorage.setItem(K,t)}catch(e){}show(t)});show(cur())})()</script>
+<script>(function(){var K="theme",O=["system","light","dark"],N={theme:"Theme",next:"click for",system:"System",light:"Light",dark:"Dark"},b=document.getElementById("themeBtn");function cur(){try{var t=localStorage.getItem(K);return O.indexOf(t)<0?"system":t}catch(e){return "system"}}function show(t){document.documentElement.dataset.theme=t;b.dataset.t=t;b.setAttribute("aria-label",N.theme+": "+N[t]);b.title=b.getAttribute("aria-label")+" ("+N.next+" "+N[O[(O.indexOf(t)+1)%3]]+")"}b.addEventListener("click",function(){var t=O[(O.indexOf(cur())+1)%3];try{localStorage.setItem(K,t)}catch(e){}show(t)});show(cur())})()</script>
 <script>
 /*
  * Poker advisor core: hand evaluation, preflop ranges, Monte Carlo equity
@@ -684,7 +684,7 @@ body[data-view="table"] [data-views]:not([data-views~="table"]),body[data-view="
   const profileName = (profile) => (profile && typeof profile === 'object' ? profile.name || 'custom' : profile);
 
   // Open-raise percent by number of players still to act behind you (SB = 1, BTN = 2).
-  const OPEN_PCT = { 1: 40, 2: 45, 3: 30, 4: 22, 5: 18, 6: 15, 7: 13, 8: 12 };
+  const OPEN_PCT = { 1: 40, 2: 40, 3: 30, 4: 22, 5: 18, 6: 15, 7: 13, 8: 12 };
   const HEADS_UP_OPEN_PCT = 75;
   const OPEN_BB = 3; // every first-in raise opens to 3bb plus 1bb per limper, from any seat and stack (the engine's tree opens the same)
 
@@ -2218,6 +2218,15 @@ body[data-view="table"] [data-views]:not([data-views~="table"]),body[data-view="
     return (n - 3 + steps) % n;
   }
 
+  /** The seats posting a blind (SB, BB) from the dealer button; an empty list when no seat holds the button. */
+  function blindSeats(seats, {width = 1, height = 1} = {}) {
+    const n = seats.length, dealerSeat = seats.find((s) => s.dealer);
+    if (n < 2 || !dealerSeat) return [];
+    const angle = (s) => Math.atan2((s.y - TABLE_CENTRE_Y) * height, (s.x - 0.5) * width);
+    const ring = [...seats].sort((a, b) => angle(a) - angle(b)), d = ring.indexOf(dealerSeat);
+    return n === 2 ? ring : [ring[(d + 1) % n], ring[(d + 2) % n]]; // heads-up: the button is the small blind
+  }
+
   // --- Seats ---------------------------------------------------------------
 
   /** Share of near-grey pixels in a box: the grey card backs above an active player's plate. */
@@ -2279,7 +2288,7 @@ body[data-view="table"] [data-views]:not([data-views~="table"]),body[data-view="
     return seats;
   }
 
-  return {readSeats, chipLabels, readChipLabel, readDealerButton, heroPositionIndex};
+  return {readSeats, chipLabels, readChipLabel, readDealerButton, heroPositionIndex, blindSeats};
 });
 
 /*

@@ -1,18 +1,18 @@
 {
- "at": 1797163854,
- "code": "909655d26dd703a7",
+ "at": 1797193065,
+ "code": "ea1abf0b43cb4613",
  "deals": 999,
- "minutes": 6.6,
+ "minutes": 10.4,
  "opponents": "rules",
  "tables": {
   "3": {
    "lag": {
-    "blind_threebet": 18.4,
+    "blind_threebet": 19.0,
     "by_position": {
      "BB": {
       "hands": 333,
       "pfr": 14.1,
-      "vpip": 40.8
+      "vpip": 39.6
      },
      "BTN": {
       "hands": 333,
@@ -21,33 +21,33 @@
      },
      "SB": {
       "hands": 333,
-      "pfr": 44.1,
-      "vpip": 44.1
+      "pfr": 45.3,
+      "vpip": 45.3
      }
     },
-    "cbet": 81.4,
-    "cbet_chances": 118,
-    "cbet_hu": 81.0,
+    "cbet": 81.5,
+    "cbet_chances": 119,
+    "cbet_hu": 81.2,
     "cbet_multi": 100.0,
-    "fold_to_half_pot": 40.0,
+    "fold_to_half_pot": 39.5,
     "fold_to_threebet": 52.4,
     "hands": 999,
-    "pfr": 40.1,
+    "pfr": 40.5,
     "river_bets": 49,
     "river_bluff": 36.7,
-    "threebet": 18.4,
+    "threebet": 19.0,
     "vpip": 49.0,
-    "won": 47.6,
-    "wsd": 57.5,
-    "wtsd": 28.9
+    "won": 48.4,
+    "wsd": 56.9,
+    "wtsd": 28.8
    },
    "nit": {
     "blind_threebet": 5.2,
     "by_position": {
      "BB": {
       "hands": 333,
-      "pfr": 3.9,
-      "vpip": 22.2
+      "pfr": 3.6,
+      "vpip": 21.0
      },
      "BTN": {
       "hands": 333,
@@ -64,25 +64,25 @@
     "cbet_chances": 52,
     "cbet_hu": 45.1,
     "cbet_multi": 100.0,
-    "fold_to_half_pot": 44.4,
+    "fold_to_half_pot": 42.3,
     "fold_to_threebet": 44.4,
     "hands": 999,
-    "pfr": 17.4,
-    "river_bets": 25,
-    "river_bluff": 8.0,
+    "pfr": 17.3,
+    "river_bets": 26,
+    "river_bluff": 7.7,
     "threebet": 5.2,
-    "vpip": 23.5,
-    "won": 26.1,
-    "wsd": 54.7,
-    "wtsd": 40.3
+    "vpip": 23.1,
+    "won": 26.7,
+    "wsd": 56.2,
+    "wtsd": 40.8
    },
    "raiser": {
     "blind_threebet": 100.0,
     "by_position": {
      "BB": {
       "hands": 333,
-      "pfr": 74.5,
-      "vpip": 74.5
+      "pfr": 72.4,
+      "vpip": 72.4
      },
      "BTN": {
       "hands": 333,
@@ -96,55 +96,55 @@
      }
     },
     "cbet": 100.0,
-    "cbet_chances": 318,
+    "cbet_chances": 322,
     "cbet_hu": 100.0,
     "cbet_multi": 100.0,
     "fold_to_half_pot": 100.0,
     "fold_to_threebet": 100.0,
     "hands": 999,
-    "pfr": 91.5,
+    "pfr": 90.8,
     "river_bets": 0,
     "river_bluff": null,
     "threebet": 100.0,
-    "vpip": 91.5,
-    "won": 69.9,
+    "vpip": 90.8,
+    "won": 69.8,
     "wsd": 57.4,
-    "wtsd": 30.4
+    "wtsd": 30.1
    },
    "rules": {
-    "blind_threebet": 6.7,
+    "blind_threebet": 7.0,
     "by_position": {
      "BB": {
       "hands": 333,
       "pfr": 5.1,
-      "vpip": 27.3
+      "vpip": 26.1
      },
      "BTN": {
       "hands": 333,
-      "pfr": 45.9,
-      "vpip": 45.9
+      "pfr": 38.7,
+      "vpip": 38.7
      },
      "SB": {
       "hands": 333,
-      "pfr": 27.9,
-      "vpip": 42.0
+      "pfr": 28.5,
+      "vpip": 42.9
      }
     },
-    "cbet": 19.2,
-    "cbet_chances": 73,
-    "cbet_hu": 16.9,
+    "cbet": 21.5,
+    "cbet_chances": 65,
+    "cbet_hu": 19.0,
     "cbet_multi": 100.0,
-    "fold_to_half_pot": 36.7,
-    "fold_to_threebet": 52.0,
+    "fold_to_half_pot": 37.2,
+    "fold_to_threebet": 50.0,
     "hands": 999,
-    "pfr": 26.3,
-    "river_bets": 37,
+    "pfr": 24.1,
+    "river_bets": 38,
     "river_bluff": 0.0,
-    "threebet": 6.7,
-    "vpip": 38.4,
-    "won": 36.7,
-    "wsd": 58.6,
-    "wtsd": 56.9
+    "threebet": 7.0,
+    "vpip": 35.9,
+    "won": 36.0,
+    "wsd": 60.3,
+    "wtsd": 56.0
    },
    "station": {
     "blind_threebet": 0.3,
@@ -152,7 +152,7 @@
      "BB": {
       "hands": 333,
       "pfr": 0.3,
-      "vpip": 35.7
+      "vpip": 34.2
      },
      "BTN": {
       "hands": 333,
@@ -169,25 +169,25 @@
     "cbet_chances": 2,
     "cbet_hu": 50.0,
     "cbet_multi": null,
-    "fold_to_half_pot": 22.1,
+    "fold_to_half_pot": 22.7,
     "fold_to_threebet": 0.0,
     "hands": 999,
     "pfr": 2.0,
-    "river_bets": 62,
+    "river_bets": 61,
     "river_bluff": 0.0,
     "threebet": 0.3,
-    "vpip": 49.5,
-    "won": 36.6,
-    "wsd": 60.2,
-    "wtsd": 63.5
+    "vpip": 49.0,
+    "won": 37.1,
+    "wsd": 60.9,
+    "wtsd": 63.6
    },
    "tag": {
-    "blind_threebet": 7.9,
+    "blind_threebet": 8.3,
     "by_position": {
      "BB": {
       "hands": 333,
       "pfr": 6.9,
-      "vpip": 31.8
+      "vpip": 30.6
      },
      "BTN": {
       "hands": 333,
@@ -196,25 +196,25 @@
      },
      "SB": {
       "hands": 333,
-      "pfr": 33.0,
-      "vpip": 33.6
+      "pfr": 33.6,
+      "vpip": 34.2
      }
     },
-    "cbet": 70.1,
-    "cbet_chances": 87,
-    "cbet_hu": 69.4,
+    "cbet": 70.5,
+    "cbet_chances": 88,
+    "cbet_hu": 69.8,
     "cbet_multi": 100.0,
-    "fold_to_half_pot": 35.1,
+    "fold_to_half_pot": 36.4,
     "fold_to_threebet": 59.4,
     "hands": 999,
-    "pfr": 29.3,
-    "river_bets": 43,
-    "river_bluff": 30.2,
-    "threebet": 7.9,
-    "vpip": 37.8,
-    "won": 38.0,
-    "wsd": 53.6,
-    "wtsd": 31.9
+    "pfr": 29.5,
+    "river_bets": 45,
+    "river_bluff": 31.1,
+    "threebet": 8.3,
+    "vpip": 37.6,
+    "won": 38.8,
+    "wsd": 53.7,
+    "wtsd": 31.3
    }
   },
   "9": {
@@ -414,7 +414,7 @@
     "wtsd": 37.6
    },
    "rules": {
-    "blind_threebet": 2.2,
+    "blind_threebet": 2.3,
     "by_position": {
      "BB": {
       "hands": 111,
@@ -423,8 +423,8 @@
      },
      "BTN": {
       "hands": 111,
-      "pfr": 14.4,
-      "vpip": 21.6
+      "pfr": 12.6,
+      "vpip": 19.8
      },
      "CO": {
       "hands": 111,
@@ -444,7 +444,7 @@
      "SB": {
       "hands": 111,
       "pfr": 9.0,
-      "vpip": 25.2
+      "vpip": 26.1
      },
      "UTG": {
       "hands": 111,
@@ -466,17 +466,17 @@
     "cbet_chances": 36,
     "cbet_hu": 34.6,
     "cbet_multi": 10.0,
-    "fold_to_half_pot": 40.6,
+    "fold_to_half_pot": 38.7,
     "fold_to_threebet": 88.9,
     "hands": 999,
-    "pfr": 10.8,
+    "pfr": 10.6,
     "river_bets": 12,
     "river_bluff": 0.0,
     "threebet": 2.7,
-    "vpip": 16.8,
-    "won": 10.6,
-    "wsd": 45.8,
-    "wtsd": 47.1
+    "vpip": 16.7,
+    "won": 10.5,
+    "wsd": 44.9,
+    "wtsd": 48.0
    },
    "station": {
     "blind_threebet": 0.0,
@@ -531,7 +531,7 @@
     "cbet_chances": 9,
     "cbet_hu": 33.3,
     "cbet_multi": 0.0,
-    "fold_to_half_pot": 22.5,
+    "fold_to_half_pot": 22.1,
     "fold_to_threebet": 0.0,
     "hands": 999,
     "pfr": 2.1,
@@ -540,11 +540,11 @@
     "threebet": 0.4,
     "vpip": 41.2,
     "won": 18.6,
-    "wsd": 53.4,
-    "wtsd": 61.8
+    "wsd": 53.2,
+    "wtsd": 61.6
    },
    "tag": {
-    "blind_threebet": 8.4,
+    "blind_threebet": 8.5,
     "by_position": {
      "BB": {
       "hands": 111,

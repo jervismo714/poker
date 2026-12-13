@@ -2,6 +2,7 @@
 // Pure bookkeeping (no screen reading, no EV code): feed it `observe` frames and read `stats`. Everything is kept in
 // memory plus an optional store (a small JSON file), expires after `ttlHours`, and `wipe` forgets it all.
 const C = require('../../../src/core.js');
+const Seats = require('../../../src/seats.js');
 const {sameName} = require('./names.js');
 
 const SAME_SEAT = 0.06;      // seats closer than this (0..1 table units) are one seat across frames, as in the tracker
@@ -104,6 +105,16 @@ class OpponentProfiler {
     return dropped;
   }
 
+  /** Typed-in VPIP/PFR percent for the seat (null clears one, a missing key leaves it); advice and the overlay use it over the counted figure. */
+  setOverride(x, y, patch) {
+    const ok = (v) => v === undefined || v === null || (Number.isFinite(v) && v >= 0 && v <= 100);
+    if (!ok(patch.vpip) || !ok(patch.pfr)) throw new Error('VPIP and PFR must be 0 to 100');
+    const seat = this.seatAt(x, y);
+    const next = {vpip: null, pfr: null, ...seat.override, ...patch}; // a field left out keeps what it was
+    seat.override = next.vpip === null && next.pfr === null ? null : next;
+    this.save();
+  }
+
   setNickname(x, y, name) {
     const seat = this.seatAt(x, y);
     seat.nickname = name ? String(name).trim().slice(0, 24) || null : null;
@@ -139,6 +150,10 @@ class OpponentProfiler {
       seat.lastSeen = this.now();
       entries.push({s, seat, rec: this.rec(seat.id), a: actions[i]});
     });
+    const blinds = street === 'pre' ? Seats.blindSeats(seats, seats.size) : [];
+    for (const {s, rec, a} of entries) { // the tracker reads 1 BB preflop as a blind; from a seat that posted none it is a limp
+      if (blinds.length && !cur.raised && a && a.action === 'in' && a.certainty === 'read' && Math.abs((s.bet || 0) - 1) < 0.01 && !blinds.includes(s)) rec.vpip = true;
+    }
     for (const {s, rec, a} of entries) {
       if (s.hasCards || (a && ['call', 'raise', 'allin'].includes(a.action))) rec.dealt = true;
       if (a && a.action === 'fold') rec.folded = true;
@@ -239,8 +254,8 @@ class OpponentProfiler {
   stats(seat) {
     const pct = (n, d) => (d ? Math.round((100 * n) / d) : null);
     return {
-      id: seat.id, nickname: seat.nickname, name: seat.nickname || seat.text || null, text: seat.text, named: Boolean(seat.sig), hands: seat.hands, reliable: seat.hands >= this.minHands,
-      vpip: pct(seat.vpip, seat.hands), pfr: pct(seat.pfr, seat.hands), threeBet: pct(seat.threeBet, seat.threeBetOpp),
+      id: seat.id, nickname: seat.nickname, name: seat.nickname || seat.text || null, text: seat.text, named: Boolean(seat.sig), hands: seat.hands, reliable: seat.hands >= this.minHands || Boolean(seat.override),
+      vpip: seat.override?.vpip ?? pct(seat.vpip, seat.hands), pfr: seat.override?.pfr ?? pct(seat.pfr, seat.hands), edited: Boolean(seat.override), threeBet: pct(seat.threeBet, seat.threeBetOpp),
       cbet: pct(seat.cbet, seat.cbetOpp), af: seat.calls ? +(seat.aggr / seat.calls).toFixed(1) : seat.aggr ? null : 0,
       raw: {vpip: seat.vpip, pfr: seat.pfr, threeBet: seat.threeBet, threeBetOpp: seat.threeBetOpp, aggr: seat.aggr, calls: seat.calls},
       shown: seat.shown.length, showdown: showdownSummary(seat.shown),

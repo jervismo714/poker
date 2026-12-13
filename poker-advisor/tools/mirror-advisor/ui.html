@@ -3,7 +3,7 @@
 <title>Mirror advisor</title>
 <script>try{var t=localStorage.getItem("theme");document.documentElement.dataset.theme=t==="light"||t==="dark"?t:"system"}catch(e){document.documentElement.dataset.theme="system"}</script>
 <style>
-  :root { color-scheme: dark; --bg:#0c1511; --card:#131f1a; --line:var(--line); --text:#f0f6f2; --dim:#aec3b8; --accent:#5eead4; --good:#4ade80; --warn:#fbbf24; --bad:#f87171; }
+  :root { color-scheme: dark; --bg:#0c1511; --card:#131f1a; --line:#2b4237; --text:#f0f6f2; --dim:#aec3b8; --accent:#5eead4; --good:#4ade80; --warn:#fbbf24; --bad:#f87171; }
   * { box-sizing: border-box; }
   body { margin: 0; padding: 14px; font: 15px/1.4 Inter, ui-sans-serif, -apple-system, system-ui, sans-serif; -webkit-font-smoothing: antialiased; background: var(--bg) radial-gradient(ellipse 120% 50% at 50% -10%, #1b6b4344, transparent 70%) no-repeat; color: var(--text); min-height: 100vh; }
   #cards { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; min-height: 74px; }
@@ -13,12 +13,20 @@
   button.slot { background: none; border: 0; padding: 0; cursor: pointer; border-radius: 9px; font: inherit; }
   button.slot.picked { outline: 2px solid var(--good); outline-offset: 2px; }
   button.slot.add { width: 50px; height: 70px; border: 2px dashed var(--line); color: var(--dim); font-size: 24px; }
-  #picker { position: fixed; inset: 0; background: #000b; display: none; align-items: center; justify-content: center; z-index: 5; }
-  #picker.open { display: flex; }
-  #picker .box { background: var(--sheet); border-radius: 12px; padding: 12px; max-width: 96vw; }
-  #picker .grid { display: grid; grid-template-columns: repeat(13, 1fr); gap: 3px; }
-  #picker .grid button { min-width: 0; padding: 6px 0; font-size: 15px; font-weight: 800; border-radius: 6px; border: 1px solid var(--line); background: #fbfbf8; cursor: pointer; }
+  #picker { position: fixed; inset: 0; margin: 0; border: 0; padding: 0; width: 100%; height: 100%; max-width: none; max-height: none; color: inherit; background: #000b; display: none; align-items: center; justify-content: center; z-index: 50; }
+  #picker::backdrop { background: transparent; }
+  #picker[open] { display: flex; }
+  #picker .box { background: var(--sheet); border-radius: 12px; padding: 12px; width: min(96vw, 700px); max-height: 96dvh; overflow: auto; overscroll-behavior: contain; }
+  #picker .grid { display: grid; grid-template-columns: repeat(13, 1fr); gap: 5px; margin-top: 6px; }
+  @media (max-width: 699px) {
+    #picker .box { width: min(96vw, 360px); }
+    #picker .grid { grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(13, auto); grid-auto-flow: column; }
+  }
+  #picker button { min-width: 44px; min-height: 44px; cursor: pointer; }
+  #picker .grid button:focus-visible { outline: 3px solid #1d4ed8; outline-offset: -3px; }
+  #picker .grid button { padding: 6px 0; font-size: 15px; font-weight: 800; border-radius: 6px; border: 1px solid var(--line); background: #fbfbf8; cursor: pointer; }
   #picker .grid button:disabled { opacity: .25; cursor: default; }
+  #picker .bar button { border: 1px solid var(--line); background: var(--field); color: var(--text); border-radius: 10px; padding: 0 12px; font: inherit; }
   #picker .bar { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; }
   .card { width: 50px; height: 70px; border-radius: 7px; display: block; filter: drop-shadow(0 2px 3px #0008); animation: deal .28s cubic-bezier(.2,.9,.3,1.2) both; }
   .card:nth-child(2) { animation-delay: .05s; } .card:nth-child(3) { animation-delay: .1s; }
@@ -116,13 +124,13 @@
   #banner[hidden] { display: none !important; }
   #bannerToggle { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; max-width: 100%; padding: 4px 16px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--warn) 60%, transparent); background: color-mix(in srgb, var(--warn) 14%, var(--card)); color: var(--warn-t); font: inherit; font-size: 14px; font-weight: 600; line-height: 1.3; cursor: pointer; }
   #banner.bad #bannerToggle { color: var(--bad-t); border-color: color-mix(in srgb, var(--bad) 60%, transparent); background: color-mix(in srgb, var(--bad) 16%, var(--card)); }
-  #bannerToggle .first { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #bannerToggle .more { font-size: 12px; opacity: .85; }
+  #bannerToggle .first { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #bannerToggle .more { font-size: 12px; }
   #bannerPanel { position: fixed; right: 16px; bottom: 48px; z-index: 40; width: min(380px, calc(100vw - 32px)); padding: 16px; border-radius: 20px; border: 1px solid var(--line); background: var(--sheet); color: var(--text); box-shadow: 0 16px 40px -8px #000c; }
   #bannerPanel[hidden] { display: none; }
   #bannerPanel ul { margin: 0 0 8px; padding: 0; list-style: none; } #bannerPanel li { margin: 0 0 8px; font-size: 14px; }
   #bannerPanel button { min-height: 44px; padding: 4px 16px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--text); font: inherit; font-size: 14px; cursor: pointer; }
   #bannerToggle:focus-visible, #bannerPanel button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  @media (max-width: 720px) { #bannerPanel { right: 12px; left: 12px; width: auto; bottom: 132px; } }
+  @media (max-width: 720px) { #banner, #banner.bad { display: flex; flex-wrap: wrap; width: 100%; max-width: 100%; } #bannerPanel { position: static; flex: 1 1 100%; width: 100%; margin-top: 8px; box-shadow: none; } }
   #cards { padding: 8px 0; }
   #primary { border-radius: 24px; padding: 24px; font-size: 44px; box-shadow: none; margin-top: 8px; }
   #primary .src { font-size: 14px; } #primary .opt { margin: 8px 0; }
@@ -147,7 +155,7 @@
   @media (max-width: 720px) { body { padding: 0 0 80px; } .rail { top: auto; left: 12px; right: 12px; bottom: 12px; width: auto; flex-direction: row; justify-content: space-around; padding: 8px; border-radius: 28px; } .rail .logo, .rail .grow, .rail a::after { display: none; } .statusbar { margin-bottom: 8px; } .toolbar, #layout { padding-left: 12px; padding-right: 12px; } }
   /* views */
   body[data-view="live"] [data-views]:not([data-views~="live"]), body[data-view="rules"] [data-views]:not([data-views~="rules"]),
-  body[data-view="opps"] [data-views]:not([data-views~="opps"]), body[data-view="settings"] [data-views]:not([data-views~="settings"]) { display: none !important; }
+  body[data-view="opps"] [data-views]:not([data-views~="opps"]), body[data-view="review"] [data-views]:not([data-views~="review"]), body[data-view="settings"] [data-views]:not([data-views~="settings"]) { display: none !important; }
   #rulesLine { margin: 8px 0; padding: 8px 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--dim); font: 13px var(--mono); }
   #rulesLine:empty { display: none; }
   #rulesNone { display: none; } body[data-view="rules"] #rules[hidden] + #rulesNone { display: block !important; }
@@ -188,14 +196,14 @@
   table.pstats th, table.pstats td { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: left; font-weight: 500; } table.pstats thead th { font-size: 12px; color: var(--dim); }
   table.pstats .num { text-align: right; font-family: var(--mono); } .dim { color: var(--dim); font-size: 12px; margin: 8px 0 0; }
 </style></head><body>
-<aside class="rail" id="rail" role="tablist" aria-orientation="vertical"><span class="logo" aria-hidden="true">♠</span><button type="button" role="tab" data-view="live" aria-label="Live" title="Live"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="9" height="13" rx="2"/><path d="M15 7l5 1.5-3 11-4-1"/></svg></button><button type="button" role="tab" data-view="rules" aria-label="Rules + EV" title="Rules + EV"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20V10M12 20V4M18 20v-7"/></svg></button><button type="button" role="tab" data-view="opps" aria-label="People" title="People"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.5 2.5-5.5 6-5.5s6 2 6 5.5M17 6a3 3 0 0 1 0 6M21 20c0-2.5-1.3-4.3-3.5-5"/></svg></button><button type="button" role="tab" data-view="settings" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button><span class="grow"></span><button type="button" class="theme" id="themeBtn" aria-pressed="mixed" aria-label="Theme: system" data-t="system"><svg class="i-system" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><svg class="i-light" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="i-dark" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button></aside>
+<nav class="rail" id="rail" aria-label="Views"><span class="logo" aria-hidden="true">♠</span><button type="button" data-view="live" aria-label="Live" title="Live"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="9" height="13" rx="2"/><path d="M15 7l5 1.5-3 11-4-1"/></svg></button><button type="button" data-view="rules" aria-label="Rules + EV" title="Rules + EV"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20V10M12 20V4M18 20v-7"/></svg></button><button type="button" data-view="opps" aria-label="People" title="People"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.5 2.5-5.5 6-5.5s6 2 6 5.5M17 6a3 3 0 0 1 0 6M21 20c0-2.5-1.3-4.3-3.5-5"/></svg></button><button type="button" data-view="review" aria-label="Review" title="Review"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5M4 19h16M8 15l4-4 3 3 5-6"/></svg></button><button type="button" data-view="settings" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button><span class="grow"></span><button type="button" class="theme" id="themeBtn" aria-label="Theme: system" data-t="system"><svg class="i-system" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><svg class="i-light" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="i-dark" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button></nav>
 <div id="app">
-<header class="toolbar"><h1>Mirror advisor</h1><div id="banner" role="alert" tabindex="0" hidden></div>
+<header class="toolbar"><h1>Mirror advisor</h1><div id="banner" role="alert" hidden></div>
 <span class="grow"></span></header>
 <div id="layout"><main id="main">
 <div id="cards" class="muted" data-views="live">—</div>
 <div id="turn" data-views="live">YOUR TURN</div>
-<div id="picker" role="dialog" aria-modal="true" aria-label="Pick a card"><div class="box"><div id="pickTitle" class="muted"></div><div class="grid" id="pickGrid"></div><div class="bar"><button type="button" id="pickUse">Use what was read</button><button type="button" id="pickCancel">Cancel</button></div></div></div>
+<dialog id="picker" aria-modal="true" aria-label="Pick a card"><div class="box"><div id="pickTitle" class="muted"></div><div class="grid" id="pickGrid"></div><div class="bar"><button type="button" id="pickUse">Use what was read</button><button type="button" id="pickCancel">Cancel</button></div></div></dialog>
 <div id="primary" data-views="live"></div>
 <div id="rulesLine" data-views="live"></div>
 <div id="ranges" data-views="live"></div>
@@ -210,6 +218,11 @@
 <ul id="problems" data-views="live"></ul>
 <div id="frozen" data-views="live"></div>
 <section id="settingsView" data-views="settings"><h2>Settings</h2><div class="row">
+  #review table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 14px; margin: 8px 0 16px; }
+  #review th, #review td { text-align: left; padding: 8px 4px; border-bottom: 1px solid var(--line); } #review td:last-child, #review th:last-child { text-align: right; }
+  #review h3 { margin: 16px 0 0; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); } #review .net { font-size: 44px; font-weight: 500; font-family: var(--mono); } #review .neg { color: var(--bad); } #review .pos { color: var(--good); }
+  #reviewView { padding: 24px; border: 1px solid var(--line); border-radius: 24px; background: var(--card); }
+  #profiling input.stat { width: 4.5em; text-align: right; font-family: var(--mono); }
   <span id="seat" hidden>You are <b></b> <span>(read from the dealer button)</span></span>
   <label id="posLabel">You are <select id="position"></select></label>
   <label title="Only for tables that show chips instead of BB">1 BB = <input id="bb" type="number" min="1" step="any" placeholder="chips" style="width:4.5em"></label>
@@ -217,22 +230,23 @@
 </div>
 </section>
 </main>
-<aside id="rules" data-views="rules" hidden><h2>Rules + EV</h2><div class="sub">for reference</div><div id="rulesAction"></div><ul id="why"></ul><div id="ev"></div><div id="sizes"></div></aside><p id="rulesNone" class="muted" data-views="rules">No hand to analyse yet.</p></div>
+<aside id="rules" data-views="live rules" hidden><h2>Rules + EV</h2><div class="sub">the rules and the numbers behind the advice</div><div id="rulesAction"></div><ul id="why"></ul><div id="ev"></div><div id="sizes"></div></aside><p id="rulesNone" class="muted" data-views="rules">No hand to analyse yet.</p></div>
+<section id="reviewView" data-views="review" aria-label="Review"><div id="review" aria-live="polite">Loading…</div></section>
 <footer class="statusbar"><span class="conn" id="sbConn">Connecting…</span><span id="sbRead">Last read: –</span><span id="sbPos"></span></footer>
 </div>
 <div id="stale">Lost the helper connection. Is it still running?</div>
-<script>(function(){var K="theme",O=["system","light","dark"],N={theme:"Theme",next:"click for",system:"System",light:"Light",dark:"Dark"},b=document.getElementById("themeBtn");function cur(){try{var t=localStorage.getItem(K);return O.indexOf(t)<0?"system":t}catch(e){return "system"}}function show(t){document.documentElement.dataset.theme=t;b.dataset.t=t;b.setAttribute("aria-pressed",t==="dark"?"true":t==="light"?"false":"mixed");b.setAttribute("aria-label",N.theme+": "+N[t]);b.title=b.getAttribute("aria-label")+" ("+N.next+" "+N[O[(O.indexOf(t)+1)%3]]+")"}b.addEventListener("click",function(){var t=O[(O.indexOf(cur())+1)%3];try{localStorage.setItem(K,t)}catch(e){}show(t)});show(cur())})()</script>
+<script>(function(){var K="theme",O=["system","light","dark"],N={theme:"Theme",next:"click for",system:"System",light:"Light",dark:"Dark"},b=document.getElementById("themeBtn");function cur(){try{var t=localStorage.getItem(K);return O.indexOf(t)<0?"system":t}catch(e){return "system"}}function show(t){document.documentElement.dataset.theme=t;b.dataset.t=t;b.setAttribute("aria-label",N.theme+": "+N[t]);b.title=b.getAttribute("aria-label")+" ("+N.next+" "+N[O[(O.indexOf(t)+1)%3]]+")"}b.addEventListener("click",function(){var t=O[(O.indexOf(cur())+1)%3];try{localStorage.setItem(K,t)}catch(e){}show(t)});show(cur())})()</script>
 <script>
 const $ = (id) => document.getElementById(id);
 const POSITIONS = ['UTG', 'UTG+1', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB'];
 $('position').innerHTML = POSITIONS.map((p) => `<option>${p}</option>`).join('');
 const text = (s) => String(s).replace(/[&<>]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'}[c]));
-const SUIT = {s: ['\u2660', '#1b1f23'], h: ['\u2665', '#d6312b'], d: ['\u2666', '#1f6fd1'], c: ['\u2663', '#1e8a3c']}; // four-colour deck, as on the tables
+const SUIT = {s: ['\u2660', '#1b1f23'], h: ['\u2665', '#d6312b'], d: ['\u2666', '#1f6fd1'], c: ['\u2663', '#177535']}; // four-colour deck, as on the tables
 /** One photo-style card face as inline SVG; `r` is the rank (T = 10), `su` the suit letter. Unread cards ('?') show as a dashed blank. */
 function cardSvg(rank, suit) {
   const [sym, col] = SUIT[suit] || [];
   const label = sym ? `${rank === 'T' ? '10' : rank} of ${{s: 'spades', h: 'hearts', d: 'diamonds', c: 'clubs'}[suit]}` : 'unread card';
-  if (!sym || rank === '?') return `<svg class="card" viewBox="0 0 50 70" role="img" aria-label="${label}"><rect x="1" y="1" width="48" height="68" rx="7" style="fill:var(--field);stroke:var(--line)" stroke-dasharray="4 3"/><text x="25" y="43" text-anchor="middle" font-size="22" fill="#aec3b8">?</text></svg>`;
+  if (!sym || rank === '?') return `<svg class="card" viewBox="0 0 50 70" role="img" aria-label="${label}"><rect x="1" y="1" width="48" height="68" rx="7" style="fill:var(--field);stroke:var(--line)" stroke-dasharray="4 3"/><text x="25" y="43" text-anchor="middle" font-size="22" style="fill:var(--dim)">?</text></svg>`;
   const big = rank === 'T' ? '10' : rank;
   return `<svg class="card" viewBox="0 0 50 70" role="img" aria-label="${label}"><rect x="0.5" y="0.5" width="49" height="69" rx="7" fill="#fbfbf8" stroke="#c9cdc6"/>` +
     `<text x="5" y="22" font-size="${big.length > 1 ? 17 : 20}" font-weight="800" fill="${col}" font-family="Inter,Arial,sans-serif" letter-spacing="${big.length > 1 ? -1.5 : 0}">${big}</text>` +
@@ -260,16 +274,33 @@ function openPicker(zone, i) {
   $('pickTitle').textContent = zone === 'hole' ? `Your card ${i + 1}` : `Board card ${i + 1}`;
   $('pickGrid').innerHTML = ['s', 'h', 'd', 'c'].map((su) => RANKS.split('').map((r) =>
     `<button type="button" data-card="${r}${su}" ${used.has(r + su) ? 'disabled' : ''} style="color:${SUIT[su][1]}" aria-label="${r === 'T' ? '10' : r} of ${{s: 'spades', h: 'hearts', d: 'diamonds', c: 'clubs'}[su]}">${r === 'T' ? '10' : r}${SUIT[su][0]}</button>`).join('')).join('');
-  $('picker').classList.add('open');
+  bannerOpen = false; applyBanner();
+  $('picker').showModal();
 }
-const closePicker = () => { picking = null; $('picker').classList.remove('open'); };
+function focusSlot({zone, i}) {
+  const slot = document.querySelector(`#cards button[data-zone="${zone}"][data-i="${i}"]`);
+  (slot || document.querySelector('#cards button') || document.querySelector('#rail [aria-current]'))?.focus();
+}
+function closePicker() {
+  $('picker').close();
+  focusSlot(picking);
+  picking = null;
+}
 const sendCard = (card) => { const {zone, i} = picking; closePicker(); fetch('/card', {method: 'POST', body: JSON.stringify({zone, i, card})}); };
 $('cards').onclick = (e) => { const b = e.target.closest('button.slot'); if (b && lastState) openPicker(b.dataset.zone, +b.dataset.i); };
 $('pickGrid').onclick = (e) => { const b = e.target.closest('button[data-card]'); if (b && !b.disabled) sendCard({rank: b.dataset.card[0], suit: b.dataset.card[1]}); };
 $('pickUse').onclick = () => sendCard(null);
 $('pickCancel').onclick = closePicker;
 $('picker').onclick = (e) => { if (e.target === $('picker')) closePicker(); };
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && picking) closePicker(); });
+$('picker').oncancel = (e) => { e.preventDefault(); closePicker(); };
+$('picker').onkeydown = (e) => {
+  if (e.key !== 'Tab') return;
+  const first = $('pickGrid').querySelector('button:enabled'), last = $('pickCancel');
+  if (e.target === (e.shiftKey ? first : last)) {
+    e.preventDefault();
+    (e.shiftKey ? last : first).focus();
+  }
+};
 /**
  * The main panel (left): the hybrid answer. Where the trained bot is asked (3-handed pots, or folded to the button
  * at a bigger table) it shows the bot's mix with its most likely action as the headline; everywhere else it shows the
@@ -323,6 +354,7 @@ function render({state: s, settings, frameAt: f, now}) {
   const fromButton = s.status === 'ready' && s.position && s.position.fromButton;
   $('seat').hidden = !fromButton; $('posLabel').hidden = fromButton;
   if (fromButton) $('seat').querySelector('b').textContent = s.position.name;
+  const focusedSlot = document.activeElement.closest('#cards button.slot');
   if (s.shown) {
     $('cards').className = s.status === 'folded' ? 'folded' : '';
     const pick = Boolean(s.canPick), pk = s.picked || {};
@@ -332,6 +364,7 @@ function render({state: s, settings, frameAt: f, now}) {
     $('cards').className = ''; const key = 'blank';
     if ($('cards').dataset.key !== key) $('cards').dataset.key = key, $('cards').innerHTML = `<div class="hand">${cardRow('', 'hole', [], true, 2)}</div>`;
   } else { $('cards').className = 'muted'; $('cards').textContent = '\u2014'; delete $('cards').dataset.key; }
+  if (focusedSlot && !focusedSlot.isConnected) focusSlot(focusedSlot.dataset);
   lastState = s;
   const ready = s.status === 'ready';
   $('turn').style.display = s.heroTurn ? 'block' : 'none';
@@ -356,7 +389,7 @@ function render({state: s, settings, frameAt: f, now}) {
   $('sizes').innerHTML = sizes.length ? `<details${wasOpen}><summary>See more sizes (${sizes.length})</summary>` + sizes.map((r, i) =>
     `<div class="size ${i === 0 ? 'top' : ''}"><span>${text(r.label)}<small>${text([r.tag, r.advised ? 'recommended' : i === 0 ? 'highest in this model' : ''].filter(Boolean).join(' \u00b7 '))}</small></span><b>${r.bb > 0 ? '+' : ''}${r.bb} BB</b></div>`).join('') + '</details>' : '';
   $('opps').innerHTML = ready || s.status === 'folded' ? oppsHtml(s.opponents || []) : '';
-  if (!$('profiling').contains(document.activeElement)) $('profiling').innerHTML = profilingHtml(s.profiling, Array.isArray(s.profiling)); // not while a name is being typed
+  if (!/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) $('profiling').innerHTML = profilingHtml(s.profiling, Array.isArray(s.profiling)); // not while a name is being typed
   $('rules').hidden = !ready;
   $('assume').textContent = ready && s.assumptions.length ? 'Assumed: ' + s.assumptions.join('; ') + '.' : '';
 }
@@ -397,18 +430,19 @@ function profilingHtml(list, tracking) {
   const rows = (list || []).filter(Boolean).map((p) => {
     const r = p.raw || {}, [cls, words] = sample(p.hands);
     const stat = (v, unit = '%') => (v === null || v === undefined ? '–' : v + unit);
-    const line = (name, pct, n, d, unit = '%') => `<tr><th scope="row">${name}</th><td class="num">${stat(pct, unit)}</td><td class="num dim">${frac(n, d)}</td></tr>`;
+    const edit = (k, q) => `<input class="stat" type="number" min="0" max="100" data-stat="${k}" data-n="${q.n}" value="${q[k] ?? ''}" aria-label="${k.toUpperCase()} percent for player ${q.n}">${q.edited ? ' (edited)' : ''}`;
+    const line = (name, pct, n, d, unit = '%') => `<tr><th scope="row">${name}</th><td class="num">${typeof pct === 'string' ? pct : stat(pct, unit)}</td><td class="num dim">${frac(n, d)}</td></tr>`;
     const show = p.showdown ? `<p class="dim">Showed ${p.showdown.n} hands: ${text(p.showdown.hands.join(', '))} (average hand in the top ${p.showdown.avgPct}%)</p>` : '';
     return `<section class="prof${p.reliable ? ' used' : ''}"><header><span class="pw">${who(p)}</span><span class="badge ${cls}" title="${p.hands} hands counted">${p.hands} hands · ${words}</span>` +
       `<label class="nick">Name / note <input data-nick="${p.n}" value="${text(p.nickname || '')}" placeholder="name" aria-label="Name or note for player ${p.n}"></label></header>` +
       `<table class="pstats"><thead><tr><th>Stat</th><th class="num">%</th><th class="num">count</th></tr></thead><tbody>` +
-      line('VPIP', p.vpip, r.vpip, p.hands) + line('PFR', p.pfr, r.pfr, p.hands) + line('3-bet', p.threeBet, r.threeBet, r.threeBetOpp) +
+      line('VPIP', edit('vpip', p), r.vpip, p.hands) + line('PFR', edit('pfr', p), r.pfr, p.hands) + line('3-bet', p.threeBet, r.threeBet, r.threeBetOpp) +
       line('C-bet', p.cbet, r.cbet, r.cbetOpp) + line('Aggression', p.af, r.aggr, r.calls, '') +
       `<tr><th scope="row">Fold to 3-bet</th><td class="num">–</td><td class="num dim">not recorded</td></tr></tbody></table>` +
       `<p class="dim">Last seen ${ago(p.lastSeen)}. ${p.reliable ? 'Advice uses this read.' : `Not used yet: advice waits for 20 hands (${p.hands} so far).`}</p>${show}</section>`;
   });
   return `<div class="people">${rows.join('') || '<p class="dim">Nobody counted yet.</p>'}</div>` +
-    `<button type="button" id="wipe">Wipe opponent notes now</button><p class="dim">Kept in memory for a few hours only; gone when this program ends. Players are told apart by the name on their seat (by seat when the name cannot be read): a new name at a seat starts a new player.</p>`;
+    `<button type="button" id="wipe">Wipe opponent notes now</button><p class="dim">Kept in memory for a few hours only; gone when this program ends. Players are told apart by the name on their seat (by seat when the name cannot be read): a new name at a seat starts a new player, a seat empty for 90 seconds is forgotten, and VPIP counts only raises and calls (limps are not read yet, so it never narrows the ranges).</p>`;
 }
 /** Live tab: the range assumed for each opponent still in the hand, with where it came from. */
 function rangesHtml(list) {
@@ -429,6 +463,19 @@ function oppsHtml(list) {
 $('opps').onchange = (e) => { if (e.target.dataset.n && e.target.value) fetch('/seat', {method: 'POST', body: JSON.stringify({n: +e.target.dataset.n, action: e.target.value})}); };
 $('profiling').onclick = (e) => { if (e.target.id === 'wipe') fetch('/wipe', {method: 'POST', body: '{}'}); };
 $('profiling').onchange = (e) => { if (e.target.dataset.nick) fetch('/nickname', {method: 'POST', body: JSON.stringify({n: +e.target.dataset.nick, name: e.target.value})}); };
+$('profiling').addEventListener('change', (e) => {
+  const d = e.target.dataset; if (!d.stat) return;
+  fetch('/stats', {method: 'POST', body: JSON.stringify({n: +d.n, [d.stat]: e.target.value === '' ? null : +e.target.value})}); // only the field touched: the other stays counted
+});
+const fmt = (v) => (v > 0 ? '+' : '') + v;
+const cls = (v) => (v > 0 ? 'pos' : v < 0 ? 'neg' : '');
+const hands = (rows) => `<table><tr><th>Hand</th><th>Position</th><th>Reached</th><th>Net</th></tr>${rows.map((r) => `<tr><td>${text(r.hole)}</td><td>${text(r.position || '?')}</td><td>${text(r.reached)}</td><td class="${cls(r.net)}">${r.net === null ? '\u2013' : fmt(r.net)}</td></tr>`).join('')}</table>`;
+async function loadReview() {
+  const {summary: s, recent} = await (await fetch('/review')).json();
+  const pos = Object.entries(s.byPosition).map(([k, p]) => `<tr><td>${text(k)}</td><td>${p.hands}</td><td class="${cls(p.net)}">${fmt(p.net)}</td></tr>`).join('');
+  $('review').innerHTML = s.hands ? `<div class="net ${cls(s.net)}">${fmt(s.net)} ${text(s.unit)}</div><p class="muted">${s.hands} hands (${s.counted} with a result) \u00b7 won ${s.won}, lost ${s.lost}${s.bb100 === null ? '' : ` \u00b7 ${fmt(s.bb100)} bb/100`} \u00b7 VPIP ${s.vpipPct ?? '\u2013'}% \u00b7 PFR ${s.pfrPct ?? '\u2013'}%</p>` +
+    `<h3>Where the money went</h3>${hands(s.biggestLosses)}<h3>Best hands</h3>${hands(s.biggestWins)}<h3>By position</h3><table><tr><th>Position</th><th>Hands</th><th>Net</th></tr>${pos}</table><h3>Latest hands</h3>${hands(recent)}` : '<p class="muted">No finished hands yet.</p>';
+}
 $('ev').onclick = (e) => { const b = e.target.closest('.ev'); if (b) b.setAttribute('aria-expanded', b.getAttribute('aria-expanded') !== 'true'); };
 setInterval(() => { // frames stopped arriving: the mirror is frozen, the phone locked or the window hidden
   const age = frameAt ? (Date.now() - skew - frameAt) / 1000 : 0;
@@ -440,11 +487,12 @@ const push = () => fetch('/config', {method: 'POST', body: JSON.stringify({posit
 $('position').onchange = $('profile').onchange = $('bb').onchange = push;
 
 /** Rail tabs: one view at a time; the page keeps updating the hidden ones. The last tab is remembered. */
-const VIEWS = ['live', 'rules', 'opps', 'settings'];
+const VIEWS = ['live', 'rules', 'opps', 'review', 'settings'];
 function setView(v) {
   if (!VIEWS.includes(v)) v = 'live';
   document.body.dataset.view = v;
-  document.querySelectorAll('#rail [data-view]').forEach((b) => { const on = b.dataset.view === v; b.setAttribute('aria-selected', on); on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); });
+  document.querySelectorAll('#rail [data-view]').forEach((b) => { const on = b.dataset.view === v; on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); });
+  if (v === 'review') loadReview().catch(() => { $('review').textContent = 'Could not load the review.'; });
   try { localStorage.setItem('mirrorView', v); } catch (e) { /* storage blocked: the tab just is not remembered */ }
 }
 $('rail').addEventListener('click', (e) => { const b = e.target.closest('[data-view]'); if (b) setView(b.dataset.view); });
