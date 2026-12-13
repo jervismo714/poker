@@ -719,6 +719,8 @@ table.bots tr.sep td{position:static;background:var(--soft);box-shadow:none;colo
 .v{display:inline-block;padding:2px 6px 2px 8px;border-radius:7px;font-variant-numeric:tabular-nums}
 .v::after{content:"";display:inline-block;width:1.1em;text-align:right;font-size:11px}
 .v.hi{background:rgba(194,90,11,.15);color:var(--bad);font-weight:700}.v.hi::after{content:"▲"}
+:root[data-theme=light] .ai .v.hi{color:#991b1b}
+@media (prefers-color-scheme:light){:root[data-theme=system] .ai .v.hi{color:#991b1b}}
 .v.lo{background:rgba(42,120,214,.15);color:var(--c0);font-weight:700}.v.lo::after{content:"▼"}
 .v.na{color:var(--muted)}
 .blegend{display:flex;gap:8px 16px;flex-wrap:wrap;align-items:center;font-size:12.5px;color:var(--muted);margin-top:10px}
