@@ -89,7 +89,7 @@ b.shaky{border-bottom:3px dashed #d99a00}
 .pillRow{margin-bottom:10px}
 .stepper input{cursor:pointer}
 .scanAmounts{margin:6px 0 0;color:var(--accent);font-weight:700;font-size:17px}
-.sheet{position:fixed;inset:0;z-index:10;background:#000a;display:flex;align-items:flex-end;justify-content:center}
+.sheet{position:fixed;inset:0;z-index:40;background:#000a;display:flex;align-items:flex-end;justify-content:center}
 .padCard{width:100%;max-width:560px;background:var(--sheet);border:1px solid var(--line);border-radius:20px 20px 0 0;padding:16px 16px max(16px,env(safe-area-inset-bottom))}
 .padLabel{color:var(--dim);font-size:16px;font-weight:600}
 .padValue{font-size:44px;font-weight:800;min-height:60px;text-align:right;color:var(--accent);overflow:hidden}
@@ -159,7 +159,7 @@ input[type=number]:focus-visible{border-color:var(--accent)}
 .stepper button,.seg button,.chips button,button.reset,.seatActs button,.padKeys button,.cardGrid button{border:1px solid var(--line);border-radius:10px;background:var(--field);font-weight:600;transition:border-color .15s}
 .stepper button{min-height:52px;font-size:24px}
 .seg button{min-height:52px;font-size:16px}
-.chips button{min-height:48px;border-radius:999px;font-size:15px;padding:8px 16px}
+.chips button{min-height:54px;border-radius:999px;font-size:15px;padding:8px 16px}
 .seg button:not(.on):hover,.chips button:not(.on):hover,button.reset:hover,.stepper button:hover{border-color:var(--accent)}
 .seg button.on,.chips button.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
 .seg button.on::before,.chips button.on::before{content:"✓ "}

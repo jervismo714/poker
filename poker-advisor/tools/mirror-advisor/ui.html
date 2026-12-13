@@ -78,7 +78,7 @@
   #banner { position: sticky; top: 0; z-index: 5; padding: 10px 14px 12px; font-size: 18px; font-weight: 800; line-height: 1.3; color: #1a1200; background: #f5b324; border-bottom: 3px solid #b27a00; }
   #banner.bad { color: #fff; background: #c9302c; border-bottom-color: #7d1512; }
   #banner ul { margin: 0; padding: 0; list-style: none; } #banner li + li { margin-top: 4px; }
-  #banner button { margin-top: 6px; min-height: 40px; padding: 4px 14px; border-radius: 10px; border: 2px solid currentColor; background: transparent; color: inherit; font: inherit; font-size: 14px; cursor: pointer; }
+  #banner > button.legacy { margin-top: 6px; min-height: 40px; padding: 4px 14px; border-radius: 10px; border: 2px solid currentColor; background: transparent; color: inherit; font: inherit; font-size: 14px; cursor: pointer; }
   #frozen { color: var(--bad); font-weight: 600; margin-top: 8px; display: none; }
   #turn { display: none; margin: 8px 0 0; font-weight: 800; letter-spacing: .06em; font-size: 12px; color: var(--on-good); background: var(--good); border-radius: 999px; padding: 2px 12px; width: fit-content; }
   #stale { color: var(--warn); display: none; margin-top: 10px; font-weight: 600; }
@@ -111,17 +111,18 @@
   select, input[type=number] { min-height: 40px; background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 999px; padding: 6px 16px; font: inherit; font-variant-numeric: tabular-nums; }
   #bb { width: 6em !important; }
   label { display: inline-flex; align-items: center; gap: 8px; }
-  /* warnings: a slim chip in the toolbar; click opens the full list over the page, never pushing it */
-  #banner { position: static; display: inline-flex; align-items: center; gap: 8px; max-width: min(460px, 100%); padding: 4px 16px; min-height: 40px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--warn) 60%, transparent); background: color-mix(in srgb, var(--warn) 14%, var(--card)); color: var(--warn-t); font-size: 14px; font-weight: 600; line-height: 1.3; cursor: pointer; }
+  /* warnings: a slim chip in the toolbar; its list opens as a panel bottom-right above the status bar, clear of the cards and the recommended action */
+  #banner, #banner.bad { position: static; display: inline-flex; max-width: min(460px, 100%); padding: 0; background: transparent; border: 0; color: inherit; font-size: 14px; font-weight: 400; }
   #banner[hidden] { display: none !important; }
-  #banner.bad { color: var(--bad-t); border-color: color-mix(in srgb, var(--bad) 60%, transparent); background: color-mix(in srgb, var(--bad) 16%, var(--card)); }
-  #banner ul { margin: 0; padding: 0; list-style: none; min-width: 0; } #banner li { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #banner li + li { margin-top: 0; display: none; }
-  #banner button { display: none; margin: 0; }
-  #banner::after { content: attr(data-more); font-size: 12px; opacity: .85; }
-  #banner.open { position: absolute; z-index: 40; top: calc(100% + 4px); left: 24px; flex-direction: column; align-items: stretch; gap: 8px; max-width: min(520px, calc(100vw - 128px)); padding: 16px; border-radius: 20px; background: var(--sheet); box-shadow: 0 16px 40px -8px #000c; }
-  #banner.open li { white-space: normal; } #banner.open li + li { display: list-item; margin-top: 8px; } #banner.open button { display: block; min-height: 40px; border-radius: 999px; } #banner.open::after { content: none; }
-  #banner:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  #bannerToggle { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; max-width: 100%; padding: 4px 16px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--warn) 60%, transparent); background: color-mix(in srgb, var(--warn) 14%, var(--card)); color: var(--warn-t); font: inherit; font-size: 14px; font-weight: 600; line-height: 1.3; cursor: pointer; }
+  #banner.bad #bannerToggle { color: var(--bad-t); border-color: color-mix(in srgb, var(--bad) 60%, transparent); background: color-mix(in srgb, var(--bad) 16%, var(--card)); }
+  #bannerToggle .first { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #bannerToggle .more { font-size: 12px; opacity: .85; }
+  #bannerPanel { position: fixed; right: 16px; bottom: 48px; z-index: 40; width: min(380px, calc(100vw - 32px)); padding: 16px; border-radius: 20px; border: 1px solid var(--line); background: var(--sheet); color: var(--text); box-shadow: 0 16px 40px -8px #000c; }
+  #bannerPanel[hidden] { display: none; }
+  #bannerPanel ul { margin: 0 0 8px; padding: 0; list-style: none; } #bannerPanel li { margin: 0 0 8px; font-size: 14px; }
+  #bannerPanel button { min-height: 44px; padding: 4px 16px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--text); font: inherit; font-size: 14px; cursor: pointer; }
+  #bannerToggle:focus-visible, #bannerPanel button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  @media (max-width: 720px) { #bannerPanel { right: 12px; left: 12px; width: auto; bottom: 132px; } }
   #cards { padding: 8px 0; }
   #primary { border-radius: 24px; padding: 24px; font-size: 44px; box-shadow: none; margin-top: 8px; }
   #primary .src { font-size: 14px; } #primary .opt { margin: 8px 0; }
@@ -290,17 +291,29 @@ function primaryHtml(s) {
 }
 // The warning banner: shown for each issue until dismissed; dismissal lasts for this hand only (a new hand brings it back if the issue persists).
 let dismissed = {hand: null, keys: new Set()};
+let bannerOpen = false; // survives live refreshes: only the toggle, Escape, a dismissal or no warnings left close it
+function applyBanner() {
+  const open = bannerOpen && !$('banner').hidden, t = $('bannerToggle');
+  $('banner').classList.toggle('open', open);
+  if (t) { t.setAttribute('aria-expanded', String(open)); $('bannerPanel').hidden = !open; }
+}
 function renderBanner(s) {
   if (s.hand !== undefined && dismissed.hand !== s.hand) dismissed = {hand: s.hand, keys: new Set()};
   const list = (s.warnings || []).filter((w) => !dismissed.keys.has(w.key));
   $('banner').hidden = !list.length;
-  $('banner').className = list.some((w) => w.level === 'bad') ? 'bad' : '';
-  $('banner').innerHTML = list.length ? `<ul>${list.map((w) => `<li>\u26a0 ${text(w.text)}</li>`).join('')}</ul><button type="button" id="dismissBanner">Dismiss for this hand</button>` : '';
+  $('banner').classList.toggle('bad', list.some((w) => w.level === 'bad'));
+  const html = list.length ? `<button type="button" id="bannerToggle" aria-expanded="false" aria-controls="bannerPanel"><span class="first">\u26a0 ${text(list[0].text)}</span>${list.length > 1 ? `<span class="more">+${list.length - 1}</span>` : ''}</button>` +
+    `<div id="bannerPanel" role="group" aria-label="Warnings" hidden><ul>${list.map((w) => `<li>\u26a0 ${text(w.text)}</li>`).join('')}</ul><button type="button" id="dismissBanner">Dismiss for this hand</button></div>` : '';
+  if ($('banner').dataset.html !== html) { $('banner').dataset.html = html; $('banner').innerHTML = html; } // same warnings: keep the nodes, so focus and the open panel stay put
   $('banner').dataset.keys = list.map((w) => w.key).join(',');
-  $('banner').dataset.more = list.length > 1 ? '+' + (list.length - 1) : '';
-  if (!list.length) $('banner').classList.remove('open');
+  if (!list.length) bannerOpen = false;
+  applyBanner();
 }
-$('banner').onclick = (e) => { if (e.target.id !== 'dismissBanner') $('banner').classList.toggle('open'); if (e.target.id === 'dismissBanner') { $('banner').dataset.keys.split(',').forEach((k) => dismissed.keys.add(k)); $('banner').hidden = true; } };
+$('banner').onclick = (e) => {
+  if (e.target.closest('#dismissBanner')) { $('banner').dataset.keys.split(',').forEach((k) => dismissed.keys.add(k)); $('banner').hidden = true; bannerOpen = false; applyBanner(); return; }
+  if (e.target.closest('#bannerToggle')) { bannerOpen = !bannerOpen; applyBanner(); }
+};
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bannerOpen) { bannerOpen = false; applyBanner(); const t = $('bannerToggle'); if (t) t.focus(); } });
 function render({state: s, settings, frameAt: f, now}) {
   frameAt = f; skew = now ? Date.now() - now : 0;
   renderBanner(s);
@@ -351,7 +364,7 @@ function render({state: s, settings, frameAt: f, now}) {
 function liveHtml(l) {
   const pct = Math.round(l.equity * 100), who = l.players === 1 ? '1 opponent' : `${l.players} opponents`;
   return `<span class="tag">Equity right now</span><span class="pct">${pct}%</span><div class="bar" role="img" aria-label="Equity ${pct}%" style="margin-top:8px"><i style="width:${pct}%"></i></div>` +
-    `<p>Chance to win (ties split) against ${who} still in, \u00b1${Math.round(l.margin * 100)}%. ${text(l.hand)}. Opponents assumed to hold their top ${l.rangePct}% of hands; for curiosity, not advice.</p>`;
+    `<p>Chance to win (ties split) against ${who} still in, \u00b1${Math.round(l.margin * 100)}%. ${text(l.hand)}. Every opponent is given the same assumed range, the top ${l.rangePct}% of hands, from the shared table profile (the setting, averaged with any counted reads); it is not the per-player range shown above. For curiosity, not advice.</p>`;
 }
 /** The panel for a hand the hero folded: clearly after the fact, never advice. */
 function foldedHtml(s) {
@@ -361,7 +374,7 @@ function foldedHtml(s) {
   const share = s.share === null || s.share === undefined ? '' : `<p>Expected pot share: <b>${s.share} BB</b> of a ${s.pot} BB pot, if you had stayed in (the chips you put in are not counted).</p>`;
   return `${tag}<div class="pct">${pct}%</div><div class="bar" role="img" aria-label="Equity ${pct}%"><i style="width:${pct}%"></i></div>` +
     `<p>Your chance to win (ties split) against ${who}, \u00b1${Math.round(s.margin * 100)}%. ${text(s.hand)}.</p>${share}` +
-    `<p>Opponents assumed to hold their top ${s.rangePct}% of hands; for curiosity, not advice.</p>`;
+    `<p>Every opponent is given the same assumed range, the top ${s.rangePct}% of hands, from the shared table profile; it is not a per-player range. For curiosity, not advice.</p>`;
 }
 /** How the opponents have played so far this session (counted from the screen, kept only for a few hours). */
 /** The player's name: typed nickname, else the letters read from the plate, else the plate's name as a picture, else "Player n". */
@@ -403,7 +416,7 @@ function rangesHtml(list) {
   const cells = (g) => [...g].map((c) => `<i${c === '1' ? ' class="in"' : ''}></i>`).join('');
   return '<h3 class="sect">Opponents still in</h3><div class="rng">' + list.map((r) => `<div class="rcard src-${r.source}"><div class="rh"><b>${text(r.name)}</b><span class="tagx ${r.label}">${r.label}</span></div>` +
     `<div class="grid13" role="img" aria-label="Assumed range: top ${r.pct}% of hands, ${r.label}">${cells(r.grid)}</div><div class="rp">Top ${r.pct}% of hands</div><div class="rb">${text(r.basis)}</div></div>`).join('') +
-    '</div><p class="rn">Range assumed once this player bets or raises. The advice prices the spot against these assumptions together; a player without a read stays on the table setting.</p>';
+    '</div><p class="rn">Per-player ranges, for reference: the top share a player is assumed to hold once they bet or raise. The advice and the equity below use one shared profile (the table setting averaged with any counted reads), not these individual ranges.</p>';
 }
 const ACTION = {fold: 'folded', in: 'in, no bet', call: 'called', raise: 'bet', allin: 'all-in'};
 function oppsHtml(list) {

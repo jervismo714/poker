@@ -1,0 +1,69 @@
+// Real-browser checks of the Mirror Advisor page: the warning chip opens clear of the cards, stays open across live refreshes,
+// is keyboard accessible, and closes with Escape. Skipped when Playwright or Chrome is missing (see layout.test.js).
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const path = require('path');
+const {execSync} = require('child_process');
+const {startServer} = require('../tools/mirror-advisor/lib/server.js');
+
+function loadPlaywright() {
+  for (const resolve of [() => require.resolve('playwright'), () => path.join(execSync('npm root -g').toString().trim(), 'playwright')]) {
+    try { return require(resolve()); } catch (e) { /* try the next place */ }
+  }
+  return null;
+}
+const chrome = [process.env.CHROME_PATH, '/usr/bin/google-chrome', '/usr/bin/chromium'].find((p) => p && fs.existsSync(p));
+const playwright = loadPlaywright();
+const skip = !playwright || !chrome ? 'Playwright or Chrome not available' : false;
+
+const STATE = {status: 'ready', hand: 1, shown: {hole: 'Ks Qs', board: 'Js Tc 2d'}, canPick: true, picked: {}, heroTurn: true, action: 'RAISE', headline: 'RAISE to 6 BB',
+  position: {name: 'CO', fromButton: true}, bot: null, why: ['Strong draw.'], notes: [], ev: [{label: 'Raise to 6 BB', bb: 3.4, best: true}], sizes: [],
+  live: {equity: .58, margin: .03, players: 2, hand: 'Open-ended straight flush draw', rangePct: 25}, opponents: [], assumptions: [], ranges: [], profiling: [], problems: [],
+  warnings: [{key: 'a', text: 'Hand read twice with a different board.', level: 'warn'}, {key: 'b', text: 'Pot does not add up to the chips shown.', level: 'bad'}]};
+
+async function withMirror(viewport, fn) {
+  const analyzer = {state: STATE, settings: {position: 'CO', profile: 'normal'}, frameAt: Date.now(), configure: () => STATE};
+  const port = 20000 + Math.floor(Math.random() * 20000);
+  const {server, broadcast, url} = await startServer(analyzer, port);
+  const browser = await playwright.chromium.launch({executablePath: chrome, args: ['--no-sandbox']});
+  try {
+    const page = await (await browser.newContext({viewport})).newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(url);
+    await page.waitForSelector('#bannerToggle');
+    await fn(page, (state) => broadcast(state));
+    assert.deepStrictEqual(errors, [], 'no page errors');
+  } finally { await browser.close(); server.close(); }
+}
+
+const overlap = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+const rects = (page, sel) => page.$$eval(sel, (els) => els.map((e) => { const r = e.getBoundingClientRect(); return {left: r.left, right: r.right, top: r.top, bottom: r.bottom}; }));
+
+for (const viewport of [{width: 1280, height: 720}, {width: 390, height: 844}]) {
+  test(`warning chip (${viewport.width}px): opens clear of the cards, survives a live refresh, closes with Escape`, {skip}, async () => {
+    await withMirror(viewport, async (page, push) => {
+      assert.strictEqual(await page.getAttribute('#bannerToggle', 'aria-expanded'), 'false');
+      assert.ok(!(await page.isVisible('#bannerPanel')), 'collapsed: the list is not shown');
+      await page.focus('#bannerToggle');
+      await page.keyboard.press('Enter'); // keyboard accessible
+      assert.strictEqual(await page.getAttribute('#bannerToggle', 'aria-expanded'), 'true');
+      const panel = (await rects(page, '#bannerPanel'))[0];
+      for (const card of await rects(page, '#cards .card')) assert.ok(!overlap(panel, card), 'the open list never covers a hole or board card');
+      for (const sel of ['#primary', '#rulesLine']) for (const r of await rects(page, sel)) assert.ok(!overlap(panel, r) || viewport.width < 720, `${sel} stays clear on a desktop window`);
+      const hit = await page.evaluate(() => { const c = document.querySelector('#cards .card').getBoundingClientRect(); return document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2).closest('#cards') !== null; });
+      assert.ok(hit, 'a click on a hole card reaches the card');
+      push(STATE); push({...STATE, live: {...STATE.live, equity: .57}}); // identical warnings, new frame
+      await page.waitForFunction(() => document.getElementById('live').textContent.includes('57%'));
+      assert.strictEqual(await page.getAttribute('#bannerToggle', 'aria-expanded'), 'true', 'still open after live refreshes');
+      assert.strictEqual(await page.evaluate(() => document.activeElement.id), 'bannerToggle', 'focus is not lost by a refresh');
+      assert.match(await page.textContent('#live'), /same assumed range, the top 25% of hands, from the shared table profile/);
+      await page.keyboard.press('Escape');
+      assert.strictEqual(await page.getAttribute('#bannerToggle', 'aria-expanded'), 'false');
+      await page.click('#bannerToggle');
+      await page.click('#dismissBanner');
+      assert.ok(await page.$eval('#banner', (e) => e.hidden), 'dismiss hides the warning for this hand');
+    });
+  });
+}
