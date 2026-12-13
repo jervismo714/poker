@@ -672,6 +672,12 @@ h2.group{font-size:13px;font-weight:700;letter-spacing:.08em;color:var(--muted);
 .score .num small{font-size:13px;font-weight:500;color:var(--muted);margin-left:3px}
 .score .pm{font-size:12px;color:var(--muted)}
 .score .say{font-size:13px;font-weight:600;margin-top:2px}
+.ref{border-top:1px dashed var(--grid);margin:4px 0 10px;padding-top:8px}
+.ref .lbl{font-size:12.5px;color:var(--muted);margin:0 0 6px}
+.ref .scores{grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin:0}
+.ref .score{padding:6px 10px;opacity:.85}
+.ref .score .num{font-size:18px}
+.score .num.na{color:var(--muted);font-size:20px}
 .good{color:var(--good)}.bad{color:var(--bad)}.even{color:var(--even)}
 .checks{list-style:none;padding:0;margin:10px 0 0}.checks li{margin:6px 0;line-height:1.5}
 .plain{margin:6px 0 0}
@@ -826,21 +832,49 @@ def score_box(who: str, mean: float, se: float, hands: int) -> str:
             f'<div class="say {kind}">{words}</div></div>')
 
 
+# Headline scores: opponents that punish a one-sided habit. Rules + EV is what the study tool uses today; the TAG that
+# fights back (styles.CounterTag) answers blind 3-bets the way a thinking regular would.
+MAIN_SCORES = (("", "對規則機械人"), ("counter_", "對識反擊嘅 TAG"))
+# Reference only: scripted bots that never adjust, so a version can farm them with one habit (3-bet every blind, say).
+REFERENCE_SCORES = (("tag_", "對 TAG 機械人"), ("lag_", "對 LAG 機械人"), ("pool_", "對混合枱"))
+
+
+def _has(e: dict, prefix: str) -> bool:
+    return isinstance(e.get(f"{prefix}mean"), (int, float)) and isinstance(e.get(f"{prefix}se"), (int, float))
+
+
+def unpaired_rules(e: dict) -> bool:
+    """The 3-seat rules + EV score plays its two directions on different deals (exploit._head_to_head), so its
+    error bar is far wider than the duplicate scores' and its scale differs; say so wherever it is shown."""
+    return e.get("series") == "exploit"
+
+
 def score_boxes(e: dict) -> str:
-    boxes = [score_box("對規則機械人", e["mean"], e["se"], e.get("hands", 0))]
-    for key, who in (("tag", "對 TAG 機械人"), ("lag", "對 LAG 機械人"), ("pool", "對混合枱")):
-        if isinstance(e.get(f"{key}_mean"), (int, float)) and isinstance(e.get(f"{key}_se"), (int, float)):
-            boxes.append(score_box(who, e[f"{key}_mean"], e[f"{key}_se"], e.get(f"{key}_hands", 0)))
-    return f'<div class="scores">{"".join(boxes)}</div>'
+    boxes = []
+    for prefix, who in MAIN_SCORES:
+        if _has(e, prefix):
+            hands = e.get("hands" if not prefix else f"{prefix}hands", 0)
+            boxes.append(score_box(who, e[f"{prefix}mean"], e[f"{prefix}se"], hands))
+        elif prefix == "counter_":
+            boxes.append(f'<div class="score"><div class="who">{who}</div><div class="num na">未有分數</div>'
+                         '<div class="pm">訓練電腦評分時未有打呢個對手</div></div>')
+    note = ('<p class="meta">3 人枱「對規則機械人」嗰個分數，兩邊用唔同嘅牌（冇配對），所以誤差特別大，'
+            '亦唔可以同其他分數直接比較。</p>' if unpaired_rules(e) and _has(e, "") else "")
+    ref = [score_box(who, e[f"{p}mean"], e[f"{p}se"], e.get(f"{p}hands", 0)) for p, who in REFERENCE_SCORES if _has(e, p)]
+    ref_block = (f'<div class="ref"><p class="lbl">參考：對唔識調整嘅腳本機械人。分數高只係代表呢啲機械人易食，唔代表實力。</p>'
+                 f'<div class="scores">{"".join(ref)}</div></div>' if ref else "")
+    return f'<div class="scores">{"".join(boxes)}</div>{note}{ref_block}'
 
 
-def run_chart(rows: list[dict], champion_label: str | None = None) -> str:
-    """Each version of one run on x; its score against rules + EV (blue) and, when scored, against TAG (purple)."""
-    series = [("mean", "se", "c0", "對規則機械人")]
-    if any(isinstance(r.get("tag_mean"), (int, float)) for r in rows):
-        series.append(("tag_mean", "tag_se", "c3", "對 TAG 機械人"))
-    if any(isinstance(r.get("lag_mean"), (int, float)) for r in rows):
-        series.append(("lag_mean", "lag_se", "c2", "對 LAG 機械人"))
+CHART_MAIN = (("mean", "se", "c0", "對規則機械人"), ("counter_mean", "counter_se", "c1", "對識反擊嘅 TAG"))
+CHART_REFERENCE = (("tag_mean", "tag_se", "c3", "對 TAG 機械人"), ("lag_mean", "lag_se", "c2", "對 LAG 機械人"),
+                   ("pool_mean", "pool_se", "c1", "對混合枱"))
+
+
+def run_chart(rows: list[dict], champion_label: str | None = None, lines: tuple = CHART_MAIN) -> str:
+    """Each version of one run on x; one line per score in ``lines`` that any version has (headline scores by default,
+    so the huge scripted-bot scores do not squash the rules + EV line)."""
+    series = [s for s in lines if any(isinstance(r.get(s[0]), (int, float)) for r in rows)]
     points = [(r, key, se, c, name) for key, se, c, name in series for r in rows
               if isinstance(r.get(key), (int, float)) and isinstance(r.get(se), (int, float))]
     if not points:
@@ -884,6 +918,12 @@ def run_chart(rows: list[dict], champion_label: str | None = None) -> str:
     legend = "".join(f'<span><i class="key {c}"></i>{n}</span>' for _, _, c, n in series)
     return (f'<svg viewBox="0 0 {w} {h}" role="img" aria-label="每個版本嘅分數">{grid}{marks}{axis}</svg>'
             f'<div class="legend">{legend}<span>直線 = 誤差範圍 · 虛線 = 0（打和）</span></div>')
+
+
+def reference_chart(rows: list[dict], champion_label: str | None = None) -> str:
+    """The scripted-bot scores per version, folded away under the main chart."""
+    chart = run_chart(rows, champion_label, CHART_REFERENCE)
+    return (f'<details><summary>參考圖：對腳本機械人（TAG、LAG、混合枱）</summary>{chart}</details>' if chart else "")
 
 
 def collect_runs(histories: list[tuple[str, list[dict] | None]]) -> dict[int, list[dict]]:
@@ -936,7 +976,7 @@ def run_card(run: dict, now: float) -> str:
             f'<p class="sub">最新版本 <b>{html.escape(latest["label"])}</b>'
             + (f' · <b title="用最近幾個版本計，包埋評分時間">{rate_words(rate)}</b>' if rate else "")
             + f' · 呢輪由 {zh_when(first["at"])} 開始</p>'
-            f'{score_boxes(latest)}{crown}{run_chart(rows, champ)}{how}'
+            f'{score_boxes(latest)}{crown}{run_chart(rows, champ)}{reference_chart(rows, champ)}{how}'
             f'<p class="meta">最後評分：{zh_when(latest["at"])}（{zh_ago(age)}）</p></div>')
 
 
@@ -946,7 +986,8 @@ def old_run(run: dict) -> str:
     champ = run["champion"] if any(r.get("label") == run["champion"] for r in rows) else None
     return (f'<div class="old"><h4>{ZH_TABLE.get(players, f"{players} 人枱")} · {html.escape(run["name"])}</h4>'
             f'<p class="meta">{zh_when(rows[0]["at"])} 至 {zh_when(latest["at"])} · 最後版本 {html.escape(latest["label"])}'
-            f'{" · 冠軍 " + html.escape(champ) if champ else ""}</p>{score_boxes(latest)}{run_chart(rows, champ)}</div>')
+            f'{" · 冠軍 " + html.escape(champ) if champ else ""}</p>{score_boxes(latest)}{run_chart(rows, champ)}'
+            f'{reference_chart(rows, champ)}</div>')
 
 
 def computer_tiles(doc: dict | None, now: float) -> str:
@@ -986,7 +1027,7 @@ NORMAL = {9: {"vpip": (18, 28), "pfr": (13, 22), "cbet": (50, 75), "threebet": (
 
 def strongest(groups: list[dict]) -> tuple[dict, str] | None:
     """The version of one table size whose play stats to show: the champion when it has stats, otherwise the
-    version with the best average of the scores it has (rules + EV, TAG, mixed table)."""
+    version with the best average of the headline scores it has (rules + EV, the TAG that fights back)."""
     champs = {g["champion"] for g in groups if g.get("champion")}
     rows = [r for g in groups for r in g["rows"] if isinstance(r.get("stats"), dict)]
     if not rows:
@@ -995,7 +1036,7 @@ def strongest(groups: list[dict]) -> tuple[dict, str] | None:
         if r.get("label") in champs:
             return r, "冠軍"
     def avg(r: dict) -> float:
-        got = [r[k] for k in ("mean", "tag_mean", "pool_mean") if isinstance(r.get(k), (int, float))]
+        got = [r[k] for k in ("mean", "counter_mean") if isinstance(r.get(k), (int, float))]
         return sum(got) / len(got)
     best = max(rows, key=avg)
     return best, "平均分最高"
@@ -1040,7 +1081,7 @@ def bot_table(players: int, ai: tuple[dict, str] | None, bots: dict | None) -> s
         if rows:
             ai_row += f'<tr class="sep"><td colspan="{len(BOT_COLUMNS) + 1}">對手機械人</td></tr>'
         rows.insert(0, ai_row)
-        pick = ("佢係冠軍。" if why == "冠軍" else "未有冠軍，所以揀咗對規則、TAG 同混合枱三個分數平均最高嘅版本。")
+        pick = ("佢係冠軍。" if why == "冠軍" else "未有冠軍，所以揀咗主要分數（對規則機械人、對識反擊嘅 TAG）平均最高嘅版本。")
         notes.append(f'AI 用 {html.escape(row.get("label") or "")}：{pick}數字喺 {zh_when(row["at"])} 評分時量度。')
     if not rows:
         return ""
@@ -1080,9 +1121,13 @@ def bots_section(tables: dict[int, list[dict]], bots_doc: dict | None) -> str:
 WORDS = (
     ("bb/100", "每打 100 手牌，平均贏（+）或者輸（−）幾多個大盲注。數字越大越好，0 即係打和。"),
     ("± 誤差", "評分只打咗幾千局，有運氣成份。± 後面係誤差範圍：真實數字有 95% 機會喺呢個範圍入面。範圍包埋 0 就係「未分勝負」。"),
-    ("點樣比較", "每局牌都重打兩次：一次 AI 坐，一次換對手坐同一個位，用同一副牌。分數係 AI 比對手坐同一個位多贏幾多，咁就去咗大部分運氣。"),
+    ("點樣比較", ("每局牌都重打兩次：一次 AI 坐，一次換對手坐同一個位，用同一副牌。分數係 AI 比對手坐同一個位多贏幾多，咁就去咗大部分運氣。"
+                 "例外：3 人枱對規則機械人嗰個分數兩邊用唔同嘅牌，所以誤差大好多。")),
+    ("主要分數", ("對規則機械人同對識反擊嘅 TAG。兩個對手都會懲罰單一習慣（例如盲位次次 3-bet），所以最接近真實實力。"
+                 "TAG、LAG、混合枱嘅分數只係參考：佢哋唔識調整，AI 用一招就可以食到好大分，唔代表贏到真人好玩家。")),
+    ("識反擊嘅 TAG", "同 TAG 機械人一樣，不過被盲位 3-bet 時會照真人好玩家咁跟注或者 4-bet，唔會成日棄牌。"),
     ("規則機械人", "用固定出牌表加勝率計算嚟出手嘅電腦玩家，即係網上撲克建議工具用緊嗰套。"),
-    ("TAG 機械人", "照「緊兇」教學表寫成嘅電腦玩家：揀牌好嚴，一入池就加注。佢唔識調整，大盲好少防守，被人再加注多數棄牌，所以好易被狂加注嘅打法食住，尤其喺 3 人枱。呢個分數只啱用嚟比較唔同版本，唔代表贏到真人好玩家。"),
+    ("TAG 機械人", "照「緊兇」教學表寫成嘅電腦玩家：揀牌好嚴，一入池就加注。佢唔識調整，大盲好少防守，被人再加注多數棄牌，所以好易被狂加注嘅打法食住，尤其喺 3 人枱。呢個分數只係參考，唔代表贏到真人好玩家。"),
     ("混合枱", "一枱有齊幾種常見玩家：TAG、亂打嘅 LAG、好縮嘅 nit、成日跟注嘅 calling station。"),
     ("VPIP / PFR", "VPIP：有落錢玩嘅手牌比例（盲注唔計）。PFR：翻牌前主動加注嘅比例。"),
     ("贏", "贏到錢嘅手牌比例（包括對手棄牌）。"),
@@ -1188,9 +1233,9 @@ def headline(run: dict) -> str:
            "bad": f"比規則機械人坐同一個位，每 100 手少贏 {abs(round(latest['mean']))} 個大盲注",
            "even": "同規則機械人差唔多（差距喺誤差之內）"}[kind]
     tag = ""
-    if isinstance(latest.get("tag_mean"), (int, float)) and isinstance(latest.get("tag_se"), (int, float)):
-        _, tag_words = judge(latest["tag_mean"], latest["tag_se"])
-        tag = f"；對 TAG 機械人 {whole(latest['tag_mean'])}（{tag_words}）"
+    if _has(latest, "counter_"):
+        _, counter_words = judge(latest["counter_mean"], latest["counter_se"])
+        tag = f"；對識反擊嘅 TAG {whole(latest['counter_mean'])}（{counter_words}）"
     return (f'<div class="headline"><div class="t">{ZH_TABLE.get(players, f"{players} 人枱")} · {html.escape(latest["label"])}</div>'
             f'<div class="big">{whole(latest["mean"])}<small>bb/100</small></div><div class="w">{say}{tag}</div></div>')
 
@@ -1233,7 +1278,7 @@ def static_page(data: dict, now: float) -> str:
             f"<title>撲克 AI 訓練進度</title><style>{PAGE_STYLE}</style>"
             '<header class="top"><div><h1>撲克 AI 訓練進度</h1>'
             '<p class="lead">我哋喺一部雲端電腦度訓練一個德州撲克 AI。佢大約每個鐘出一個新版本，'
-            '再同幾種固定對手打幾千局嚟評分。大數字係最新版本嘅成績：正數即係贏，越大越好。</p>'
+            '再同幾種固定對手打幾千局嚟評分。大數字係最新版本對規則機械人嘅成績：正數即係贏，越大越好。</p>'
             f'<div class="heads">{"".join(headline(run) for _, run in current)}</div>'
             f'<p class="stamp">更新時間：{zh_when(now)} · 每 10 分鐘自動更新 · <a href="../poker-advisor/dist/">撲克建議工具</a></p>'
             '</div></header><main><p class="warn" id="stale" hidden></p>'
