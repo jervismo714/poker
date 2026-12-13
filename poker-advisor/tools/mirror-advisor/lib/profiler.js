@@ -254,6 +254,8 @@ class OpponentProfiler {
       cbet: pct(seat.cbet, seat.cbetOpp), af: seat.calls ? +(seat.aggr / seat.calls).toFixed(1) : seat.aggr ? null : 0,
       raw: {vpip: seat.vpip, pfr: seat.pfr, threeBet: seat.threeBet, threeBetOpp: seat.threeBetOpp, aggr: seat.aggr, calls: seat.calls},
       shown: seat.shown.length, showdown: showdownSummary(seat.shown),
+      lastSeen: seat.lastSeen, firstSeen: seat.firstSeen,
+      counts: {hands: seat.hands, vpip: seat.vpip, pfr: seat.pfr, threeBet: seat.threeBet, threeBetOpp: seat.threeBetOpp, cbet: seat.cbet, cbetOpp: seat.cbetOpp, aggr: seat.aggr, calls: seat.calls},
     };
   }
 

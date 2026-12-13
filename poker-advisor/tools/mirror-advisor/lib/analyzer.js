@@ -6,6 +6,7 @@ const seatsReader = require('../../../src/seats.js');
 const {ActionTracker} = require('../../../src/actions.js');
 const hudReader = require('../../../src/hud.js');
 const vpipReader = require('../../../src/vpip.js');
+const {rangeView} = require('./range-view.js');
 const {buildSpot, buildFoldedSpot, foldedEquity, advise, summarize, POSITIONS, PROFILES} = require('./advice.js');
 const {diagnose} = require('./diagnose.js');
 const {warnings} = require('./warnings.js');
@@ -218,7 +219,7 @@ class Analyzer {
     const {profile, notes: readNotes, reads} = this.opponentRead(seats, acts);
     if (folded) return buildFoldedSpot(cards, amounts, seats, {...this.settings, profile, profileNotes: readNotes}, acts, size);
     const spot = buildSpot(cards, amounts, seats, {...this.settings, profile, profileNotes: readNotes, heroTurn, notes, handSet: this.overrides.length > 0}, acts, size);
-    if (spot.status === 'ready') spot.reads = reads;
+    if (spot.status === 'ready') { spot.reads = reads; spot.ranges = this.rangesFor(seats, acts); }
     return spot;
   }
 
@@ -233,12 +234,21 @@ class Analyzer {
     return {...spot, reads};
   }
 
+  /** For the overlay only: the range assumed for each opponent still in the hand, and its basis (never read by the advice). */
+  rangesFor(seats, actions) {
+    if (!actions) return [];
+    const stats = this.profiler ? this.profiler.statsAt(seats.filter((s) => !s.hero)) : [];
+    return seats.filter((s) => !s.hero).map((s, i) => ({n: i + 1, s, stats: stats[i] || null}))
+      .filter(({s}) => { const a = actions[seats.indexOf(s)]; return a && a.action !== 'fold'; })
+      .map((v) => rangeView({n: v.n, stats: v.stats, badge: v.s.vpip, label: v.stats?.name || `Player ${v.n}`}, this.settings.profile, this.profiler ? this.profiler.minHands : 20));
+  }
+
   /** What the overlay shows about each opponent (left to right, like "Player n"): counted habits, or null for a new seat. */
   profilingView() {
     if (!this.profiler || !this.read) return [];
     return this.profiler.statsAt(this.read.seats.filter((s) => !s.hero)).map((st, i) => st && {
       n: i + 1, nickname: st.nickname, name: st.name, nameImage: st.name ? null : this.nameImage(st.id), hands: st.hands, reliable: st.reliable, vpip: st.vpip, pfr: st.pfr, threeBet: st.threeBet,
-      cbet: st.cbet, af: st.af, showdown: st.showdown, edited: st.edited,
+      cbet: st.cbet, af: st.af, showdown: st.showdown, id: st.id, raw: st.counts, edited: st.edited, lastSeen: st.lastSeen, firstSeen: st.firstSeen,
     });
   }
 
@@ -316,7 +326,7 @@ class Analyzer {
     const advice = spot.status === 'ready' ? advise(spot, this.settings) : spot.status === 'folded' && spot.inp ? foldedEquity(spot.inp, this.settings) : null;
     const live = spot.status === 'ready' && spot.live ? foldedEquity(spot.live, {...this.settings, iterations: Math.min(this.settings.iterations || 5000, 3000)}) : null;
     const summary = summarize(spot, advice, live);
-    this.state = {...summary, bot: spot.status === 'ready' ? botView(this.bot, spot) : null, profiling: this.profilingView(), canPick: Boolean(this.read), picked: {hole: [0, 1].map((i) => Boolean(this.cardEdits.hole[i])), board: [0, 1, 2, 3, 4].map((i) => Boolean(this.cardEdits.board[i]))}, problems: this.read ? diagnose(this.read) : [], warnings: this.read ? warnings(this.read, summary) : [], hand: this.tracker.hands || 0, at: Date.now()};
+    this.state = {...summary, bot: spot.status === 'ready' ? botView(this.bot, spot) : null, profiling: this.profilingView(), ranges: spot.status === 'ready' ? spot.ranges || [] : [], canPick: Boolean(this.read), picked: {hole: [0, 1].map((i) => Boolean(this.cardEdits.hole[i])), board: [0, 1, 2, 3, 4].map((i) => Boolean(this.cardEdits.board[i]))}, problems: this.read ? diagnose(this.read) : [], warnings: this.read ? warnings(this.read, summary) : [], hand: this.tracker.hands || 0, at: Date.now()};
     return this.state;
   }
 

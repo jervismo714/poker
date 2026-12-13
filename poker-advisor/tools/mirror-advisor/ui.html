@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Mirror advisor</title>
+<script>try{var t=localStorage.getItem("theme");document.documentElement.dataset.theme=t==="light"||t==="dark"?t:"system"}catch(e){document.documentElement.dataset.theme="system"}</script>
 <style>
   :root { color-scheme: dark; --bg:#0c1511; --card:#131f1a; --line:#2b4237; --text:#f0f6f2; --dim:#aec3b8; --accent:#5eead4; --good:#4ade80; --warn:#fbbf24; --bad:#f87171; }
   * { box-sizing: border-box; }
@@ -11,13 +12,21 @@
   .sep { width: 1px; align-self: stretch; background: var(--line); }
   button.slot { background: none; border: 0; padding: 0; cursor: pointer; border-radius: 9px; font: inherit; }
   button.slot.picked { outline: 2px solid var(--good); outline-offset: 2px; }
-  button.slot.add { width: 50px; height: 70px; border: 2px dashed #2b4237; color: var(--dim); font-size: 24px; }
-  #picker { position: fixed; inset: 0; background: #000b; display: none; align-items: center; justify-content: center; z-index: 5; }
-  #picker.open { display: flex; }
-  #picker .box { background: #14201a; border-radius: 12px; padding: 12px; max-width: 96vw; }
-  #picker .grid { display: grid; grid-template-columns: repeat(13, 1fr); gap: 3px; }
-  #picker .grid button { min-width: 0; padding: 6px 0; font-size: 15px; font-weight: 800; border-radius: 6px; border: 1px solid #2b4237; background: #fbfbf8; cursor: pointer; }
+  button.slot.add { width: 50px; height: 70px; border: 2px dashed var(--line); color: var(--dim); font-size: 24px; }
+  #picker { position: fixed; inset: 0; margin: 0; border: 0; padding: 0; width: 100%; height: 100%; max-width: none; max-height: none; color: inherit; background: #000b; display: none; align-items: center; justify-content: center; z-index: 50; }
+  #picker::backdrop { background: transparent; }
+  #picker[open] { display: flex; }
+  #picker .box { background: var(--sheet); border-radius: 12px; padding: 12px; width: min(96vw, 700px); max-height: 96dvh; overflow: auto; overscroll-behavior: contain; }
+  #picker .grid { display: grid; grid-template-columns: repeat(13, 1fr); gap: 5px; margin-top: 6px; }
+  @media (max-width: 699px) {
+    #picker .box { width: min(96vw, 360px); }
+    #picker .grid { grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(13, auto); grid-auto-flow: column; }
+  }
+  #picker button { min-width: 44px; min-height: 44px; cursor: pointer; }
+  #picker .grid button:focus-visible { outline: 3px solid #1d4ed8; outline-offset: -3px; }
+  #picker .grid button { padding: 6px 0; font-size: 15px; font-weight: 800; border-radius: 6px; border: 1px solid var(--line); background: #fbfbf8; cursor: pointer; }
   #picker .grid button:disabled { opacity: .25; cursor: default; }
+  #picker .bar button { border: 1px solid var(--line); background: var(--field); color: var(--text); border-radius: 10px; padding: 0 12px; font: inherit; }
   #picker .bar { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; }
   .card { width: 50px; height: 70px; border-radius: 7px; display: block; filter: drop-shadow(0 2px 3px #0008); animation: deal .28s cubic-bezier(.2,.9,.3,1.2) both; }
   .card:nth-child(2) { animation-delay: .05s; } .card:nth-child(3) { animation-delay: .1s; }
@@ -32,12 +41,12 @@
   #live { display: none; margin: 10px 0 0; padding: 10px 14px; border-radius: 14px; border: 1px dashed var(--line); background: var(--card); max-width: 460px; }
   #live .tag { display: inline-block; font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; }
   #live .pct { display: inline-block; font-size: 22px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; margin: 0 0 0 10px; vertical-align: middle; }
-  #live .bar { height: 6px; border-radius: 999px; background: #0e1a15; border: 1px solid var(--line); overflow: hidden; } #live .bar i { display: block; height: 100%; background: #7fe3d0; }
+  #live .bar { height: 6px; border-radius: 999px; background: var(--field); border: 1px solid var(--line); overflow: hidden; } #live .bar i { display: block; height: 100%; background: var(--good); }
   #live p { margin: 6px 0 0; color: var(--dim); font-size: 13px; font-variant-numeric: tabular-nums; }
   #folded { display: none; margin: 12px 0 4px; padding: 14px 16px; border-radius: 16px; border: 1px dashed var(--line); background: var(--card); max-width: 460px; }
   #folded .tag { display: inline-block; font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; }
   #folded .pct { font-size: 34px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; margin: 8px 0 2px; }
-  #folded .bar { height: 8px; border-radius: 999px; background: #0e1a15; border: 1px solid var(--line); overflow: hidden; } #folded .bar i { display: block; height: 100%; background: var(--accent); }
+  #folded .bar { height: 8px; border-radius: 999px; background: var(--field); border: 1px solid var(--line); overflow: hidden; } #folded .bar i { display: block; height: 100%; background: var(--accent); }
   #folded p { margin: 8px 0 0; color: var(--dim); font-size: 14px; font-variant-numeric: tabular-nums; } #folded p b { color: var(--text); }
   #cards.folded .card { opacity: .6; filter: grayscale(.4) drop-shadow(0 2px 3px #0008); }
   #msg { margin-top: 12px; }
@@ -45,14 +54,14 @@
   small, .muted { color: var(--dim); }
   #ev { display: grid; gap: 8px; max-width: 420px; margin: 10px 0; }
   .ev { --c: var(--dim); display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 12px; width: 100%; min-height: 52px; padding: 8px 16px; border-radius: 14px; font: inherit; font-variant-numeric: tabular-nums; color: var(--text); text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent;
-    background: color-mix(in srgb, var(--c) 8%, #0e1a15); border: 1px solid color-mix(in srgb, var(--c) 30%, var(--line));
+    background: color-mix(in srgb, var(--c) 8%, var(--field)); border: 1px solid color-mix(in srgb, var(--c) 30%, var(--line));
     transition: transform .12s ease, background .15s ease, border-color .15s ease, box-shadow .15s ease; }
   .ev.FOLD { --c: var(--bad); } .ev.CALL { --c: var(--warn); } .ev.RAISE { --c: var(--good); }
   .ev b { font-weight: 700; } .ev .val { font-weight: 700; color: var(--c); }
-  .ev:hover { transform: translateY(-1px); background: color-mix(in srgb, var(--c) 16%, #0e1a15); border-color: color-mix(in srgb, var(--c) 60%, var(--line)); }
+  .ev:hover { transform: translateY(-1px); background: color-mix(in srgb, var(--c) 16%, var(--field)); border-color: color-mix(in srgb, var(--c) 60%, var(--line)); }
   .ev:active { transform: scale(.98); }
   .ev:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .ev.best { border-color: var(--c); background: color-mix(in srgb, var(--c) 18%, #0e1a15); animation: pulse 2.4s ease-in-out infinite; }
+  .ev.best { border-color: var(--c); background: color-mix(in srgb, var(--c) 18%, var(--field)); animation: pulse 2.4s ease-in-out infinite; }
   .ev.best b::after { content: ' \2713'; }
   #sizes summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--dim); font-weight: 600; }
   #sizes .size { display: flex; justify-content: space-between; align-items: center; padding: 8px 16px; margin-top: 6px; border-radius: 14px; border: 1px solid var(--line); font-variant-numeric: tabular-nums; }
@@ -77,9 +86,9 @@
   #banner { position: sticky; top: 0; z-index: 5; padding: 10px 14px 12px; font-size: 18px; font-weight: 800; line-height: 1.3; color: #1a1200; background: #f5b324; border-bottom: 3px solid #b27a00; }
   #banner.bad { color: #fff; background: #c9302c; border-bottom-color: #7d1512; }
   #banner ul { margin: 0; padding: 0; list-style: none; } #banner li + li { margin-top: 4px; }
-  #banner button { margin-top: 6px; min-height: 40px; padding: 4px 14px; border-radius: 10px; border: 2px solid currentColor; background: transparent; color: inherit; font: inherit; font-size: 14px; cursor: pointer; }
+  #banner > button.legacy { margin-top: 6px; min-height: 40px; padding: 4px 14px; border-radius: 10px; border: 2px solid currentColor; background: transparent; color: inherit; font: inherit; font-size: 14px; cursor: pointer; }
   #frozen { color: var(--bad); font-weight: 600; margin-top: 8px; display: none; }
-  #turn { display: none; margin: 8px 0 0; font-weight: 800; letter-spacing: .06em; font-size: 12px; color: #04130c; background: var(--good); border-radius: 999px; padding: 2px 12px; width: fit-content; }
+  #turn { display: none; margin: 8px 0 0; font-weight: 800; letter-spacing: .06em; font-size: 12px; color: var(--on-good); background: var(--good); border-radius: 999px; padding: 2px 12px; width: fit-content; }
   #stale { color: var(--warn); display: none; margin-top: 10px; font-weight: 600; }
   #layout { display: block; }
   #rules { margin-top: 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
@@ -87,54 +96,157 @@
   #rules .sub { color: var(--dim); font-size: 12.5px; margin: 2px 0 0; }
   #primary .opt { display: grid; grid-template-columns: 7.5em 1fr 3em; align-items: center; gap: 8px; margin: 5px 0; font-variant-numeric: tabular-nums; }
   #primary .opt.pick b { color: var(--accent); }
-  #primary .bar { height: 8px; border-radius: 999px; background: #0e1a15; border: 1px solid var(--line); overflow: hidden; } #primary .bar i { display: block; height: 100%; background: var(--dim); } #primary .opt.pick .bar i { background: var(--accent); }
+  #primary .bar { height: 8px; border-radius: 999px; background: var(--field); border: 1px solid var(--line); overflow: hidden; } #primary .bar i { display: block; height: 100%; background: var(--dim); } #primary .opt.pick .bar i { background: var(--accent); }
   #primary .opt span { text-align: right; }
   #primary .note { display: block; margin-top: 8px; color: var(--dim); font-size: 13px; font-weight: 400; letter-spacing: 0; }
-  #tabs { display: flex; gap: 8px; margin: 8px 0; }
-  #tabs button { flex: 1; min-height: 44px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); color: var(--dim); font: inherit; font-weight: 700; cursor: pointer; }
-  #tabs button[aria-selected="true"] { color: var(--text); border-color: var(--accent); }
-  #tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  #review table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 14px; margin: 8px 0 14px; }
-  #review th, #review td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--line); } #review td:last-child, #review th:last-child { text-align: right; }
-  #review h3 { margin: 14px 0 0; font-size: 15px; } #review .net { font-size: 34px; font-weight: 800; } #review .neg { color: var(--bad); } #review .pos { color: var(--good); }
-  .prof .stat { width: 3.6em; }
+  @media (min-width: 760px) { #layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 18px; align-items: start; } #rules { margin-top: 12px; position: sticky; top: 14px; } }
+  /* design system: near-black, icon rail, large rounded cards, pill controls; Fira Sans / Fira Code (system fallbacks), 8px scale */
+  :root { --on-accent:#0a0a0b;--warn-t:#fcd34d;--bad-t:#fecaca;--on-good:#04130c; --bg:#070708; --card:#0f0f12; --line:#26262c; --text:#f5f5f7; --dim:#9a9aa6; --accent:#f5f5f7; --field:#0a0a0c; --sheet:#15151a; --good:#5be3a0; --warn:#fbbf24; --bad:#ff8a8a; --mono:"Fira Code",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
+  body { padding: 0 0 0 96px; font-family: "Fira Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; background: var(--bg); }
+  .rail { position: fixed; left: 16px; top: 16px; bottom: 16px; z-index: 30; width: 64px; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px 0; background: var(--card); border: 1px solid var(--line); border-radius: 32px; }
+  .rail .logo { display: grid; place-items: center; width: 40px; height: 40px; margin-bottom: 24px; font-size: 24px; }
+  .rail a { position: relative; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; color: var(--dim); transition: background .15s, color .15s; }
+  .rail a svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+  .rail a:hover { background: var(--sheet); color: var(--text); } .rail a.on { background:var(--accent);color:var(--on-accent); }
+  .rail a::after { content: attr(aria-label); position: absolute; left: 56px; padding: 4px 12px; border-radius: 8px; background:var(--text);color:var(--bg); font-size: 13px; font-weight: 600; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity .15s; }
+  .rail a:hover::after, .rail a:focus-visible::after { opacity: 1; } .rail .grow { flex: 1; }
+  #app { display: flex; flex-direction: column; min-height: 100vh; }
+  .toolbar { position: relative; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; padding: 16px 24px 8px; }
+  .toolbar h1 { margin: 0 8px 0 0; font-size: 28px; font-weight: 500; letter-spacing: -.02em; }
+  .toolbar .grow { flex: 1; }
+  .toolbar .row { margin: 0; padding: 0; border: 0; gap: 8px 16px; }
+  #layout { flex: 1; padding: 8px 24px 24px; }
+  select, input[type=number] { min-height: 40px; background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 999px; padding: 6px 16px; font: inherit; font-variant-numeric: tabular-nums; }
+  #bb { width: 6em !important; }
+  label { display: inline-flex; align-items: center; gap: 8px; }
+  /* warnings: a slim chip in the toolbar; its list opens as a panel bottom-right above the status bar, clear of the cards and the recommended action */
+  #banner, #banner.bad { position: static; display: inline-flex; max-width: min(460px, 100%); padding: 0; background: transparent; border: 0; color: inherit; font-size: 14px; font-weight: 400; }
+  #banner[hidden] { display: none !important; }
+  #bannerToggle { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; max-width: 100%; padding: 4px 16px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--warn) 60%, transparent); background: color-mix(in srgb, var(--warn) 14%, var(--card)); color: var(--warn-t); font: inherit; font-size: 14px; font-weight: 600; line-height: 1.3; cursor: pointer; }
+  #banner.bad #bannerToggle { color: var(--bad-t); border-color: color-mix(in srgb, var(--bad) 60%, transparent); background: color-mix(in srgb, var(--bad) 16%, var(--card)); }
+  #bannerToggle .first { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #bannerToggle .more { font-size: 12px; }
+  #bannerPanel { position: fixed; right: 16px; bottom: 48px; z-index: 40; width: min(380px, calc(100vw - 32px)); padding: 16px; border-radius: 20px; border: 1px solid var(--line); background: var(--sheet); color: var(--text); box-shadow: 0 16px 40px -8px #000c; }
+  #bannerPanel[hidden] { display: none; }
+  #bannerPanel ul { margin: 0 0 8px; padding: 0; list-style: none; } #bannerPanel li { margin: 0 0 8px; font-size: 14px; }
+  #bannerPanel button { min-height: 44px; padding: 4px 16px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--text); font: inherit; font-size: 14px; cursor: pointer; }
+  #bannerToggle:focus-visible, #bannerPanel button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  @media (max-width: 720px) { #banner, #banner.bad { display: flex; flex-wrap: wrap; width: 100%; max-width: 100%; } #bannerPanel { position: static; flex: 1 1 100%; width: 100%; margin-top: 8px; box-shadow: none; } }
+  #cards { padding: 8px 0; }
+  #primary { border-radius: 24px; padding: 24px; font-size: 44px; box-shadow: none; margin-top: 8px; }
+  #primary .src { font-size: 14px; } #primary .opt { margin: 8px 0; }
+  #rules { margin-top: 8px; padding: 24px; border-radius: 24px; background: var(--card); }
+  #rules h2 { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
+  #rulesAction { border-radius: 16px; padding: 12px 16px; }
+  #live, #folded { border-style: solid; border-radius: 20px; max-width: none; }
+  .ev { border-radius: 16px; min-height: 56px; }
+  .ev, #sizes .size { font-family: var(--mono); font-size: 14px; }
+  #sizes .size { border-radius: 16px; }
+  .opp { border-radius: 999px; padding: 4px 16px; }
+  #profiling .prof { border-radius: 16px; }
+  #profiling input { border-radius: 999px; padding: 4px 12px; }
+  #profiling button, .row button { border-radius: 999px; }
+  #turn { border-radius: 999px; padding: 4px 16px; }
+  #stale { margin: 8px 24px 0; }
+  .statusbar { position: sticky; bottom: 0; z-index: 15; display: flex; align-items: center; gap: 8px 24px; flex-wrap: wrap; padding: 8px 24px; background: var(--card); border-top: 1px solid var(--line); font: 12px/1.4 var(--mono); color: var(--dim); }
+  .statusbar .conn::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--good); }
+  .statusbar .conn.lost::before { background: var(--bad); }
+  :is(select, input, summary, button, a):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  @media (min-width: 760px) { #layout { grid-template-columns: minmax(0, 1fr) 380px; gap: 24px; } }
+  @media (max-width: 720px) { body { padding: 0 0 80px; } .rail { top: auto; left: 12px; right: 12px; bottom: 12px; width: auto; flex-direction: row; justify-content: space-around; padding: 8px; border-radius: 28px; } .rail .logo, .rail .grow, .rail a::after { display: none; } .statusbar { margin-bottom: 8px; } .toolbar, #layout { padding-left: 12px; padding-right: 12px; } }
+  /* views */
+  body[data-view="live"] [data-views]:not([data-views~="live"]), body[data-view="rules"] [data-views]:not([data-views~="rules"]),
+  body[data-view="opps"] [data-views]:not([data-views~="opps"]), body[data-view="review"] [data-views]:not([data-views~="review"]), body[data-view="settings"] [data-views]:not([data-views~="settings"]) { display: none !important; }
+  #rulesLine { margin: 8px 0; padding: 8px 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--dim); font: 13px var(--mono); }
+  #rulesLine:empty { display: none; }
+  #rulesNone { display: none; } body[data-view="rules"] #rules[hidden] + #rulesNone { display: block !important; }
+  #settingsView { padding: 24px; border: 1px solid var(--line); border-radius: 24px; background: var(--card); max-width: 640px; }
+  #settingsView h2 { margin: 0 0 16px; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
+  #settingsView .row { margin: 0; gap: 16px; }
+  @media (min-width: 760px) { #layout { display: block; max-width: 960px; } }
+  .rail button { border: 0; background: none; padding: 0; cursor: pointer; font: inherit; position: relative; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; color: var(--dim); transition: background .15s, color .15s; }
+  .rail button svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+  .rail button:hover { background: var(--sheet); color: var(--text); } .rail button[aria-current=page] { background:var(--accent);color:var(--on-accent); }
+  .rail button::after { content: attr(aria-label); position: absolute; left: 56px; padding: 4px 12px; border-radius: 8px; background:var(--text);color:var(--bg); font-size: 13px; font-weight: 600; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity .15s; }
+  .rail button:hover::after, .rail button:focus-visible::after { opacity: 1; }
+  @media (max-width: 720px) { .rail button::after { display: none; } }
+:root[data-theme=light]{--bg:#f4f5f8;--card:#fff;--line:#d9dee8;--text:#0f172a;--dim:#55607a;--accent:#0f172a;--on-accent:#fff;--good:#15803d;--bad:#b91c1c;--warn:#a16207;--field:#f1f3f7;--sheet:#f7f8fb;--suit-red:#b91c1c;--felt:#2f7a52;--felt-dark:#1f5a3b;color-scheme:light;--warn-t:#7a4a00;--bad-t:#7f1d1d;--on-good:#fff}
+@media (prefers-color-scheme:light){:root[data-theme=system]{--bg:#f4f5f8;--card:#fff;--line:#d9dee8;--text:#0f172a;--dim:#55607a;--accent:#0f172a;--on-accent:#fff;--good:#15803d;--bad:#b91c1c;--warn:#a16207;--field:#f1f3f7;--sheet:#f7f8fb;--suit-red:#b91c1c;--felt:#2f7a52;--felt-dark:#1f5a3b;color-scheme:light;--warn-t:#7a4a00;--bad-t:#7f1d1d;--on-good:#fff}}
+.theme svg{display:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}.theme[data-t=system] .i-system,.theme[data-t=light] .i-light,.theme[data-t=dark] .i-dark{display:block}
+.rail .theme { border: 0; background: none; padding: 0; cursor: pointer; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; color: var(--dim); } .rail .theme:hover { background: var(--sheet); color: var(--text); } .rail .theme svg { width: 22px; height: 22px; }
+  /* people + ranges */
+  h3.sect { margin: 16px 0 8px; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); font-weight: 700; }
+  .rng { display: flex; flex-wrap: wrap; gap: 8px; }
+  .rcard { flex: 1 1 200px; max-width: 280px; padding: 16px; border: 1px solid var(--line); border-radius: 20px; background: var(--card); }
+  .rcard.src-default { border-style: dashed; }
+  .rh { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .tagx { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--dim); }
+  .tagx.wide { color: var(--warn-t); border-color: var(--warn); } .tagx.tight { color: var(--good); border-color: var(--good); }
+  .grid13 { display: grid; grid-template-columns: repeat(13, 1fr); gap: 1px; width: 130px; max-width: 100%; aspect-ratio: 1; }
+  .grid13 i { display: block; background: color-mix(in srgb, var(--line) 80%, transparent); border-radius: 1px; } .grid13 i.in { background: var(--good); }
+  .rp { margin-top: 8px; font: 600 14px var(--mono); } .rb { margin-top: 4px; font-size: 12px; color: var(--dim); } .rn { font-size: 12px; color: var(--dim); max-width: 640px; }
+  .people { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); margin-top: 8px; }
+  #profiling .prof { display: block; padding: 16px; border-radius: 20px; background: var(--card); border: 1px solid var(--line); }
+  #profiling .prof.used { border-color: var(--good); }
+  #profiling .prof header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+  #profiling .pw { font-weight: 700; flex: 1 1 auto; }
+  .badge { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); }
+  .badge.tiny { color: var(--warn-t); border-color: var(--warn); } .badge.small { color: var(--dim); } .badge.fair, .badge.solid { color: var(--good); border-color: var(--good); }
+  .nick { display: flex; width: 100%; gap: 8px; align-items: center; font-size: 12px; } #profiling .nick input { width: auto; flex: 1; }
+  table.pstats { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+  table.pstats th, table.pstats td { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: left; font-weight: 500; } table.pstats thead th { font-size: 12px; color: var(--dim); }
+  table.pstats .num { text-align: right; font-family: var(--mono); } .dim { color: var(--dim); font-size: 12px; margin: 8px 0 0; }
 </style></head><body>
-<div id="banner" role="alert" hidden></div>
-<nav id="tabs" role="tablist" aria-label="View"><button type="button" role="tab" id="tabLive" aria-selected="true" aria-controls="liveView">Live</button><button type="button" role="tab" id="tabReview" aria-selected="false" aria-controls="reviewView">Review</button></nav>
-<div id="liveView"><div id="layout"><main id="main">
-<div id="cards" class="muted">—</div>
-<div id="turn">YOUR TURN</div>
-<div id="picker" role="dialog" aria-modal="true" aria-label="Pick a card"><div class="box"><div id="pickTitle" class="muted"></div><div class="grid" id="pickGrid"></div><div class="bar"><button type="button" id="pickUse">Use what was read</button><button type="button" id="pickCancel">Cancel</button></div></div></div>
-<div id="primary"></div>
-<div id="folded" aria-live="polite"></div>
-<div id="msg" class="muted"></div>
-<div id="live" aria-live="off"></div>
-<div id="opps"></div>
-<small id="assume"></small>
-<div id="profiling"></div>
-<ul id="problems"></ul>
-<div id="frozen"></div>
-<div class="row">
+<nav class="rail" id="rail" aria-label="Views"><span class="logo" aria-hidden="true">♠</span><button type="button" data-view="live" aria-label="Live" title="Live"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="9" height="13" rx="2"/><path d="M15 7l5 1.5-3 11-4-1"/></svg></button><button type="button" data-view="rules" aria-label="Rules + EV" title="Rules + EV"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20V10M12 20V4M18 20v-7"/></svg></button><button type="button" data-view="opps" aria-label="People" title="People"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.5 2.5-5.5 6-5.5s6 2 6 5.5M17 6a3 3 0 0 1 0 6M21 20c0-2.5-1.3-4.3-3.5-5"/></svg></button><button type="button" data-view="review" aria-label="Review" title="Review"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5M4 19h16M8 15l4-4 3 3 5-6"/></svg></button><button type="button" data-view="settings" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button><span class="grow"></span><button type="button" class="theme" id="themeBtn" aria-label="Theme: system" data-t="system"><svg class="i-system" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><svg class="i-light" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="i-dark" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button></nav>
+<div id="app">
+<header class="toolbar"><h1>Mirror advisor</h1><div id="banner" role="alert" hidden></div>
+<span class="grow"></span></header>
+<div id="layout"><main id="main">
+<div id="cards" class="muted" data-views="live">—</div>
+<div id="turn" data-views="live">YOUR TURN</div>
+<dialog id="picker" aria-modal="true" aria-label="Pick a card"><div class="box"><div id="pickTitle" class="muted"></div><div class="grid" id="pickGrid"></div><div class="bar"><button type="button" id="pickUse">Use what was read</button><button type="button" id="pickCancel">Cancel</button></div></div></dialog>
+<div id="primary" data-views="live"></div>
+<div id="rulesLine" data-views="live"></div>
+<div id="ranges" data-views="live"></div>
+<div id="folded" data-views="live" aria-live="polite"></div>
+<div id="msg" data-views="live" class="muted"></div>
+<div id="live" data-views="live" aria-live="off"></div>
+<h3 class="sect" data-views="opps">Read from the screen: set or correct what a player did</h3>
+<div id="opps" data-views="opps"></div>
+<small id="assume" data-views="opps"></small>
+<h3 class="sect" data-views="opps">Counted habits at this table</h3>
+<div id="profiling" data-views="opps"></div>
+<ul id="problems" data-views="live"></ul>
+<div id="frozen" data-views="live"></div>
+<section id="settingsView" data-views="settings"><h2>Settings</h2><div class="row">
+  #review table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 14px; margin: 8px 0 16px; }
+  #review th, #review td { text-align: left; padding: 8px 4px; border-bottom: 1px solid var(--line); } #review td:last-child, #review th:last-child { text-align: right; }
+  #review h3 { margin: 16px 0 0; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); } #review .net { font-size: 44px; font-weight: 500; font-family: var(--mono); } #review .neg { color: var(--bad); } #review .pos { color: var(--good); }
+  #reviewView { padding: 24px; border: 1px solid var(--line); border-radius: 24px; background: var(--card); }
+  #profiling input.stat { width: 4.5em; text-align: right; font-family: var(--mono); }
   <span id="seat" hidden>You are <b></b> <span>(read from the dealer button)</span></span>
   <label id="posLabel">You are <select id="position"></select></label>
   <label title="Only for tables that show chips instead of BB">1 BB = <input id="bb" type="number" min="1" step="any" placeholder="chips" style="width:4.5em"></label>
   <label>Opponents <select id="profile"><option>normal</option><option>tight</option><option>loose</option></select></label>
 </div>
-<aside id="rules" hidden><h2>Rules + EV</h2><div class="sub">the rules and the numbers behind the advice</div><div id="rulesAction"></div><ul id="why"></ul><div id="ev"></div><div id="sizes"></div></aside>
-</main></div></div>
-<section id="reviewView" hidden aria-labelledby="tabReview"><div id="review" aria-live="polite">Loading…</div></section>
+</section>
+</main>
+<aside id="rules" data-views="live rules" hidden><h2>Rules + EV</h2><div class="sub">the rules and the numbers behind the advice</div><div id="rulesAction"></div><ul id="why"></ul><div id="ev"></div><div id="sizes"></div></aside><p id="rulesNone" class="muted" data-views="rules">No hand to analyse yet.</p></div>
+<section id="reviewView" data-views="review" aria-label="Review"><div id="review" aria-live="polite">Loading…</div></section>
+<footer class="statusbar"><span class="conn" id="sbConn">Connecting…</span><span id="sbRead">Last read: –</span><span id="sbPos"></span></footer>
+</div>
 <div id="stale">Lost the helper connection. Is it still running?</div>
+<script>(function(){var K="theme",O=["system","light","dark"],N={theme:"Theme",next:"click for",system:"System",light:"Light",dark:"Dark"},b=document.getElementById("themeBtn");function cur(){try{var t=localStorage.getItem(K);return O.indexOf(t)<0?"system":t}catch(e){return "system"}}function show(t){document.documentElement.dataset.theme=t;b.dataset.t=t;b.setAttribute("aria-label",N.theme+": "+N[t]);b.title=b.getAttribute("aria-label")+" ("+N.next+" "+N[O[(O.indexOf(t)+1)%3]]+")"}b.addEventListener("click",function(){var t=O[(O.indexOf(cur())+1)%3];try{localStorage.setItem(K,t)}catch(e){}show(t)});show(cur())})()</script>
 <script>
 const $ = (id) => document.getElementById(id);
 const POSITIONS = ['UTG', 'UTG+1', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB'];
 $('position').innerHTML = POSITIONS.map((p) => `<option>${p}</option>`).join('');
 const text = (s) => String(s).replace(/[&<>]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'}[c]));
-const SUIT = {s: ['\u2660', '#1b1f23'], h: ['\u2665', '#d6312b'], d: ['\u2666', '#1f6fd1'], c: ['\u2663', '#1e8a3c']}; // four-colour deck, as on the tables
+const SUIT = {s: ['\u2660', '#1b1f23'], h: ['\u2665', '#d6312b'], d: ['\u2666', '#1f6fd1'], c: ['\u2663', '#177535']}; // four-colour deck, as on the tables
 /** One photo-style card face as inline SVG; `r` is the rank (T = 10), `su` the suit letter. Unread cards ('?') show as a dashed blank. */
 function cardSvg(rank, suit) {
   const [sym, col] = SUIT[suit] || [];
   const label = sym ? `${rank === 'T' ? '10' : rank} of ${{s: 'spades', h: 'hearts', d: 'diamonds', c: 'clubs'}[suit]}` : 'unread card';
-  if (!sym || rank === '?') return `<svg class="card" viewBox="0 0 50 70" role="img" aria-label="${label}"><rect x="1" y="1" width="48" height="68" rx="7" fill="#16231d" stroke="#2b4237" stroke-dasharray="4 3"/><text x="25" y="43" text-anchor="middle" font-size="22" fill="#aec3b8">?</text></svg>`;
+  if (!sym || rank === '?') return `<svg class="card" viewBox="0 0 50 70" role="img" aria-label="${label}"><rect x="1" y="1" width="48" height="68" rx="7" style="fill:var(--field);stroke:var(--line)" stroke-dasharray="4 3"/><text x="25" y="43" text-anchor="middle" font-size="22" style="fill:var(--dim)">?</text></svg>`;
   const big = rank === 'T' ? '10' : rank;
   return `<svg class="card" viewBox="0 0 50 70" role="img" aria-label="${label}"><rect x="0.5" y="0.5" width="49" height="69" rx="7" fill="#fbfbf8" stroke="#c9cdc6"/>` +
     `<text x="5" y="22" font-size="${big.length > 1 ? 17 : 20}" font-weight="800" fill="${col}" font-family="Inter,Arial,sans-serif" letter-spacing="${big.length > 1 ? -1.5 : 0}">${big}</text>` +
@@ -162,16 +274,33 @@ function openPicker(zone, i) {
   $('pickTitle').textContent = zone === 'hole' ? `Your card ${i + 1}` : `Board card ${i + 1}`;
   $('pickGrid').innerHTML = ['s', 'h', 'd', 'c'].map((su) => RANKS.split('').map((r) =>
     `<button type="button" data-card="${r}${su}" ${used.has(r + su) ? 'disabled' : ''} style="color:${SUIT[su][1]}" aria-label="${r === 'T' ? '10' : r} of ${{s: 'spades', h: 'hearts', d: 'diamonds', c: 'clubs'}[su]}">${r === 'T' ? '10' : r}${SUIT[su][0]}</button>`).join('')).join('');
-  $('picker').classList.add('open');
+  bannerOpen = false; applyBanner();
+  $('picker').showModal();
 }
-const closePicker = () => { picking = null; $('picker').classList.remove('open'); };
+function focusSlot({zone, i}) {
+  const slot = document.querySelector(`#cards button[data-zone="${zone}"][data-i="${i}"]`);
+  (slot || document.querySelector('#cards button') || document.querySelector('#rail [aria-current]'))?.focus();
+}
+function closePicker() {
+  $('picker').close();
+  focusSlot(picking);
+  picking = null;
+}
 const sendCard = (card) => { const {zone, i} = picking; closePicker(); fetch('/card', {method: 'POST', body: JSON.stringify({zone, i, card})}); };
 $('cards').onclick = (e) => { const b = e.target.closest('button.slot'); if (b && lastState) openPicker(b.dataset.zone, +b.dataset.i); };
 $('pickGrid').onclick = (e) => { const b = e.target.closest('button[data-card]'); if (b && !b.disabled) sendCard({rank: b.dataset.card[0], suit: b.dataset.card[1]}); };
 $('pickUse').onclick = () => sendCard(null);
 $('pickCancel').onclick = closePicker;
 $('picker').onclick = (e) => { if (e.target === $('picker')) closePicker(); };
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && picking) closePicker(); });
+$('picker').oncancel = (e) => { e.preventDefault(); closePicker(); };
+$('picker').onkeydown = (e) => {
+  if (e.key !== 'Tab') return;
+  const first = $('pickGrid').querySelector('button:enabled'), last = $('pickCancel');
+  if (e.target === (e.shiftKey ? first : last)) {
+    e.preventDefault();
+    (e.shiftKey ? last : first).focus();
+  }
+};
 /**
  * The main panel (left): the hybrid answer. Where the trained bot is asked (3-handed pots, or folded to the button
  * at a bigger table) it shows the bot's mix with its most likely action as the headline; everywhere else it shows the
@@ -193,23 +322,39 @@ function primaryHtml(s) {
 }
 // The warning banner: shown for each issue until dismissed; dismissal lasts for this hand only (a new hand brings it back if the issue persists).
 let dismissed = {hand: null, keys: new Set()};
+let bannerOpen = false; // survives live refreshes: only the toggle, Escape, a dismissal or no warnings left close it
+function applyBanner() {
+  const open = bannerOpen && !$('banner').hidden, t = $('bannerToggle');
+  $('banner').classList.toggle('open', open);
+  if (t) { t.setAttribute('aria-expanded', String(open)); $('bannerPanel').hidden = !open; }
+}
 function renderBanner(s) {
   if (s.hand !== undefined && dismissed.hand !== s.hand) dismissed = {hand: s.hand, keys: new Set()};
   const list = (s.warnings || []).filter((w) => !dismissed.keys.has(w.key));
   $('banner').hidden = !list.length;
-  $('banner').className = list.some((w) => w.level === 'bad') ? 'bad' : '';
-  $('banner').innerHTML = list.length ? `<ul>${list.map((w) => `<li>\u26a0 ${text(w.text)}</li>`).join('')}</ul><button type="button" id="dismissBanner">Dismiss for this hand</button>` : '';
+  $('banner').classList.toggle('bad', list.some((w) => w.level === 'bad'));
+  const html = list.length ? `<button type="button" id="bannerToggle" aria-expanded="false" aria-controls="bannerPanel"><span class="first">\u26a0 ${text(list[0].text)}</span>${list.length > 1 ? `<span class="more">+${list.length - 1}</span>` : ''}</button>` +
+    `<div id="bannerPanel" role="group" aria-label="Warnings" hidden><ul>${list.map((w) => `<li>\u26a0 ${text(w.text)}</li>`).join('')}</ul><button type="button" id="dismissBanner">Dismiss for this hand</button></div>` : '';
+  if ($('banner').dataset.html !== html) { $('banner').dataset.html = html; $('banner').innerHTML = html; } // same warnings: keep the nodes, so focus and the open panel stay put
   $('banner').dataset.keys = list.map((w) => w.key).join(',');
+  if (!list.length) bannerOpen = false;
+  applyBanner();
 }
-$('banner').onclick = (e) => { if (e.target.id === 'dismissBanner') { $('banner').dataset.keys.split(',').forEach((k) => dismissed.keys.add(k)); $('banner').hidden = true; } };
+$('banner').onclick = (e) => {
+  if (e.target.closest('#dismissBanner')) { $('banner').dataset.keys.split(',').forEach((k) => dismissed.keys.add(k)); $('banner').hidden = true; bannerOpen = false; applyBanner(); return; }
+  if (e.target.closest('#bannerToggle')) { bannerOpen = !bannerOpen; applyBanner(); }
+};
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bannerOpen) { bannerOpen = false; applyBanner(); const t = $('bannerToggle'); if (t) t.focus(); } });
 function render({state: s, settings, frameAt: f, now}) {
   frameAt = f; skew = now ? Date.now() - now : 0;
   renderBanner(s);
   $('problems').innerHTML = (s.problems || []).map((p) => `<li>${text(p)}</li>`).join('');
+  $('sbPos').textContent = 'Seat: ' + (s.status === 'ready' && s.position && s.position.fromButton ? s.position.name : settings.position || 'BTN');
   $('position').value = settings.position || 'BTN'; $('profile').value = settings.profile || 'normal'; if (document.activeElement !== $('bb')) $('bb').value = settings.bb || '';
   const fromButton = s.status === 'ready' && s.position && s.position.fromButton;
   $('seat').hidden = !fromButton; $('posLabel').hidden = fromButton;
   if (fromButton) $('seat').querySelector('b').textContent = s.position.name;
+  const focusedSlot = document.activeElement.closest('#cards button.slot');
   if (s.shown) {
     $('cards').className = s.status === 'folded' ? 'folded' : '';
     const pick = Boolean(s.canPick), pk = s.picked || {};
@@ -219,12 +364,15 @@ function render({state: s, settings, frameAt: f, now}) {
     $('cards').className = ''; const key = 'blank';
     if ($('cards').dataset.key !== key) $('cards').dataset.key = key, $('cards').innerHTML = `<div class="hand">${cardRow('', 'hole', [], true, 2)}</div>`;
   } else { $('cards').className = 'muted'; $('cards').textContent = '\u2014'; delete $('cards').dataset.key; }
+  if (focusedSlot && !focusedSlot.isConnected) focusSlot(focusedSlot.dataset);
   lastState = s;
   const ready = s.status === 'ready';
   $('turn').style.display = s.heroTurn ? 'block' : 'none';
   const main = ready ? primaryHtml(s) : null;
   $('primary').innerHTML = main ? main.html : ''; $('primary').className = main ? main.act : '';
-  $('rulesAction').textContent = ready ? s.headline : ''; if (ready && s.exploit) { const chip = document.createElement('span'); chip.className = 'chip'; chip.textContent = s.exploit.chip; chip.title = 'Adjusted for this opponent\'s counted habits'; $('rulesAction').append(chip); } $('rulesAction').className = ready ? s.action.replace('-', '') : '';
+  $('rulesAction').textContent = ready ? s.headline : '';
+  $('ranges').innerHTML = ready ? rangesHtml(s.ranges || []) : '';
+  $('rulesLine').textContent = ready ? 'Rules + EV: ' + s.headline : ''; if (ready && s.exploit) { const chip = document.createElement('span'); chip.className = 'chip'; chip.textContent = s.exploit.chip; chip.title = 'Adjusted for this opponent\'s counted habits'; $('rulesAction').append(chip); } $('rulesAction').className = ready ? s.action.replace('-', '') : '';
   $('live').style.display = ready && s.live ? 'block' : 'none';
   $('live').innerHTML = ready && s.live ? liveHtml(s.live) : '';
   $('folded').style.display = s.status === 'folded' ? 'block' : 'none';
@@ -249,7 +397,7 @@ function render({state: s, settings, frameAt: f, now}) {
 function liveHtml(l) {
   const pct = Math.round(l.equity * 100), who = l.players === 1 ? '1 opponent' : `${l.players} opponents`;
   return `<span class="tag">Equity right now</span><span class="pct">${pct}%</span><div class="bar" role="img" aria-label="Equity ${pct}%" style="margin-top:8px"><i style="width:${pct}%"></i></div>` +
-    `<p>Chance to win (ties split) against ${who} still in, \u00b1${Math.round(l.margin * 100)}%. ${text(l.hand)}. Opponents assumed to hold their top ${l.rangePct}% of hands; for curiosity, not advice.</p>`;
+    `<p>Chance to win (ties split) against ${who} still in, \u00b1${Math.round(l.margin * 100)}%. ${text(l.hand)}. Every opponent is given the same assumed range, the top ${l.rangePct}% of hands, from the shared table profile (the setting, averaged with any counted reads); it is not the per-player range shown above. For curiosity, not advice.</p>`;
 }
 /** The panel for a hand the hero folded: clearly after the fact, never advice. */
 function foldedHtml(s) {
@@ -259,7 +407,7 @@ function foldedHtml(s) {
   const share = s.share === null || s.share === undefined ? '' : `<p>Expected pot share: <b>${s.share} BB</b> of a ${s.pot} BB pot, if you had stayed in (the chips you put in are not counted).</p>`;
   return `${tag}<div class="pct">${pct}%</div><div class="bar" role="img" aria-label="Equity ${pct}%"><i style="width:${pct}%"></i></div>` +
     `<p>Your chance to win (ties split) against ${who}, \u00b1${Math.round(s.margin * 100)}%. ${text(s.hand)}.</p>${share}` +
-    `<p>Opponents assumed to hold their top ${s.rangePct}% of hands; for curiosity, not advice.</p>`;
+    `<p>Every opponent is given the same assumed range, the top ${s.rangePct}% of hands, from the shared table profile; it is not a per-player range. For curiosity, not advice.</p>`;
 }
 /** How the opponents have played so far this session (counted from the screen, kept only for a few hours). */
 /** The player's name: typed nickname, else the letters read from the plate, else the plate's name as a picture, else "Player n". */
@@ -268,18 +416,41 @@ function who(p) {
   if (p.nameImage) return `<img class="nameplate" src="${p.nameImage}" alt="Player ${p.n}'s name">`;
   return `<b>Player ${p.n}</b>`;
 }
+/** How much to trust a count: by hands seen. */
+const sample = (n) => (n < 20 ? ['tiny', 'tiny sample'] : n < 50 ? ['small', 'small sample'] : n < 150 ? ['fair', 'fair sample'] : ['solid', 'solid sample']);
+const ago = (t) => {
+  if (!t) return '–';
+  const sec = Math.max(0, Math.round((Date.now() - skew - t) / 1000));
+  return sec < 60 ? `${sec}s ago` : sec < 3600 ? `${Math.round(sec / 60)} min ago` : `${Math.round(sec / 3600)} h ago`;
+};
+const frac = (n, d) => (d === undefined || d === null ? '' : `${n}/${d}`);
+/** The detailed per-player table for the people at this table: percent, the counts behind it, sample size, last seen, and the name/note box. */
 function profilingHtml(list, tracking) {
-  const rows = (list || []).filter(Boolean).map((p) => {
-    const stat = (v, unit = '%') => (v === null || v === undefined ? '\u2013' : v + unit);
-    const used = p.reliable ? ' used' : '';
-    const show = p.showdown ? `<small>Showed ${p.showdown.n}: ${text(p.showdown.hands.join(', '))} (average hand in the top ${p.showdown.avgPct}%)</small>` : '';
-    return `<div class="prof${used}"><span>${who(p)} <input data-nick="${p.n}" value="${text(p.nickname || '')}" placeholder="name" aria-label="Name for player ${p.n}"></span>` +
-      `<span>${p.hands} hands \u00b7 <label>VPIP <input class="stat" type="number" min="0" max="100" data-stat="vpip" data-n="${p.n}" value="${p.vpip ?? ''}" aria-label="VPIP percent for player ${p.n}">%</label> \u00b7 <label>PFR <input class="stat" type="number" min="0" max="100" data-stat="pfr" data-n="${p.n}" value="${p.pfr ?? ''}" aria-label="PFR percent for player ${p.n}">%</label>${p.edited ? ' (edited)' : ''} \u00b7 3-bet ${stat(p.threeBet)} \u00b7 c-bet ${stat(p.cbet)} \u00b7 aggression ${stat(p.af, '')}</span>` +
-      `<small>${p.reliable ? 'Advice uses this read.' : `Not used yet: advice waits for 20 hands (${p.hands} so far).`}</small>${show}</div>`;
-  });
   if (!tracking) return '';
-  return `<details${document.querySelector('#profiling details')?.open ? ' open' : ''}><summary>Opponent notes (${rows.length})</summary>${rows.join('') || '<small>Nothing counted yet.</small>'}` +
-    `<button type="button" id="wipe">Wipe opponent notes now</button><br><small>Kept in memory for a few hours only; gone when this program ends. Players are told apart by the name on their seat (by seat when the name cannot be read): a new name at a seat starts fresh notes, a seat empty for 90 seconds is forgotten, and VPIP counts only raises and calls (limps are not read yet, so it never narrows the ranges).</small></details>`;
+  const rows = (list || []).filter(Boolean).map((p) => {
+    const r = p.raw || {}, [cls, words] = sample(p.hands);
+    const stat = (v, unit = '%') => (v === null || v === undefined ? '–' : v + unit);
+    const edit = (k, q) => `<input class="stat" type="number" min="0" max="100" data-stat="${k}" data-n="${q.n}" value="${q[k] ?? ''}" aria-label="${k.toUpperCase()} percent for player ${q.n}">${q.edited ? ' (edited)' : ''}`;
+    const line = (name, pct, n, d, unit = '%') => `<tr><th scope="row">${name}</th><td class="num">${typeof pct === 'string' ? pct : stat(pct, unit)}</td><td class="num dim">${frac(n, d)}</td></tr>`;
+    const show = p.showdown ? `<p class="dim">Showed ${p.showdown.n} hands: ${text(p.showdown.hands.join(', '))} (average hand in the top ${p.showdown.avgPct}%)</p>` : '';
+    return `<section class="prof${p.reliable ? ' used' : ''}"><header><span class="pw">${who(p)}</span><span class="badge ${cls}" title="${p.hands} hands counted">${p.hands} hands · ${words}</span>` +
+      `<label class="nick">Name / note <input data-nick="${p.n}" value="${text(p.nickname || '')}" placeholder="name" aria-label="Name or note for player ${p.n}"></label></header>` +
+      `<table class="pstats"><thead><tr><th>Stat</th><th class="num">%</th><th class="num">count</th></tr></thead><tbody>` +
+      line('VPIP', edit('vpip', p), r.vpip, p.hands) + line('PFR', edit('pfr', p), r.pfr, p.hands) + line('3-bet', p.threeBet, r.threeBet, r.threeBetOpp) +
+      line('C-bet', p.cbet, r.cbet, r.cbetOpp) + line('Aggression', p.af, r.aggr, r.calls, '') +
+      `<tr><th scope="row">Fold to 3-bet</th><td class="num">–</td><td class="num dim">not recorded</td></tr></tbody></table>` +
+      `<p class="dim">Last seen ${ago(p.lastSeen)}. ${p.reliable ? 'Advice uses this read.' : `Not used yet: advice waits for 20 hands (${p.hands} so far).`}</p>${show}</section>`;
+  });
+  return `<div class="people">${rows.join('') || '<p class="dim">Nobody counted yet.</p>'}</div>` +
+    `<button type="button" id="wipe">Wipe opponent notes now</button><p class="dim">Kept in memory for a few hours only; gone when this program ends. Players are told apart by the name on their seat (by seat when the name cannot be read): a new name at a seat starts a new player, a seat empty for 90 seconds is forgotten, and VPIP counts only raises and calls (limps are not read yet, so it never narrows the ranges).</p>`;
+}
+/** Live tab: the range assumed for each opponent still in the hand, with where it came from. */
+function rangesHtml(list) {
+  if (!list.length) return '';
+  const cells = (g) => [...g].map((c) => `<i${c === '1' ? ' class="in"' : ''}></i>`).join('');
+  return '<h3 class="sect">Opponents still in</h3><div class="rng">' + list.map((r) => `<div class="rcard src-${r.source}"><div class="rh"><b>${text(r.name)}</b><span class="tagx ${r.label}">${r.label}</span></div>` +
+    `<div class="grid13" role="img" aria-label="Assumed range: top ${r.pct}% of hands, ${r.label}">${cells(r.grid)}</div><div class="rp">Top ${r.pct}% of hands</div><div class="rb">${text(r.basis)}</div></div>`).join('') +
+    '</div><p class="rn">Per-player ranges, for reference: the top share a player is assumed to hold once they bet or raise. The advice and the equity below use one shared profile (the table setting averaged with any counted reads), not these individual ranges.</p>';
 }
 const ACTION = {fold: 'folded', in: 'in, no bet', call: 'called', raise: 'bet', allin: 'all-in'};
 function oppsHtml(list) {
@@ -305,22 +476,29 @@ async function loadReview() {
   $('review').innerHTML = s.hands ? `<div class="net ${cls(s.net)}">${fmt(s.net)} ${text(s.unit)}</div><p class="muted">${s.hands} hands (${s.counted} with a result) \u00b7 won ${s.won}, lost ${s.lost}${s.bb100 === null ? '' : ` \u00b7 ${fmt(s.bb100)} bb/100`} \u00b7 VPIP ${s.vpipPct ?? '\u2013'}% \u00b7 PFR ${s.pfrPct ?? '\u2013'}%</p>` +
     `<h3>Where the money went</h3>${hands(s.biggestLosses)}<h3>Best hands</h3>${hands(s.biggestWins)}<h3>By position</h3><table><tr><th>Position</th><th>Hands</th><th>Net</th></tr>${pos}</table><h3>Latest hands</h3>${hands(recent)}` : '<p class="muted">No finished hands yet.</p>';
 }
-function showTab(name) {
-  const live = name === 'live';
-  $('liveView').hidden = !live; $('reviewView').hidden = live;
-  $('tabLive').setAttribute('aria-selected', live); $('tabReview').setAttribute('aria-selected', !live);
-  if (!live) loadReview().catch(() => { $('review').textContent = 'Could not load the review.'; });
-}
-$('tabLive').onclick = () => showTab('live'); $('tabReview').onclick = () => showTab('review');
 $('ev').onclick = (e) => { const b = e.target.closest('.ev'); if (b) b.setAttribute('aria-expanded', b.getAttribute('aria-expanded') !== 'true'); };
 setInterval(() => { // frames stopped arriving: the mirror is frozen, the phone locked or the window hidden
   const age = frameAt ? (Date.now() - skew - frameAt) / 1000 : 0;
   $('frozen').style.display = age > 4 ? 'block' : 'none';
+  $('sbRead').textContent = frameAt ? 'Last read: ' + Math.round(age) + 's ago' : 'Last read: –';
   $('frozen').textContent = `No new picture for ${Math.round(age)}s: is the phone unlocked and the mirror window visible?`;
 }, 1000);
 const push = () => fetch('/config', {method: 'POST', body: JSON.stringify({position: $('position').value, profile: $('profile').value, bb: $('bb').value})});
 $('position').onchange = $('profile').onchange = $('bb').onchange = push;
+
+/** Rail tabs: one view at a time; the page keeps updating the hidden ones. The last tab is remembered. */
+const VIEWS = ['live', 'rules', 'opps', 'review', 'settings'];
+function setView(v) {
+  if (!VIEWS.includes(v)) v = 'live';
+  document.body.dataset.view = v;
+  document.querySelectorAll('#rail [data-view]').forEach((b) => { const on = b.dataset.view === v; on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); });
+  if (v === 'review') loadReview().catch(() => { $('review').textContent = 'Could not load the review.'; });
+  try { localStorage.setItem('mirrorView', v); } catch (e) { /* storage blocked: the tab just is not remembered */ }
+}
+$('rail').addEventListener('click', (e) => { const b = e.target.closest('[data-view]'); if (b) setView(b.dataset.view); });
+let startView = 'live'; try { startView = localStorage.getItem('mirrorView') || startView; } catch (e) { /* ignore */ }
+setView(startView);
 const es = new EventSource('/events');
-es.onmessage = (e) => { $('stale').style.display = 'none'; render(JSON.parse(e.data)); };
-es.onerror = () => { $('stale').style.display = 'block'; };
+es.onmessage = (e) => { $('stale').style.display = 'none'; $('sbConn').textContent = 'Connected'; $('sbConn').classList.remove('lost'); render(JSON.parse(e.data)); };
+es.onerror = () => { $('stale').style.display = 'block'; $('sbConn').textContent = 'Disconnected'; $('sbConn').classList.add('lost'); };
 </script></body></html>
