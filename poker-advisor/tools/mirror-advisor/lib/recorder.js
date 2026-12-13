@@ -91,6 +91,7 @@ class HandRecorder {
     this.readReveal = readReveal;
     this.hand = null;
     this.pending = null;
+    this.interrupted = false;
   }
 
   /** Looks at what the analyzer holds after one frame. Never throws into the caller. */
@@ -101,12 +102,19 @@ class HandRecorder {
   observe(analyzer, img) {
     const read = analyzer.read;
     const id = analyzer.tracker ? analyzer.tracker.hands : 0;
-    if (this.hand && this.now() - this.hand.t1 > 300000) this.flush();
+    if (this.hand && this.now() - this.hand.t1 > 300000) this.interrupt();
+    if (!read) {
+      // A blank during settlement invalidates the opening balance too. Keep
+      // frames of the same tracker hand together if its ID hasn't changed.
+      if (this.pending && this.hand?.id === id) this.commit();
+      else this.interrupt();
+      return;
+    }
     if (this.hand && this.hand.id !== id) this.flush(true, true);
-    if (!read && !this.pending) return;
     if (!this.hand) {
       this.hand = fresh(id, this.now());
-      this.hand.startUncertain = !!this.pending;
+      this.hand.startUncertain = this.interrupted || !!this.pending;
+      this.interrupted = false;
     }
     const h = this.hand;
     if (!read?.amounts || !read.cards) { this.settle(null); return; }
@@ -186,6 +194,14 @@ class HandRecorder {
     });
   }
 
+  /** A capture break can split one deal into two tracker IDs. Trust neither side. */
+  interrupt() {
+    if (!this.hand && !this.pending) return;
+    this.interrupted = true;
+    this.flush(false, true);
+    this.commit();
+  }
+
   /** Writes the hand in progress (if any cards were ever read) and starts over. */
   flush(complete = false, awaitStack = false) {
     const h = this.hand;
@@ -232,6 +248,7 @@ class HandRecorder {
   settle(v, heroBet) {
     const p = this.pending;
     if (!p) return;
+    if (this.hand.id !== p.line.hand + 1) return this.commit();
     p.frames++;
     p.run = v === null ? 0 : v === p.last ? p.run + 1 : 1;
     p.last = v;
@@ -274,6 +291,17 @@ function attachRecorder(analyzer, {dir = defaultDir(), now = Date.now} = {}) {
     fs.mkdirSync(dir, {recursive: true});
     fs.appendFileSync(file, line + '\n', {mode: 0o600});
   }});
+  // Capture failures and BB changes can reset the tracker outside analyze().
+  for (const method of ['pause', 'configure']) {
+    if (typeof analyzer[method] !== 'function') continue;
+    const original = analyzer[method].bind(analyzer);
+    analyzer[method] = (...args) => {
+      const id = analyzer.tracker.hands;
+      const out = original(...args);
+      if (analyzer.tracker.hands !== id) recorder.frame(analyzer);
+      return out;
+    };
+  }
   const analyze = analyzer.analyze.bind(analyzer);
   analyzer.analyze = (img) => {
     const out = analyze(img);

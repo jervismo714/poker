@@ -92,7 +92,9 @@ function netOf(hands, i) {
   const prev = hands[i - 1];
   const conflict = prev && h.session && prev.session === h.session && follows(prev, h) &&
     prev.unit === h.unit && has(prev.endStack) && has(h.startStack) && prev.endStack !== h.startStack;
-  if (h.startUncertain || h.endUncertain || conflict)
+  // Older recorders could settle a payout from a later, unrelated deal.
+  const skippedDeal = has(h.endStack) && next && !follows(h, next) && !(h.session && next.session && h.session !== next.session);
+  if (h.startUncertain || h.endUncertain || conflict || skippedDeal)
     return {net: null, why: 'stack at the deal did not settle consistently', method: 'needs-check', check: true};
   if (!has(h.startStack)) return {net: null, why: 'stack not read', method: null};
   const invested = investedOf(h), folded = has(h.folded);

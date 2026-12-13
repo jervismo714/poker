@@ -245,13 +245,58 @@ test('only consecutive valid preflop balances in the previous unit settle a deal
     assert.strictEqual(JSON.parse(lines[0]).endStack, null);
     assert.deepStrictEqual(reviewSession(lines.join('\n')).hands.map(r => [r.method, r.net]),
       [['needs-check', null], ['needs-check', null]]);
-    assert.strictEqual(JSON.parse(record([...frames, next()])[0]).endStack, 100);
+    const recovered = JSON.parse(record([...frames, next()])[0]);
+    assert.strictEqual(recovered.endStack, gap.read ? 100 : null);
+    if (!gap.read) assert.strictEqual(recovered.endUncertain, true);
   }
   for (const frames of [Array(12).fill(next({stack: null})), Array(12).fill(chips), Array(3).fill(next({board: '2d 3h 4c'}))]) {
     const lines = record([first, ...frames, next(), next(), next()]);
     assert.strictEqual(JSON.parse(lines[0]).endStack, null);
   }
 });
+
+const opening = (hand) => fakeFrame({hand, stack: 90, heroBet: 10, pot: 30});
+
+function assertInterrupted(lines) {
+  const [before, after] = lines.map(JSON.parse);
+  assert.deepStrictEqual([before.startStack, before.endStack, before.endUncertain, after.startUncertain], [100, null, true, true]);
+  const review = reviewSession(lines.join('\n'));
+  assert.deepStrictEqual(review.hands.map(h => [h.method, h.net]), [['needs-check', null], ['needs-check', null]]);
+  assert.deepStrictEqual([review.summary.counted, review.summary.net], [0, null]);
+}
+
+test('a skipped tracker ID cannot attribute a later +6 payout to the earlier hand', () => {
+  const lines = record([opening(1), ...Array(3).fill(fakeFrame({hand: 3, stack: 106}))]);
+  assertInterrupted(lines);
+  const old = [hand({hand: 1, inv: 10, pot: 30, endStack: 106}), hand({hand: 3, startStack: 106})];
+  assert.strictEqual(netOf(old, 0).method, 'needs-check');
+  assert.strictEqual(netOf(old, 0).net, null);
+});
+
+test('a blank frame followed by the same cards and bet cannot settle a zero payout', () => {
+  assertInterrupted(record([opening(1), {tracker: {hands: 2}, read: null}, ...Array(3).fill(opening(2))]));
+});
+
+for (const reset of ['pause', 'configure', 'blank', 'none']) {
+  test('attached recorder handles ' + reset + ' at the payout boundary', (t) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'review-'));
+    t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
+    const analyzer = new Analyzer({bb: 20});
+    const {recorder, file} = attachRecorder(analyzer, {dir});
+    const feed = frame => { analyzer.read = frame.read; recorder.frame(analyzer, {}); };
+    feed(opening(1));
+    if (reset === 'pause') analyzer.pause('capture unavailable');
+    if (reset === 'configure') analyzer.configure({bb: 25});
+    if (reset === 'blank') analyzer.analyze({width: 10, height: 10, data: new Uint8ClampedArray(400)});
+    if (reset === 'none') analyzer.tracker.reset(); // normal new deal
+    for (let i = 0; i < 3; i++) feed(reset === 'blank' ? opening(2) : fakeFrame({hand: 2, stack: 106}));
+    recorder.flush();
+    const lines = fs.readFileSync(file, 'utf8').trim().split('\n');
+    if (reset !== 'none') return assertInterrupted(lines);
+    const review = reviewSession(lines.join('\n'));
+    assert.deepStrictEqual([review.hands[0].method, review.summary.net, review.summary.counted], ['exact', 6, 1]);
+  });
+}
 
 test('a blind and a raise change the stack behind but preserve the opening balance', () => {
   const lines = record([fakeFrame({hand: 1, stack: 100}),
