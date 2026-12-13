@@ -221,12 +221,15 @@ function events(seats, street) {
 function preflop(seats) {
   let top = Math.max(1, ...seats.map(p => p.post)), raises = 0, last = null, limped = false;
   for (const group of events(seats, 0)) {
-    const simultaneous = group.length > 1 && group.some(e => e.to > top);
-    const unresolved = simultaneous && (raises || group.some(e => e.p.order === null) || top === 2 || limped);
+    const bets = group.filter(e => !e.fold);
+    const aggression = bets.some(e => e.to > top);
+    const simultaneous = aggression && bets.length > 1;
+    const unresolved = simultaneous && (raises || bets.some(e => e.p.order === null) || top === 2 || limped);
     for (const {p, to, fold} of group) {
       const raise = to > top;
       p.acted = true;
-      if (simultaneous) {
+      // Folds cannot change the high bet, but may fall on either side of a raise.
+      if (simultaneous || (fold && aggression)) {
         p.coverage.order = 'unknown';
         if (!p.stats.threeBet.opp) p.stats.threeBet = unknown();
       } else if (raises === 1 && last !== p && !p.stats.threeBet.unknown) p.stats.threeBet = count(raise, 1);
@@ -301,7 +304,10 @@ function oppHand(h, log = 'session') {
       stats.vpip = count(!!p.voluntary, 1);
       stats.pfr = p.uncertainRaise ? unknown() : count(!!p.raised, 1);
       if (p.uncertainRaise) p.line = 'unknown';
-      if (pos === 'BB' && !p.voluntary && h.street && !raises) p.line = 'bb-check';
+      if (!p.voluntary && h.street && !raises && p.gone?.[0] !== 0 && p.allin?.[0] !== 0 && p.post === top) {
+        if (pos === 'BB') p.line = 'bb-check';
+        else if (p.post === 2) p.line = 'straddle-check';
+      }
     }
     const pid = typeof p.pid === 'string' && /^[a-f0-9]{16}$/.test(p.pid) ? p.pid : null;
     const sid = p.named && /^s?\d+$/.test(p.sid) ? p.sid : null;

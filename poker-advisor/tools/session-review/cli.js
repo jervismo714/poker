@@ -98,6 +98,7 @@ function update(review, file, opts) {
   review.scope = opts.scope;
   review.every = opts.every;
   review.target = path.resolve(file);
+  if (opts.out) review.out = path.resolve(opts.out);
   for (const g of review.opponents) {
     const snap = latest(history, g.id, opts.scope);
     if (snap?.kind === 'set') g.manual = snap;

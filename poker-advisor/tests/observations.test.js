@@ -81,6 +81,28 @@ test('G, H: ordered raises and simultaneous open/call', () => {
   assert.equal(h[0].coverage.order, 'unknown');
 });
 
+test('concurrent folds leave a single 3-bet known but the folders’ opportunities uncertain', () => {
+  const frames = [deal, [[0,.5,1,3]], [[0,9,1,3], '', [0,2]], [[0,9,1,9], '', [0,2]],
+    [[0,0,0,0], flop[1], [0,2]], [[0,5,0,0], flop[1], [0,2]]];
+  const [sb, bb] = players(record(frames));
+  assert.equal(sb.line, '3bet');
+  assert.equal(sb.coverage.order, 'known');
+  assert.deepEqual(sb.stats.pfr, yes);
+  assert.deepEqual(sb.stats.threeBet, yes);
+  assert.deepEqual(sb.stats.cbet, yes);
+  assert.deepEqual(bb.stats.threeBet, unknown);
+  const [raiser,, caller] = players(record([deal, [[0,.5,1,3]], [[0,9,1,9], '', [0,2]]]));
+  assert.deepEqual(raiser.stats.threeBet, unknown);
+  assert.deepEqual(caller.stats.pfr, unknown);
+});
+
+test('checked straddle has its own known line without a voluntary contribution', () => {
+  const co = players(record([[[0,.5,1,2]], [[2,.5,1,2]], flop]))[2];
+  assert.deepEqual(co.stats.vpip, no);
+  assert.deepEqual(co.stats.pfr, no);
+  assert.equal(co.line, 'straddle-check');
+});
+
 test('C-bet and AF retain the bet before a raise, cutoffs mark only open streets unknown', () => {
   const frames = [deal, [[0,.5,1,3]], [[0,3,1,3]], flop, [[0,0,0,4],flop[1]], [[0,12,0,4],flop[1]]];
   const co = players(record(frames))[2];
@@ -167,6 +189,28 @@ test('I: normal review upserts, applies corrections, keeps scoped manual history
     assert.equal(fs.statSync(f).mode & 0o777, 0o600);
     assert.doesNotMatch(fs.readFileSync(f,'utf8'), /anonymous-test/);
   }
+});
+
+test('changing verification interval announces each due threshold once in the same store', t => {
+  const {h, write, ok, html} = cli(t);
+  const hands = Array.from({length:20}, (_,i) => ({...h, uid:'u'+i, t0:i+1}));
+  write(hands.slice(0,15));
+  assert.match(ok('--verify-every','15'), /due, 15/);
+  write(hands);
+  assert.match(ok('--verify-every','20'), /due, 20/);
+  assert.match(html(), /<strong>New<\/strong>/);
+  assert.doesNotMatch(ok('--verify-every','20'), /Verify /);
+  assert.doesNotMatch(html(), /<strong>New<\/strong>/);
+  assert.doesNotMatch(ok('--verify-every','15'), /Verify /);
+});
+
+test('custom report commands preserve the selected output path', t => {
+  const {dir, ok} = cli(t);
+  const out = path.join(dir, 'custom report.html');
+  ok('--out', out);
+  const html = fs.readFileSync(out, 'utf8');
+  assert.match(html, /data-base="[^"]+ --out &#39;[^"]+custom report.html&#39;"/);
+  assert.match(html, /--out &#39;[^<]+custom report.html&#39; --scope table/);
 });
 
 test('invalid input writes nothing', t => {

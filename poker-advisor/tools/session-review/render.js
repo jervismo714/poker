@@ -59,7 +59,7 @@ const quote = value => "'" + String(value).replaceAll("'", "'\\''") + "'";
 
 function controls(review, g) {
   if (!review.target) return '';
-  const base = 'npm run review -- ' + quote(review.target);
+  const base = 'npm run review -- ' + quote(review.target) + (review.out ? ' --out ' + quote(review.out) : '');
   const inputs = ['hands', 'vpip', 'pfr', 'won'].map(name => {
     const value = g.manual?.[name === 'hands' ? name : name + 'Pct'] ?? '';
     return `<label>${name} <input name="${name}" type="number" min="0" ${name === 'hands' ? 'step="1"' : 'step="0.01" max="100"'} value="${esc(value)}"></label>`;

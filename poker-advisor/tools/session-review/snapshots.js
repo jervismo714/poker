@@ -57,7 +57,7 @@ function dueReminders(rows, history, announced, scope = 'session', every = 15) {
     const issues = [...new Set(rows.filter(r => r.id === id && (!point || r.t0 > point.t0) && uncertain(r)).map(r => r.uid))].sort();
     for (const reason of ['due', 'unreliable']) {
       if (reason === 'due' ? since.size < every : !issues.length) continue;
-      const key = hash(JSON.stringify([id, scope, reason, snap?.snap, Math.floor(since.size / every), reason === 'due' ? [] : issues]));
+      const key = hash(JSON.stringify([id, scope, reason, snap?.snap, Math.floor(since.size / every), reason === 'due' ? every : issues]));
       pending.push({key, id, reason, fresh: !seen.has(key), hands: since.size});
     }
   }
