@@ -73,17 +73,21 @@ test('recorder never writes a hand with no cards read, and never throws into the
   assert.doesNotThrow(() => { rec.frame(fakeFrame({hand: 1}), {}); rec.frame({tracker: {hands: 2}, read: {}}, {}); rec.flush(); });
 });
 
-test('showdown cards are read once per seat and stored without names', () => {
+test('showdown cards are confirmed twice per seat and stored without names', () => {
   let calls = 0;
   const lines = record([
     fakeFrame({hand: 1, board: '2d 9h 5c Ts 3s', oppBets: [0, 0]}),
     {...fakeFrame({hand: 1, board: '2d 9h 5c Ts 3s'}), read: {...fakeFrame({hand: 1, board: '2d 9h 5c Ts 3s'}).read, seats: [{hero: true, bet: 0}, {hero: false, hasCards: false, x: 0.2, y: 0.4, plate: {}, name: {image: 'x'}}]}},
     {...fakeFrame({hand: 1, board: '2d 9h 5c Ts 3s'}), read: {...fakeFrame({hand: 1, board: '2d 9h 5c Ts 3s'}).read, seats: [{hero: true, bet: 0}, {hero: false, hasCards: false, x: 0.2, y: 0.4, plate: {}}]}},
-  ], {readReveal: () => { calls++; return 'QhQd'; }});
+  ].map(f => {
+    f.profiler = {find: () => ({id: 's1', sig: 'test'})};
+    f.read.seats[1].name = {sig: 'test'};
+    return f;
+  }), {readReveal: () => { calls++; return 'QhQd'; }});
   const h = JSON.parse(lines[0]);
-  assert.deepStrictEqual(h.shown, [{seat: 1, cards: 'QhQd'}]);
-  assert.strictEqual(calls, 1);
-  assert.ok(!/name|image/.test(lines[0]));
+  assert.deepStrictEqual(h.shown, [{seat: 1, cards: 'QhQd', k: '5,10', pid: null, confirmed: true}]);
+  assert.strictEqual(calls, 2);
+  assert.ok(!/"name"|image/.test(lines[0]));
 });
 
 /** A hand record as the recorder writes it, with defaults. */
