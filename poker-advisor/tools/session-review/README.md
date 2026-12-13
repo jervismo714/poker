@@ -55,3 +55,17 @@ A snapshot verifies through the latest completed hand reviewed for that identity
 The recorder adds raw chip changes and seat metadata to the session log. Existing name readings are used only to compute a salted identifier. Matching across sessions requires the same normalized OCR text and exact name fingerprint. Small changes may split one person into separate groups. A fingerprint alone uses a session-specific ID. Without identity evidence, actions contribute only to unattributed totals. No names or pictures are saved by this feature.
 
 The log folder (normally `~/poker-sessions`) holds the private `.salt` and an `opponents/` directory (0700) containing `observations.jsonl`, append-only `snapshots.jsonl` and announced keys in `prompts.jsonl`. Files and reports are private (0600). Keep the salt to preserve matching across sessions. Review one log at a time. These files are never used by live advice.
+
+### Results report
+
+The HTML report has a filter panel (date range, table size, stake when recorded, include estimated results), an overview, a cumulative-profit chart over hands with a result, and a results table grouped **By Position / By Session / By Date** with **Basic / Advanced** columns. Filtering recomputes everything in the page. By Table is disabled: the log has no table id. MP = HJ and LJ, EP = UTG and earlier; SB/BTN (heads-up) and unknown positions get their own rows.
+
+How each hand's profit is found (`method` in the hand list), best first:
+1. **exact**: `endStack`, the hero stack once it read the same on 3 frames in a row after the next deal (payout finished). Not available for the last hand of a session.
+2. **stack-delta**: the next hand's starting stack, only when that hand directly follows (hand ids are consecutive; a hand dropped from the log no longer shifts profit onto its neighbour).
+3. **action-based**: a fold, so minus the chips put in over the streets.
+4. **estimated**: the last stack seen in the hand, which can be before the payout. Left out of totals unless "Include estimated results" is ticked, and marked `*`.
+
+Stack-based results are cross-checked against what the hero put in (blinds, calls, bets, raises): the result must lie between losing that and winning the pot, and a fold must equal minus it. If not, the hand is **needs check**: no profit is used for it and the overview counts it. Antes are not visible to the recorder, so they are in neither figure. A blind the client already took off the stack is added back (`startAdded` in the log). Rebuys and top-ups (stack growing more than the pot) are still rejected. Pot winner and rake are not recorded, so the cross-check is a range, not an exact match.
+
+Profit in BB needs a big-blind log or the `bb` setting recorded in the log; chips need a chips log or `bb`. Anything else shows **unknown**, never 0. Recorder fields added to `v:1` (additive; old logs still parse): `endStack`, `startAdded`, `bb`.

@@ -1,3 +1,4 @@
+const {groupRows, cumulative} = require('./review.js');
 // Renders a session review (review.js) as a short terminal summary and a self-contained HTML page.
 const SUITS = {s: '♠', h: '♥', d: '♦', c: '♣'};
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[ch]));
@@ -42,7 +43,7 @@ function handRow(r) {
   const tags = [r.incomplete && 'incomplete', r.differs && 'differs', r.net !== null && r.net < 0 && 'lost', r.showdown && 'showdown'].filter(Boolean);
   const lines = r.streets.map((s) => `<div class="${s.differs ? 'diff' : ''}">${esc(s.street)}: you ${esc(s.did ? s.did.toLowerCase() : 'not seen')}${s.advised ? `, advice ${esc(s.headline || s.advised)}` : ''}</div>`).join('');
   const shown = r.shown.map((o) => `<div>Player ${esc(o.seat)} showed ${cardsHtml(pairs(o.cards))}</div>`).join('');
-  const netCell = r.net === null ? `<span class="muted" title="${esc(r.netWhy)}">n/a</span>` : `<span class="${r.net > 0 ? 'win' : r.net < 0 ? 'loss' : ''}">${signed(r.net)}</span>${r.estimated ? '<span class="muted" title="from the last stack seen in the hand">*</span>' : ''}`;
+  const netCell = r.net === null ? `<span class="${r.check ? 'warn' : 'muted'}" title="${esc(r.netWhy)}">${r.check ? 'needs check' : 'n/a'}</span>` : `<span class="${r.net > 0 ? 'win' : r.net < 0 ? 'loss' : ''}">${signed(r.net)}</span>${r.estimated ? '<span class="muted" title="from the last stack seen in the hand">*</span>' : ''}${r.method ? `<div class="muted m">${esc(r.method)}</div>` : ''}`;
   return `<tr data-tags="${tags.join(' ')}">
   <td>${r.n}${r.opponents?.length ? `<details><summary>Keys</summary>${esc(r.uid)}${r.opponents.map(p => '<div>' + esc(p.k) + ' ' + esc(p.id || '?') + '</div>').join('')}</details>` : ''}<div class="muted">${time(r.t0)}</div></td>
   <td>${esc(r.position || '?')}${r.position && !r.positionSure ? '<span class="muted" title="dealer button not seen">?</span>' : ''}</td>
@@ -100,55 +101,203 @@ function opponentSection(review) {
   }).join('')}`;
 }
 
+
+// The functions below are written into the page as well (String(fn)), so they may only use each other.
+const slimRow = (r) => ({n: r.n, check: r.check, t0: r.t0, position: r.position, net: r.net, estimated: r.estimated, unit: r.unit, bb: r.bb, vpip: r.vpip,
+  pfr: r.pfr, threeBet: r.threeBet, walk: r.walk, session: r.session, players: r.players});
+
+function filterRows(rows, f) {
+  const day = (t) => { const d = new Date(t); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  return rows.filter((r) => (!f.from || (r.t0 && day(r.t0) >= f.from)) && (!f.to || (r.t0 && day(r.t0) <= f.to)) &&
+    (!f.size || r.players === +f.size) && (!f.stake || r.bb === +f.stake));
+}
+
+function tableHtml(res, by, adv, label) {
+  const E = (x) => String(x == null ? '' : x).replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+  const sg = (x) => (x > 0 ? '+' : '') + x;
+  const unk = (why) => '<span class="muted" title="' + E(why) + '">unknown</span>';
+  const pc = (v, g) => (v === null ? unk('no hands with this information') : v + '%');
+  const mark = (g) => (g.estimatedUsed && g.estimated ? '<span class="muted" title="' + g.estimated + ' result(s) estimated from the last stack seen in the hand">*</span>' : '');
+  const money = (v, g, why) => (v === null ? unk(why) : sg(v) + mark(g));
+  const cols = [
+    ['Hands', (g) => g.hands], ['Hands won', (g) => (g.counted ? g.won + ' of ' + g.counted : unk('no hand with a result'))],
+    ['Profit (chips)', (g) => money(g.profitChips, g, g.counted ? 'chips need the "1 BB =" setting' : 'no hand with a result')],
+    ['Profit (BB)', (g) => money(g.profitBB, g, g.counted ? 'big blinds need the "1 BB =" setting' : 'no hand with a result')],
+    ['bb/100', (g) => (g.bb100 === null ? unk('needs big blinds and a hand with a result') : sg(g.bb100))],
+    ['VPIP', (g) => pc(g.vpipPct)], ['PFR', (g) => pc(g.pfrPct)],
+    ...(adv ? [['3-bet', (g) => pc(g.threeBetPct)], ['With result', (g) => g.counted], ['Needs check', (g) => g.needsCheck], ['Walks', (g) => g.walks], ['Unknown', (g) => g.unknown],
+      ['Estimated', (g) => (g.estimated ? g.estimated + (g.estimatedUsed ? ' used' : ' left out') : 0)]] : []),
+  ];
+  const row = (g, total) => {
+    if (!g.hands) return '<tr class="empty"><th scope="row">' + E(g.key) + '</th><td>0</td>' + cols.slice(1).map(() => '<td class="muted">–</td>').join('') + '</tr>';
+    const cls = total ? 'total' : g.counted >= 20 && g.profitBB > 0 ? 'up' : g.counted >= 20 && g.profitBB < 0 ? 'down' : '';
+    return '<tr class="' + cls + '"' + (!total && g.counted < 20 ? ' title="small sample: fewer than 20 hands with a result"' : '') + '><th scope="row">' + E(g.key) + '</th>' + cols.map(([, f]) => '<td>' + f(g) + '</td>').join('') + '</tr>';
+  };
+  return '<table class="grid"><thead><tr><th scope="col">' + E(label) + '</th>' + cols.map(([h]) => '<th scope="col">' + h + '</th>').join('') + '</tr></thead><tbody>' +
+    res.groups.map((g) => row(g)).join('') + row(res.total, true) + '</tbody></table>';
+}
+
+function overviewHtml(rows, res, estimated) {
+  const t = res.total, E = (x) => String(x).replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+  const sg = (x) => (x > 0 ? '+' : '') + x;
+  const u = (v, why) => (v === null ? '<span class="muted" title="' + E(why) + '">unknown</span>' : v);
+  const p = (v) => u(v === null ? null : v + '%', 'no hands with this information');
+  const sessions = new Set(rows.map((r) => r.session || 'unknown')).size;
+  const list = [
+    ['Hands', t.hands], ['Hands with a result', t.counted], ['Hands won', t.counted ? t.won + ' (' + Math.round((100 * t.won) / t.counted) + '%)' : u(null, 'no hand with a result')],
+    ['Sessions', sessions], ['VPIP', p(t.vpipPct)], ['PFR', p(t.pfrPct)], ['3-bet', p(t.threeBetPct)],
+    ['Profit (BB)', u(t.profitBB === null ? null : sg(t.profitBB), 'needs big blinds (the "1 BB =" setting) and a hand with a result')],
+    ['Profit (chips)', u(t.profitChips === null ? null : sg(t.profitChips), 'needs the "1 BB =" setting on a big-blind log, or a chips log')],
+    ['bb/100', u(t.bb100 === null ? null : sg(t.bb100), 'needs big blinds and a hand with a result')],
+    ['Estimated results', t.estimated + (estimated ? ' (included)' : ' (left out)')],
+    ['Needs check', t.needsCheck ? '<span class="warn" title="the stack change and the chips put in disagree: left out, see the hand list">' + t.needsCheck + ' hand(s)</span>' : 0],
+  ];
+  return '<dl class="kv">' + list.map(([k, v]) => '<div><dt>' + k + '</dt><dd>' + v + '</dd></div>').join('') + '</dl>';
+}
+
+function chartSvg(points, unit) {
+  if (!points.length) return '<p class="muted">No hand with a result in this selection: nothing to plot.</p>';
+  const W = 640, H = 240, L = 44, R = 12, T = 12, B = 28;
+  const ys = points.map((q) => q.cum).concat(0), lo = Math.min(...ys), hi = Math.max(...ys), span = hi - lo || 1;
+  const X = (n) => L + ((W - L - R) * (points.length > 1 ? n - 1 : 0.5)) / Math.max(points.length - 1, 1);
+  const Y = (v) => T + ((H - T - B) * (hi - v)) / span;
+  const line = points.map((q, i) => (i ? 'L' : 'M') + X(q.n).toFixed(1) + ' ' + Y(q.cum).toFixed(1)).join('');
+  const area = line + 'L' + X(points[points.length - 1].n).toFixed(1) + ' ' + Y(0).toFixed(1) + 'L' + X(1).toFixed(1) + ' ' + Y(0).toFixed(1) + 'Z';
+  const y0 = Y(0).toFixed(1), tick = (v) => '<text x="' + (L - 6) + '" y="' + (Y(v) + 4).toFixed(1) + '" text-anchor="end">' + +v.toFixed(1) + '</text>';
+  return '<svg class="chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Cumulative profit in ' + unit + ' against hands played, ending at ' + points[points.length - 1].cum + '" data-pts="' + points.map((q) => q.cum).join(',') + '">' +
+    '<defs><clipPath id="cu"><rect x="0" y="0" width="' + W + '" height="' + y0 + '"/></clipPath><clipPath id="cd"><rect x="0" y="' + y0 + '" width="' + W + '" height="' + H + '"/></clipPath></defs>' +
+    '<path d="' + area + '" fill="var(--good)" fill-opacity=".16" clip-path="url(#cu)"/><path d="' + area + '" fill="var(--bad)" fill-opacity=".16" clip-path="url(#cd)"/>' +
+    '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y0 + '" y2="' + y0 + '" stroke="var(--dim)" stroke-dasharray="4 4"/>' + tick(hi) + tick(lo) + (lo < 0 && hi > 0 ? tick(0) : '') +
+    '<path d="' + line + '" fill="none" stroke="var(--text)" stroke-width="2" stroke-linejoin="round"/>' +
+    '<text x="' + L + '" y="' + (H - 8) + '">hand 1</text><text x="' + (W - R) + '" y="' + (H - 8) + '" text-anchor="end">' + points.length + ' hands with a result</text>' +
+    '<line class="cursor" y1="' + T + '" y2="' + (H - B) + '" stroke="var(--dim)" visibility="hidden"/></svg>';
+}
+
+const ICONS = {
+  overview: '<rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/>',
+  positions: '<path d="M3 3v18h18"/><path d="M7 16v-5M12 16V7M17 16v-3"/>',
+  opponents: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+  hands: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+};
+const rail = ([id, label]) => `<a href="#${id}" aria-label="${label}" title="${label}"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[id]}</svg><span>${label}</span></a>`;
+
+const CSS = `
+:root{color-scheme:dark;--bg:#070708;--card:#0f0f12;--line:#26262c;--text:#f5f5f7;--dim:#9a9aa6;--good:#5be3a0;--bad:#ff8a8a;--warn:#fbbf24;--field:#0a0a0c;--sheet:#15151a;--win:var(--good);--loss:var(--bad);--muted:var(--dim)}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 'Fira Sans',system-ui,sans-serif;padding:16px 16px 16px 92px}
+h1{font-size:20px;margin:0 0 2px}h2{font-size:15px;margin:0 0 12px}h3{overflow-wrap:anywhere}
+.num,td,.kv dd,svg text{font-family:'Fira Code',ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.rail{position:fixed;left:12px;top:12px;bottom:12px;width:64px;background:var(--card);border:1px solid var(--line);border-radius:32px;display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 0}
+.rail a{width:44px;height:44px;display:grid;place-items:center;border-radius:22px;color:var(--dim);text-decoration:none}
+.rail a:hover{background:var(--sheet);color:var(--text)}.rail a span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+:focus-visible{outline:2px solid var(--warn);outline-offset:2px}
+.layout{display:grid;grid-template-columns:260px minmax(0,1fr);gap:16px;margin-top:14px;align-items:start}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px;min-width:0}
+.fpanel{position:sticky;top:12px}.fpanel summary{font-weight:600;cursor:pointer;min-height:44px;display:flex;align-items:center}
+label{display:block;margin:10px 0 0;color:var(--dim);font-size:12px}
+input,select,textarea,button{font:inherit;color:var(--text);background:var(--field);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:44px}
+label input,label select{display:block;width:100%;margin-top:4px}label.check{display:flex;gap:8px;align-items:center;color:var(--text)}label.check input{width:20px;min-height:20px;margin:0}
+textarea{width:100%}form input{width:6em}fieldset{margin:8px 0;border:1px solid var(--line);border-radius:8px}summary{cursor:pointer}
+button{cursor:pointer}button:hover{background:var(--sheet)}.fpanel button{width:100%;margin-top:14px}
+.kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:0 24px;margin:0}.kv div{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);padding:8px 0}.kv dt{color:var(--dim)}.kv dd{margin:0;text-align:right}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin:0 8px 10px 0}.seg button{border:0;border-radius:0;background:transparent;color:var(--dim);padding:0 14px}.seg button[aria-pressed=true]{background:var(--sheet);color:var(--text);box-shadow:inset 0 -2px var(--text)}.seg button:disabled{opacity:.5;cursor:not-allowed}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid var(--line);padding:8px;text-align:left;vertical-align:top}th{color:var(--dim);font-weight:500}
+.grid td,.grid thead th:not(:first-child){text-align:right;white-space:nowrap}.grid tbody th{color:var(--text);font-weight:600}.grid tr.up{background:rgba(91,227,160,.08)}.grid tr.down{background:rgba(255,138,138,.08)}.grid tr.total{font-weight:700;border-top:2px solid var(--line)}.grid tr.empty{color:var(--dim)}
+.muted{color:var(--dim)}.win{color:var(--good)}.loss{color:var(--bad)}.warn{color:var(--warn)}.m{font-size:11px}
+.chart{width:100%;height:auto;max-height:280px}.chart text{fill:var(--dim);font-size:11px}
+.card.hand{display:inline-block;background:var(--sheet);border-radius:4px;padding:0 4px;margin-right:2px;font-weight:600}.card.hand.red{color:var(--bad)}
+span.card{display:inline-block;background:var(--sheet);border-radius:4px;padding:0 4px;margin-right:2px;font-weight:600;border:0;margin-bottom:0;min-width:0}span.card.red{color:var(--bad)}span.card.unread{color:var(--warn)}
+.diff{color:var(--warn)}.filters button{margin-right:6px;min-height:36px;border-radius:18px;padding:0 12px}.filters button.on{border-color:var(--text)}tr.hl{outline:2px solid var(--warn)}
+code{overflow-wrap:anywhere}a{color:var(--text)}
+@media (max-width:900px){.layout{grid-template-columns:1fr}.fpanel{position:static}}
+@media (max-width:767px){body{padding:12px 12px 88px}.rail{top:auto;left:8px;right:8px;bottom:8px;width:auto;height:60px;flex-direction:row;justify-content:space-around;border-radius:30px;z-index:5}}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important;animation:none!important}}
+`;
+
+const PAGE_JS = `
+const rows = JSON.parse(document.getElementById('rows').textContent);
+const S = {by: 'position', adv: false, est: false, from: '', to: '', size: '', stake: ''};
+const LABEL = {position: 'Position', session: 'Session', date: 'Date'};
+const $ = (id) => document.getElementById(id);
+function paint() {
+  const sel = filterRows(rows, S), res = groupRows(sel, S.by, {estimated: S.est});
+  $('overview').innerHTML = overviewHtml(sel, res, S.est);
+  $('grouped').innerHTML = tableHtml(res, S.by, S.adv, LABEL[S.by]);
+  $('chart').innerHTML = chartSvg(cumulative(sel, {estimated: S.est}), res.total.unit === 'BB' ? 'BB' : res.total.unit === 'mixed' ? 'mixed units' : 'chips');
+  document.querySelectorAll('[data-by]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.by === S.by));
+  document.querySelectorAll('[data-adv]').forEach((b) => b.setAttribute('aria-pressed', (b.dataset.adv === '1') === S.adv));
+  const svg = $('chart').querySelector('svg');
+  if (svg) svg.onpointermove = (e) => {
+    const pts = svg.dataset.pts.split(','), box = svg.getBoundingClientRect();
+    const i = Math.max(0, Math.min(pts.length - 1, Math.round(((e.clientX - box.left) / box.width * 640 - 44) / 584 * (pts.length - 1))));
+    $('readout').textContent = 'Hand ' + (i + 1) + ' with a result: cumulative ' + (pts[i] > 0 ? '+' : '') + pts[i];
+  };
+}
+document.querySelectorAll('[data-by]').forEach((b) => b.onclick = () => { S.by = b.dataset.by; paint(); });
+document.querySelectorAll('[data-adv]').forEach((b) => b.onclick = () => { S.adv = b.dataset.adv === '1'; paint(); });
+for (const k of ['from', 'to', 'size', 'stake']) $('f-' + k).onchange = (e) => { S[k] = e.target.value; paint(); };
+$('f-est').onchange = (e) => { S.est = e.target.checked; paint(); };
+$('f-clear').onclick = () => { Object.assign(S, {from: '', to: '', size: '', stake: '', est: false}); document.querySelectorAll('.fpanel input,.fpanel select').forEach((x) => { x.checked = false; x.value = ''; }); paint(); };
+if (innerWidth < 768) $('fpanel').open = false;
+`;
+
 function htmlReport(review, file) {
   const s = review.summary, u = esc(s.unit);
-  const pos = Object.entries(s.byPosition).sort((a, b) => b[1].hands - a[1].hands)
-    .map(([k, p]) => `<tr><td>${esc(k)}</td><td>${p.hands}</td><td>${p.vpipPct ?? ''}%</td><td>${p.pfrPct ?? ''}%</td><td class="${p.net > 0 ? 'win' : p.net < 0 ? 'loss' : ''}">${signed(p.net)}</td></tr>`).join('');
+  const slim = review.hands.map(slimRow);
+  const sizes = [...new Set(slim.map((r) => r.players).filter(Boolean))].sort((a, b) => a - b);
+  const stakes = [...new Set(slim.map((r) => r.bb).filter(Boolean))].sort((a, b) => a - b);
+  const res = groupRows(slim, 'position', {});
   const handRef = (r) => `<a href="#" data-goto="${r.n}">#${r.n}</a> ${cardsHtml(pairs(r.hole))}`;
+  const json = JSON.stringify(slim).replace(/</g, '\\u003c');
+  const fns = [filterRows, groupRows, cumulative, tableHtml, overviewHtml, chartSvg].map(String).join('\n');
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Session review ${esc(date(s.start))}</title>
-<style>
-form input{width:6em}textarea{width:100%}summary{cursor:pointer}fieldset{margin:8px 0}h3{overflow-wrap:anywhere}
-:root{color-scheme:light dark;--bg:#fff;--fg:#1d1d1f;--muted:#6e6e73;--line:#e5e5ea;--win:#1a7f37;--loss:#c62828;--warn:#b26a00;--card:#f5f5f7}
-@media (prefers-color-scheme:dark){:root{--bg:#1c1c1e;--fg:#f2f2f7;--muted:#9a9aa0;--line:#38383a;--win:#4ac26b;--loss:#ff6b6b;--warn:#ffb340;--card:#2c2c2e}}
-body{font:14px/1.45 -apple-system,system-ui,sans-serif;background:var(--bg);color:var(--fg);margin:0;padding:20px;max-width:1100px}
-h1{font-size:20px;margin:0 0 4px}h2{font-size:16px;margin:24px 0 8px}
-.muted{color:var(--muted)}.win{color:var(--win)}.loss{color:var(--loss)}.warn{color:var(--warn);font-size:12px}
-.tiles{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0}.tile{background:var(--card);border-radius:10px;padding:10px 14px;min-width:120px}
-.tile b{display:block;font-size:22px}
-table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
-.card{display:inline-block;background:var(--card);border-radius:4px;padding:0 4px;margin-right:2px;font-weight:600}.card.red{color:var(--loss)}.card.unread{color:var(--warn)}
-.diff{color:var(--warn)}.filters button{margin-right:6px;padding:4px 10px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer}
-.filters button.on{border-color:var(--fg)}tr.hl{outline:2px solid var(--warn)}
-</style></head><body>
+<style>${CSS}</style></head><body>
+<nav class="rail" aria-label="Report sections">${[['overview', 'Overview'], ['positions', 'Positions'], ['opponents', 'Opponents'], ['hands', 'Hands']].map(rail).join('')}</nav>
+<main>
 <h1>Session review</h1>
 <div class="muted">${esc(date(s.start))} to ${esc(time(s.end))} · ${esc(file)}</div>
 ${review.reminders?.length ? '<h2>Verification reminders</h2>' + listItems(review.reminders, p => (p.fresh ? '<strong>New</strong> ' : '') + esc(p.id) + ' · ' + p.reason + ' · ' + p.hands + ' completed hands') : ''}
-<div class="tiles">
-  <div class="tile"><span class="muted">Net</span><b class="${s.net > 0 ? 'win' : s.net < 0 ? 'loss' : ''}">${signed(s.net)} ${u}</b></div>
-  <div class="tile"><span class="muted">bb/100</span><b>${s.bb100 === null ? 'n/a' : signed(s.bb100)}</b></div>
-  <div class="tile"><span class="muted">Hands</span><b>${s.hands}</b><span class="muted">${s.counted} with result</span></div>
-  <div class="tile"><span class="muted">VPIP / PFR</span><b>${s.vpipPct ?? 'n/a'}% / ${s.pfrPct ?? 'n/a'}%</b></div>
-  <div class="tile"><span class="muted">Won / lost</span><b>${s.won} / ${s.lost}</b></div>
-</div>
+<div class="layout">
+<details class="card fpanel" id="fpanel" open><summary>Filters</summary>
+  <label>Player<select disabled aria-label="Player"><option>Hero</option></select></label>
+  <label>From<input type="date" id="f-from"></label><label>To<input type="date" id="f-to"></label>
+  <label>Table size<select id="f-size"><option value="">All</option>${sizes.map((n) => `<option value="${n}">${n} players</option>`).join('')}</select></label>
+  <label>Stake (big blind)<select id="f-stake" ${stakes.length ? '' : 'disabled title="not recorded in this log"'}><option value="">${stakes.length ? 'All' : 'not recorded'}</option>${stakes.map((n) => `<option value="${n}">${n} chips</option>`).join('')}</select></label>
+  <label class="check"><input type="checkbox" id="f-est"> Include estimated results</label>
+  <button type="button" id="f-clear">Clear filters</button>
+</details>
+<div>
+<section class="card" id="overview-card" aria-labelledby="t-ov"><h2 id="t-ov">Overview</h2><div id="overview">${overviewHtml(slim, res, false)}</div>
 ${s.incomplete ? `<p class="warn">${s.incomplete} hand(s) have board cards that were never read; they show as ?? and are marked incomplete.</p>` : ''}
-${s.bb100 === null && s.counted ? '<p class="warn">Results are not in big blinds (chips table without the "1 BB =" setting), so bb/100 is not shown.</p>' : ''}
-<p>Hero walks excluded: ${s.walks} · unknown: ${s.unknown}</p>
-<h2>By position</h2>
-<table><tr><th>Position</th><th>Hands</th><th>VPIP</th><th>PFR</th><th>Net ${u}</th></tr>${pos}</table>
+<p class="muted">Walks excluded from VPIP and PFR. A figure that cannot be told from the log shows unknown, never 0. Results marked * are estimated from the last stack seen.</p></section>
+<section class="card" aria-labelledby="t-ch"><h2 id="t-ch">Cumulative profit vs hands</h2>
+<p id="readout" class="muted" aria-live="polite">Hover or move across the chart to read a hand.</p>
+<div id="chart">${chartSvg(cumulative(slim), s.unit === 'BB' ? 'BB' : 'chips')}</div>
+<details><summary>Values as a table</summary><div class="scroll"><table><tr><th>Hand with a result</th><th>Cumulative</th></tr>${cumulative(slim).map((q) => `<tr><td>${q.n}</td><td>${signed(q.cum)}</td></tr>`).join('')}</table></div></details></section>
+<section class="card" id="positions" aria-labelledby="t-gr"><h2 id="t-gr">Results</h2>
+<div class="seg" role="group" aria-label="Group by"><button type="button" data-by="position" aria-pressed="true">By Position</button><button type="button" data-by="session" aria-pressed="false">By Session</button><button type="button" data-by="date" aria-pressed="false">By Date</button><button type="button" disabled title="needs a table id, which the log does not record">By Table</button></div>
+<div class="seg" role="group" aria-label="Columns"><button type="button" data-adv="0" aria-pressed="true">Basic</button><button type="button" data-adv="1" aria-pressed="false">Advanced</button></div>
+<div class="scroll" id="grouped">${tableHtml(res, 'position', false, 'Position')}</div>
+<p class="muted">MP = HJ and LJ, EP = UTG and earlier. Rows are tinted only from 20 hands with a result. All-in-adjusted results and opponent win rates are not recorded.</p></section>
+</div></div>
 <h2>Biggest losses</h2>${listItems(s.biggestLosses, (r) => `${handRef(r)} <span class="loss">${signed(r.net)}</span>`)}
 <h2>Biggest wins</h2>${listItems(s.biggestWins, (r) => `${handRef(r)} <span class="win">${signed(r.net)}</span>`)}
 <h2>Lost at showdown</h2>${listItems(s.showdownLosses, (r) => `${handRef(r)} lost to ${r.shown.map((o) => cardsHtml(pairs(o.cards))).join(' / ')} on ${cardsHtml(r.board)} <span class="loss">${signed(r.net)}</span>`)}
 <h2>Played differently from the advice</h2>${listItems(s.differs, (r) => `${handRef(r)} ${r.streets.filter((x) => x.differs).map((x) => `${esc(x.street)}: you ${esc(x.did.toLowerCase())}, advice ${esc(x.headline || x.advised)}`).join('; ')} <span class="${r.net > 0 ? 'win' : r.net < 0 ? 'loss' : 'muted'}">${signed(r.net)}</span>`)}
-${opponentSection(review)}
-<h2>All hands</h2>
+<div id="opponents">${opponentSection(review)}</div>
+<h2 id="hands">All hands</h2>
 <div class="filters"><button class="on" data-f="">All</button><button data-f="lost">Lost</button><button data-f="differs">Differs from advice</button><button data-f="showdown">Showdown</button><button data-f="incomplete">Incomplete</button></div>
-<table id="hands"><tr><th>#</th><th>Pos</th><th>Hand</th><th>Board</th><th>Net ${u}</th><th>Streets</th></tr>
+<div class="scroll"><table id="hands-table"><tr><th>#</th><th>Pos</th><th>Hand</th><th>Board</th><th>Net ${u}</th><th>Streets</th></tr>
 ${review.hands.map(handRow).join('\n')}
-</table>
-<p class="muted">What you did is worked out from the chips seen in front of you, so a quick call can be missed (shown as "not seen"). * = result from the last stack seen in the hand. Advice is what the overlay showed on your turn.</p>
+</table></div>
+<p class="muted">What you did is worked out from the chips seen in front of you, so a quick call can be missed (shown as "not seen"). Result method: exact = stack read after the payout settled; stack-delta = next hand's starting stack; action-based = folded, minus the chips put in; * estimated = last stack seen. Advice is what the overlay showed on your turn.</p>
+</main>
+<script type="application/json" id="rows">${json}</script>
 <script>
+${fns}
+${PAGE_JS}
 document.querySelectorAll('form[data-base]').forEach(form => form.onsubmit = e => {
   e.preventDefault();
   const data = new FormData(form);
@@ -165,11 +314,11 @@ document.querySelectorAll('form[data-base]').forEach(form => form.onsubmit = e =
 });
 document.querySelectorAll('.filters button').forEach((b) => b.onclick = () => {
   document.querySelectorAll('.filters button').forEach((x) => x.classList.toggle('on', x === b));
-  document.querySelectorAll('#hands tr[data-tags]').forEach((tr) => { tr.style.display = !b.dataset.f || tr.dataset.tags.split(' ').includes(b.dataset.f) ? '' : 'none'; });
+  document.querySelectorAll('#hands-table tr[data-tags]').forEach((tr) => { tr.style.display = !b.dataset.f || tr.dataset.tags.split(' ').includes(b.dataset.f) ? '' : 'none'; });
 });
 document.querySelectorAll('[data-goto]').forEach((a) => a.onclick = (e) => {
   e.preventDefault();
-  const tr = document.querySelectorAll('#hands tr[data-tags]')[a.dataset.goto - 1];
+  const tr = document.querySelectorAll('#hands-table tr[data-tags]')[a.dataset.goto - 1];
   if (!tr) return;
   document.querySelectorAll('tr.hl').forEach((x) => x.classList.remove('hl'));
   tr.style.display = ''; tr.classList.add('hl'); tr.scrollIntoView({block: 'center'});
@@ -179,4 +328,4 @@ document.querySelectorAll('[data-goto]').forEach((a) => a.onclick = (e) => {
 `;
 }
 
-module.exports = {textSummary, htmlReport};
+module.exports = {textSummary, htmlReport, tableHtml};
