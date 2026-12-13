@@ -44,3 +44,18 @@ for (const [name, file] of Object.entries(PAGES)) {
     assert.match(html, /localStorage\.setItem\(K,t\)/);
   });
 }
+
+test('table advisor: sheets sit above the rail and bet-size chips keep 54px targets (regressions)', () => {
+  const css = fs.readFileSync(PAGES['table advisor'], 'utf8').match(/<style>([\s\S]*?)<\/style>/)[1];
+  const z = (sel) => Number([...css.matchAll(new RegExp(`${sel.replace(/\./g, '\\.')}\\{[^}]*z-index:(\\d+)`, 'g'))].pop()[1]);
+  assert.ok(z('.sheet') > z('.rail'), 'a sheet (card picker, bet sheet, keypad) must not sit under the rail');
+  const minHeights = [...css.matchAll(/\.chips button\{[^}]*?min-height:(\d+)px/g)].map((m) => Number(m[1]));
+  assert.ok(minHeights.length && minHeights[minHeights.length - 1] >= 54, `last .chips button min-height wins: ${minHeights}`);
+});
+
+test('mirror advisor: Live equity says every opponent shares one range and it is not the per-player range', () => {
+  const html = fs.readFileSync(PAGES['mirror advisor'], 'utf8');
+  assert.match(html, /same assumed range, the top \$\{l\.rangePct\}% of hands, from the shared table profile/);
+  assert.match(html, /not the per-player range shown above/);
+  assert.match(html, /not these individual ranges/);
+});
