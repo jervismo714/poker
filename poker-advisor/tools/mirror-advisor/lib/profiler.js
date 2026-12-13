@@ -104,6 +104,15 @@ class OpponentProfiler {
     return dropped;
   }
 
+  /** Typed-in VPIP/PFR percent for the seat (null clears one); advice and the overlay use it over the counted figure. */
+  setOverride(x, y, {vpip = null, pfr = null}) {
+    const ok = (v) => v === null || (Number.isFinite(v) && v >= 0 && v <= 100);
+    if (!ok(vpip) || !ok(pfr)) throw new Error('VPIP and PFR must be 0 to 100');
+    const seat = this.seatAt(x, y);
+    seat.override = vpip === null && pfr === null ? null : {vpip, pfr};
+    this.save();
+  }
+
   setNickname(x, y, name) {
     const seat = this.seatAt(x, y);
     seat.nickname = name ? String(name).trim().slice(0, 24) || null : null;
@@ -239,8 +248,8 @@ class OpponentProfiler {
   stats(seat) {
     const pct = (n, d) => (d ? Math.round((100 * n) / d) : null);
     return {
-      id: seat.id, nickname: seat.nickname, name: seat.nickname || seat.text || null, text: seat.text, named: Boolean(seat.sig), hands: seat.hands, reliable: seat.hands >= this.minHands,
-      vpip: pct(seat.vpip, seat.hands), pfr: pct(seat.pfr, seat.hands), threeBet: pct(seat.threeBet, seat.threeBetOpp),
+      id: seat.id, nickname: seat.nickname, name: seat.nickname || seat.text || null, text: seat.text, named: Boolean(seat.sig), hands: seat.hands, reliable: seat.hands >= this.minHands || Boolean(seat.override),
+      vpip: seat.override?.vpip ?? pct(seat.vpip, seat.hands), pfr: seat.override?.pfr ?? pct(seat.pfr, seat.hands), edited: Boolean(seat.override), threeBet: pct(seat.threeBet, seat.threeBetOpp),
       cbet: pct(seat.cbet, seat.cbetOpp), af: seat.calls ? +(seat.aggr / seat.calls).toFixed(1) : seat.aggr ? null : 0,
       raw: {vpip: seat.vpip, pfr: seat.pfr, threeBet: seat.threeBet, threeBetOpp: seat.threeBetOpp, aggr: seat.aggr, calls: seat.calls},
       shown: seat.shown.length, showdown: showdownSummary(seat.shown),

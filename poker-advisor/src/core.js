@@ -296,7 +296,7 @@
   const profileName = (profile) => (profile && typeof profile === 'object' ? profile.name || 'custom' : profile);
 
   // Open-raise percent by number of players still to act behind you (SB = 1, BTN = 2).
-  const OPEN_PCT = { 1: 40, 2: 45, 3: 30, 4: 22, 5: 18, 6: 15, 7: 13, 8: 12 };
+  const OPEN_PCT = { 1: 40, 2: 40, 3: 30, 4: 22, 5: 18, 6: 15, 7: 13, 8: 12 };
   const HEADS_UP_OPEN_PCT = 75;
   const OPEN_BB = 3; // every first-in raise opens to 3bb plus 1bb per limper, from any seat and stack (the engine's tree opens the same)
 

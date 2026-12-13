@@ -90,10 +90,18 @@
   #primary .bar { height: 8px; border-radius: 999px; background: #0e1a15; border: 1px solid var(--line); overflow: hidden; } #primary .bar i { display: block; height: 100%; background: var(--dim); } #primary .opt.pick .bar i { background: var(--accent); }
   #primary .opt span { text-align: right; }
   #primary .note { display: block; margin-top: 8px; color: var(--dim); font-size: 13px; font-weight: 400; letter-spacing: 0; }
-  @media (min-width: 760px) { #layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 18px; align-items: start; } #rules { margin-top: 12px; position: sticky; top: 14px; } }
+  #tabs { display: flex; gap: 8px; margin: 8px 0; }
+  #tabs button { flex: 1; min-height: 44px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); color: var(--dim); font: inherit; font-weight: 700; cursor: pointer; }
+  #tabs button[aria-selected="true"] { color: var(--text); border-color: var(--accent); }
+  #tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  #review table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 14px; margin: 8px 0 14px; }
+  #review th, #review td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--line); } #review td:last-child, #review th:last-child { text-align: right; }
+  #review h3 { margin: 14px 0 0; font-size: 15px; } #review .net { font-size: 34px; font-weight: 800; } #review .neg { color: var(--bad); } #review .pos { color: var(--good); }
+  .prof .stat { width: 3.6em; }
 </style></head><body>
 <div id="banner" role="alert" hidden></div>
-<div id="layout"><main id="main">
+<nav id="tabs" role="tablist" aria-label="View"><button type="button" role="tab" id="tabLive" aria-selected="true" aria-controls="liveView">Live</button><button type="button" role="tab" id="tabReview" aria-selected="false" aria-controls="reviewView">Review</button></nav>
+<div id="liveView"><div id="layout"><main id="main">
 <div id="cards" class="muted">—</div>
 <div id="turn">YOUR TURN</div>
 <div id="picker" role="dialog" aria-modal="true" aria-label="Pick a card"><div class="box"><div id="pickTitle" class="muted"></div><div class="grid" id="pickGrid"></div><div class="bar"><button type="button" id="pickUse">Use what was read</button><button type="button" id="pickCancel">Cancel</button></div></div></div>
@@ -111,9 +119,9 @@
   <label id="posLabel">You are <select id="position"></select></label>
   <label title="Only for tables that show chips instead of BB">1 BB = <input id="bb" type="number" min="1" step="any" placeholder="chips" style="width:4.5em"></label>
   <label>Opponents <select id="profile"><option>normal</option><option>tight</option><option>loose</option></select></label>
-</div>
-</main>
-<aside id="rules" hidden><h2>Rules + EV</h2><div class="sub">for reference</div><div id="rulesAction"></div><ul id="why"></ul><div id="ev"></div><div id="sizes"></div></aside></div>
+<aside id="rules" hidden><h2>Rules + EV</h2><div class="sub">the rules and the numbers behind the advice</div><div id="rulesAction"></div><ul id="why"></ul><div id="ev"></div><div id="sizes"></div></aside>
+</main></div></div>
+<section id="reviewView" hidden aria-labelledby="tabReview"><div id="review" aria-live="polite">Loading…</div></section>
 <div id="stale">Lost the helper connection. Is it still running?</div>
 <script>
 const $ = (id) => document.getElementById(id);
@@ -265,7 +273,7 @@ function profilingHtml(list, tracking) {
     const used = p.reliable ? ' used' : '';
     const show = p.showdown ? `<small>Showed ${p.showdown.n}: ${text(p.showdown.hands.join(', '))} (average hand in the top ${p.showdown.avgPct}%)</small>` : '';
     return `<div class="prof${used}"><span>${who(p)} <input data-nick="${p.n}" value="${text(p.nickname || '')}" placeholder="name" aria-label="Name for player ${p.n}"></span>` +
-      `<span>${p.hands} hands \u00b7 VPIP ${stat(p.vpip)} \u00b7 PFR ${stat(p.pfr)} \u00b7 3-bet ${stat(p.threeBet)} \u00b7 c-bet ${stat(p.cbet)} \u00b7 aggression ${stat(p.af, '')}</span>` +
+      `<span>${p.hands} hands \u00b7 <label>VPIP <input class="stat" type="number" min="0" max="100" data-stat="vpip" data-n="${p.n}" value="${p.vpip ?? ''}" aria-label="VPIP percent for player ${p.n}">%</label> \u00b7 <label>PFR <input class="stat" type="number" min="0" max="100" data-stat="pfr" data-n="${p.n}" value="${p.pfr ?? ''}" aria-label="PFR percent for player ${p.n}">%</label>${p.edited ? ' (edited)' : ''} \u00b7 3-bet ${stat(p.threeBet)} \u00b7 c-bet ${stat(p.cbet)} \u00b7 aggression ${stat(p.af, '')}</span>` +
       `<small>${p.reliable ? 'Advice uses this read.' : `Not used yet: advice waits for 20 hands (${p.hands} so far).`}</small>${show}</div>`;
   });
   if (!tracking) return '';
@@ -283,6 +291,27 @@ function oppsHtml(list) {
 $('opps').onchange = (e) => { if (e.target.dataset.n && e.target.value) fetch('/seat', {method: 'POST', body: JSON.stringify({n: +e.target.dataset.n, action: e.target.value})}); };
 $('profiling').onclick = (e) => { if (e.target.id === 'wipe') fetch('/wipe', {method: 'POST', body: '{}'}); };
 $('profiling').onchange = (e) => { if (e.target.dataset.nick) fetch('/nickname', {method: 'POST', body: JSON.stringify({n: +e.target.dataset.nick, name: e.target.value})}); };
+$('profiling').addEventListener('change', (e) => {
+  const d = e.target.dataset; if (!d.stat) return;
+  const row = e.target.closest('.prof'), val = (k) => { const v = row.querySelector(`[data-stat=${k}]`).value; return v === '' ? null : +v; };
+  fetch('/stats', {method: 'POST', body: JSON.stringify({n: +d.n, vpip: val('vpip'), pfr: val('pfr')})});
+});
+const fmt = (v) => (v > 0 ? '+' : '') + v;
+const cls = (v) => (v > 0 ? 'pos' : v < 0 ? 'neg' : '');
+const hands = (rows) => `<table><tr><th>Hand</th><th>Position</th><th>Reached</th><th>Net</th></tr>${rows.map((r) => `<tr><td>${text(r.hole)}</td><td>${text(r.position || '?')}</td><td>${text(r.reached)}</td><td class="${cls(r.net)}">${r.net === null ? '\u2013' : fmt(r.net)}</td></tr>`).join('')}</table>`;
+async function loadReview() {
+  const {summary: s, recent} = await (await fetch('/review')).json();
+  const pos = Object.entries(s.byPosition).map(([k, p]) => `<tr><td>${text(k)}</td><td>${p.hands}</td><td class="${cls(p.net)}">${fmt(p.net)}</td></tr>`).join('');
+  $('review').innerHTML = s.hands ? `<div class="net ${cls(s.net)}">${fmt(s.net)} ${text(s.unit)}</div><p class="muted">${s.hands} hands (${s.counted} with a result) \u00b7 won ${s.won}, lost ${s.lost}${s.bb100 === null ? '' : ` \u00b7 ${fmt(s.bb100)} bb/100`} \u00b7 VPIP ${s.vpipPct ?? '\u2013'}% \u00b7 PFR ${s.pfrPct ?? '\u2013'}%</p>` +
+    `<h3>Where the money went</h3>${hands(s.biggestLosses)}<h3>Best hands</h3>${hands(s.biggestWins)}<h3>By position</h3><table><tr><th>Position</th><th>Hands</th><th>Net</th></tr>${pos}</table><h3>Latest hands</h3>${hands(recent)}` : '<p class="muted">No finished hands yet.</p>';
+}
+function showTab(name) {
+  const live = name === 'live';
+  $('liveView').hidden = !live; $('reviewView').hidden = live;
+  $('tabLive').setAttribute('aria-selected', live); $('tabReview').setAttribute('aria-selected', !live);
+  if (!live) loadReview().catch(() => { $('review').textContent = 'Could not load the review.'; });
+}
+$('tabLive').onclick = () => showTab('live'); $('tabReview').onclick = () => showTab('review');
 $('ev').onclick = (e) => { const b = e.target.closest('.ev'); if (b) b.setAttribute('aria-expanded', b.getAttribute('aria-expanded') !== 'true'); };
 setInterval(() => { // frames stopped arriving: the mirror is frozen, the phone locked or the window hidden
   const age = frameAt ? (Date.now() - skew - frameAt) / 1000 : 0;

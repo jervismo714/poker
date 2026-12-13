@@ -1,0 +1,47 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const http = require('http');
+const C = require('../src/core.js');
+const {OpponentProfiler} = require('../tools/mirror-advisor/lib/profiler.js');
+const {startServer} = require('../tools/mirror-advisor/lib/server.js');
+
+test('button opens a narrower range than the old 45%', () => assert.strictEqual(C.OPEN_PCT[2], 40));
+
+test('a typed VPIP/PFR overrides the counted one, is trusted at once, and can be cleared', () => {
+  const p = new OpponentProfiler();
+  p.setOverride(0.5, 0.5, {vpip: 30, pfr: null});
+  let [st] = p.statsAt([{x: 0.5, y: 0.5}]);
+  assert.deepStrictEqual([st.vpip, st.pfr, st.edited, st.reliable], [30, null, true, true]);
+  p.setOverride(0.5, 0.5, {});
+  [st] = p.statsAt([{x: 0.5, y: 0.5}]);
+  assert.deepStrictEqual([st.edited, st.reliable], [false, false]);
+  assert.throws(() => p.setOverride(0.5, 0.5, {vpip: 140}));
+});
+
+test('GET /review summarises the session log', async () => {
+  const port = 40000 + Math.floor(Math.random() * 20000);
+  const hand = {v: 1, uid: 'a1', hand: 1, t0: 1000, t1: 2000, hole: {card: 'AsKd'}, board: [], boardSeen: 0, street: 0, streets: [{observed: true, bet: 0, raised: false, faced: 0, advice: null}],
+    unit: 'BB', startStack: 100, lastStack: 97, pot: 3, players: 2, shown: [], opp: [], position: null, complete: true};
+  const next = {...hand, uid: 'a2', hand: 2, t0: 3000, t1: 4000, startStack: 97, lastStack: 97};
+  const text = [hand, next].map((h) => JSON.stringify(h)).join('\n');
+  const {server} = await startServer({state: null, settings: {}}, port, () => text);
+  const body = await new Promise((ok) => http.get({port, path: '/review', headers: {host: `127.0.0.1:${port}`}}, (r) => { let d = ''; r.on('data', (c) => (d += c)); r.on('end', () => ok(d)); }));
+  server.close();
+  const out = JSON.parse(body);
+  assert.strictEqual(out.summary.hands, 2);
+  assert.strictEqual(out.summary.net, -3);
+  assert.strictEqual(out.recent.length, 2);
+});
+
+test('showdown cards are recorded even when the seat name was never read', () => {
+  const {HandRecorder} = require('../tools/mirror-advisor/lib/recorder.js');
+  const lines = [];
+  const rec = new HandRecorder({write: (l) => lines.push(l), readReveal: () => 'QhQd'});
+  const c = (s) => ({rank: s[0], suit: s[1]});
+  const frame = (hasCards) => ({tracker: {hands: 1}, state: {}, read: {
+    cards: {hole: [c('As'), c('Kd')], board: ['2d', '9h', '5c', 'Ts', '3s'].map(c)}, amounts: {hero: {value: 100, unit: 'BB'}, pot: {value: 5, unit: 'BB'}},
+    seats: [{hero: true, bet: 0}, {hero: false, hasCards, x: 0.2, y: 0.4, plate: {}}], actions: [null, {action: 'in'}], folded: false}});
+  [frame(true), frame(false), frame(false)].forEach((f) => rec.frame(f, {}));
+  rec.flush(true);
+  assert.deepStrictEqual(JSON.parse(lines[0]).shown.map((s) => s.cards), ['QhQd']);
+});
