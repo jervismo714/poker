@@ -80,7 +80,7 @@
    * White card-width runs on one row in [fromFrac, toFrac) of the height: minN..maxN runs of similar
    * width, each starting within one card width of the previous. Rows through the cards' big centre pips
    * split a card in two, so the run count is chosen by vote: the count most rows agree on wins (ties go
-   * to the fewer runs, then the row with the most white, a row through the corners).
+   * to the fewer runs).
    */
   function findCardRuns(img, fromFrac, toFrac, minN, maxN) {
     const {width: w, height: h, data} = img;
@@ -95,7 +95,10 @@
       const white = runs.reduce((a, r) => a + r.w, 0);
       const slot = byCount.get(runs.length) || {rows: 0, best: [], bestWhite: 0};
       slot.rows++;
-      if (white > slot.bestWhite) { slot.best = runs; slot.bestWhite = white; }
+      // On the board, moving below a centre pip can block cardBox's climb to the top.
+      // Keep the earlier board row if it has at least 95% as much white.
+      const threshold = runs.length >= 3 ? 0.95 : 1;
+      if (white * threshold > slot.bestWhite) { slot.best = runs; slot.bestWhite = white; }
       byCount.set(runs.length, slot);
     }
     const winner = [...byCount.entries()].sort((a, b) => b[1].rows - a[1].rows || a[0] - b[0])[0];

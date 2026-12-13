@@ -13,10 +13,10 @@ different card.** Unknown cards go to the picker; a wrong card silently gives wr
 | 5♣2♠ / Q♣7♣4♠K♦ | "5 board cards", K♦ suit blank | the big ♦ grazed the scan row and split the K in two | join white runs cut by a hairline of ink |
 | Q♠T♦ preflop | "10" rank blank | ClubGG's slanted "10" is unlike every template: best score 0.63 (needed 0.75) although it led the next rank by 0.35 | accept a weaker match that leads by ≥ 0.2, **only on large solid glyphs** (≥ 20 px tall, width ≥ 0.3 × height, ink fill ≥ 25%) |
 | K♠T♣ / 2♦5♥5♣ flop (mirror) | board read as 5 runs, 4 cards unread | rows through the big centre pips split each card in two and the row with the most runs won | pick the run count most rows agree on |
+| `mirror-pokerstars-5c2s-Qc7c4sKd.png` at 75%, `table-board-only.png` at 90%, ClubGG mirror flop at 45% | every board card unread | the whitest row fell below the centre pips, which blocked the climb to the card tops | keep the earlier board row if it has at least 95% as much white as the challenger |
 | (synthetic) clubs | ♣ suit blank | thin club stem came apart from the pip | re-attach small pieces under the pip |
 
-The pattern: every miss was a **typeface or layout the tests had never seen**, and every threshold was
-tuned on one real screenshot.
+Test several scales of each layout. Resizing can change which row wins even when the typeface and layout stay the same.
 
 ### Rank acceptance, and what it was checked against
 
