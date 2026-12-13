@@ -1,32 +1,14 @@
 {
  "host": {
-  "at": 1797161110.6148512,
+  "at": 1797162038.9228613,
   "cores": 2,
   "cpu_percent": 100.0,
   "memory_total_gb": 11.65,
-  "memory_used_gb": 9.65,
+  "memory_used_gb": 9.66,
   "swap_used_gb": 0.0,
-  "uptime_seconds": 383317
+  "uptime_seconds": 384245
  },
  "host_history": [
-  {
-   "at": 1797072341.8888648,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 4.26,
-   "swap_used_gb": 0.0
-  },
-  {
-   "at": 1797072650.7048602,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 4.24,
-   "swap_used_gb": 0.0
-  },
-  {
-   "at": 1797072959.8178632,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 4.25,
-   "swap_used_gb": 0.0
-  },
   {
    "at": 1797073268.5148504,
    "cpu_percent": 100.0,
@@ -1736,6 +1718,24 @@
    "cpu_percent": 100.0,
    "memory_used_gb": 9.65,
    "swap_used_gb": 0.0
+  },
+  {
+   "at": 1797161419.0328484,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 9.67,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1797161729.3766418,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 9.76,
+   "swap_used_gb": 0.0
+  },
+  {
+   "at": 1797162038.9228613,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 9.66,
+   "swap_used_gb": 0.0
   }
  ],
  "now_running": [
@@ -1751,12 +1751,12 @@
   },
   {
    "cores": 2,
-   "cpu_percent": 100,
+   "cpu_percent": 99,
    "detail": {},
    "phase": "Training the 3-player bot against the rules + EV bot, scored every hour",
    "service": "exploit",
    "started_at": 1797110761.560522,
-   "updated_at": 1797161107.7086136
+   "updated_at": 1797162010.3589666
   },
   {
    "cores": 2,
@@ -2269,5 +2269,5 @@
   ],
   "version": 34
  },
- "updated": "2026-12-13T11:25:10+00:00"
+ "updated": "2026-12-13T11:40:38+00:00"
 }
