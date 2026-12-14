@@ -39,6 +39,12 @@ Make the chart on the training machine and copy it next to your logs:
 python -m multiway_cfr.review_chart --champion ~/exploit9/champion.pkl --strategy ~/exploit6/strategy.pkl --label 6人-R1-v1 --out ~/bot-chart-6max.json
 ```
 
+## The bot over every hand, offline
+
+`multiway-cfr/scripts/session-bot.sh USER@HOST` replays every hand in `~/poker-sessions` through the trained 6-max bot on every street and prints three totals over the same hands: what you actually won, what following the advisor would have won, and what the bot would have won. It copies the run's `strategy.pkl` (and once the 3-player champion) from the training machine into `~/poker-bot`, pulls this checkout, writes the hands with `node tools/session-review/export-hands.js` and runs `python -m multiway_cfr.session_bot` (Python 3.10 or newer).
+
+Where the bot or the advisor does what you did, the hand goes on as it really went; where it does something else, the rest is an estimate (a fold is exact; a call or a bet is settled by equity against a range on the real board). A second pair of totals takes your luck out of those hands by estimating your own line the same way, which is the fairer comparison. Hands whose seats could not be placed, older logs without seats, and hands whose result is unknown are left out and counted. Review only, after play.
+
 ## Opponents, offline
 
 Normal review imports the selected log and shows the opponents in it. The observed column uses all logs previously reviewed in the same folder for each matching identity. Review each older log once to include it. Earlier v1 logs without action history still show the hero report. They cannot supply opponent statistics. Replaying a hand with the same UID adds nothing.
