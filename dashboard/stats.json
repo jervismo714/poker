@@ -1,50 +1,14 @@
 {
  "host": {
-  "at": 1797275860.1928546,
+  "at": 1797277538.6568632,
   "cores": 2,
   "cpu_percent": 100.0,
   "memory_total_gb": 11.65,
-  "memory_used_gb": 2.5,
+  "memory_used_gb": 3.19,
   "swap_used_gb": 0.05,
-  "uptime_seconds": 498066
+  "uptime_seconds": 499745
  },
  "host_history": [
-  {
-   "at": 1797187094.5308683,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 6.54,
-   "swap_used_gb": 0.05
-  },
-  {
-   "at": 1797187402.85788,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 6.54,
-   "swap_used_gb": 0.05
-  },
-  {
-   "at": 1797187713.270654,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 6.56,
-   "swap_used_gb": 0.05
-  },
-  {
-   "at": 1797188021.7198646,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 6.56,
-   "swap_used_gb": 0.05
-  },
-  {
-   "at": 1797188332.0585167,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 6.59,
-   "swap_used_gb": 0.05
-  },
-  {
-   "at": 1797188641.934861,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 6.57,
-   "swap_used_gb": 0.05
-  },
   {
    "at": 1797188950.4048665,
    "cpu_percent": 100.0,
@@ -1736,6 +1700,42 @@
    "cpu_percent": 100.0,
    "memory_used_gb": 2.5,
    "swap_used_gb": 0.05
+  },
+  {
+   "at": 1797276170.085879,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 2.56,
+   "swap_used_gb": 0.05
+  },
+  {
+   "at": 1797276479.4321404,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 2.61,
+   "swap_used_gb": 0.05
+  },
+  {
+   "at": 1797276788.6808095,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 2.72,
+   "swap_used_gb": 0.05
+  },
+  {
+   "at": 1797277097.9415169,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 2.83,
+   "swap_used_gb": 0.05
+  },
+  {
+   "at": 1797277227.849631,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 2.88,
+   "swap_used_gb": 0.05
+  },
+  {
+   "at": 1797277538.6568632,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 3.19,
+   "swap_used_gb": 0.05
   }
  ],
  "now_running": [
@@ -1756,7 +1756,7 @@
    "phase": "Training the 6-player bot against the rules + EV bot, scored every hour",
    "service": "exploit",
    "started_at": 1797271886.9316044,
-   "updated_at": 1797275852.1088939
+   "updated_at": 1797277534.3046072
   },
   {
    "cores": 2,
@@ -2269,5 +2269,5 @@
   ],
   "version": 34
  },
- "updated": "2026-12-14T19:17:40+00:00"
+ "updated": "2026-12-14T19:45:38+00:00"
 }
