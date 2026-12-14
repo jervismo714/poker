@@ -502,7 +502,7 @@ async function loadReview() {
   $('review').innerHTML = `<div class="cards">${stat('Net BB' + (s.unit && s.unit !== 'BB' ? ' (' + text(s.unit) + ')' : ''), fmt(s.net), cls(s.net)) +
     stat('bb/100', rate ? fmt(s.bb100) : '–', rate ? cls(s.bb100) : '') + stat(`Hands (${s.counted} with a result)`, s.hands) +
     stat('VPIP', s.vpipPct === null ? '–' : s.vpipPct + '%') + stat('PFR', s.pfrPct === null ? '–' : s.pfrPct + '%')}</div>` +
-    `<p class="note">Won ${s.won}, lost ${s.lost}, even ${s.counted - s.won - s.lost}, result unknown ${s.hands - s.counted} (${s.needsCheck} need a check, ${s.estimated} estimated)${u ? ' · net in' + u : ''}. Net counts only hands whose result is known; VPIP and PFR cover every hand where the action is known.` +
+    `<p class="note">Won ${s.won}, lost ${s.lost}, even ${s.counted - s.won - s.lost}, result unknown ${s.hands - s.counted - s.estimated}, of which ${s.needsCheck} need a check; ${s.estimated} estimated (not counted)${u ? ' · net in' + u : ''}. Net counts only hands whose result is known; VPIP and PFR cover every hand where the action is known.` +
     `${rate ? '' : ` bb/100 appears after ${MIN_BB100} hands with a result.`}</p>` +
     `<h3>Where the money went</h3>${hands(s.biggestLosses, 'No losing hands with a known result.')}<h3>Best hands</h3>${hands(s.biggestWins, 'No winning hands with a known result.')}` +
     `<h3>By position</h3>${table([['Position'], ['Hands', 1], [''], ['Net', 1]], pos, 'No hands.')}<h3>Latest hands</h3>${hands(recent, 'No hands yet.')}`;

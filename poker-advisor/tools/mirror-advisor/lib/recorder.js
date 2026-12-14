@@ -24,7 +24,8 @@ function top(tally) {
   return {card: entries[0][0], n: entries[0][1], of: entries.reduce((a, e) => a + e[1], 0)};
 }
 
-const GHOST_FRAMES = 3, STABLE_FRAMES = 3, SETTLE_FRAMES = 12;
+const GHOST_FRAMES = 3, STABLE_FRAMES = 3, UNPAID_FRAMES = 6, SETTLE_FRAMES = 12;
+const has = (v) => v !== null && v !== undefined;
 const defaultDir = () => path.join(os.homedir(), 'poker-sessions');
 const stamp = (d) => {
   const p = (n) => String(n).padStart(2, '0');
@@ -215,8 +216,11 @@ class HandRecorder {
     // It is dropped and the previous hand keeps waiting for its settled stack.
     // A tracker reset with no hole cards (board cleared while the pot is awarded) is no deal either: it must not
     // commit the previous hand unsettled, or its win is lost while folds (minus chips put in) stay known.
-    const ghost = h && complete && (this.maybeGhost(h, true) || (this.pending && this.prev && !Object.keys(h.hole).length));
-    if (ghost) { if (this.pending) { this.pending.gap++; if (!this.maybeGhost(h, true)) this.pending.run = 0; } if (this.prev) this.prev.id = h.id; return; }
+    // Only a quiet one: no hero chips in front, stack still the pre-award one, a few frames. A real deal whose hole cards never read moves the stack or posts a blind.
+    const quiet = (p) => !!p && !Object.keys(h.hole).length && h.frames <= SETTLE_FRAMES && !h.streets[0].bet &&
+      (h.startStack === null || [p.last, p.line.lastStack].some(v => v !== null && Math.abs(v - h.startStack) < 0.01));
+    const ghost = h && complete && (this.maybeGhost(h, true) || (this.prev && quiet(this.pending)));
+    if (ghost) { if (this.pending) { this.pending.gap++; if (!this.maybeGhost(h, true)) { this.pending.run = 0; this.pending.last = null; } } if (this.prev) this.prev.id = h.id; return; }
     this.commit();
     if (!h || !Object.keys(h.hole).length) return;
     this.prev = {id: h.id, hole: top(h.hole).card, deal: complete};
@@ -271,7 +275,10 @@ class HandRecorder {
     p.run = v === null ? 0 : v === p.last ? p.run + 1 : 1;
     p.last = v;
     const stale = this.now() - p.line.t1 > 300000;
-    if (p.run >= STABLE_FRAMES && !stale) {
+    // A stack equal to the last one seen in the hand is also what a slow pot award looks like: a loss must hold longer than the animation.
+    const unpaid = v !== null && !has(p.line.folded) && p.line.pot > 0 && Math.abs(v - p.line.lastStack) < 0.01;
+    const need = unpaid ? UNPAID_FRAMES : STABLE_FRAMES;
+    if (p.run >= need && !stale) {
       p.line.endStack = v;
       p.line.endChecked = true;
       if (this.hand.startStack !== v) {
@@ -280,7 +287,7 @@ class HandRecorder {
       }
       this.hand.startUncertain = false;
     }
-    if (p.run >= STABLE_FRAMES || p.frames >= SETTLE_FRAMES || stale) this.commit();
+    if (p.run >= need || p.frames >= SETTLE_FRAMES || stale) this.commit();
   }
 }
 
