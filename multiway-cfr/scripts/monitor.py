@@ -628,7 +628,7 @@ def render() -> None:
 
 ACTIVE_HOURS = 4  # a trainer scores about every hour (a 10,000-deal TAG score takes longer); silence past this = stopped
 HOST_STALE_MINUTES = 45  # the stats publisher reports every 5 minutes
-ZH_TABLE = {3: "3 人枱", 7: "7 人枱", 9: "9 人枱"}
+ZH_TABLE = {3: "3 人枱", 6: "6 人枱", 7: "7 人枱", 9: "9 人枱"}
 
 PAGE_STYLE = """
 :root{color-scheme:light dark;--felt:#0f4d3a;--felt2:#0b3a2c;--chalk:#e9f5ee;--bg:#f4f3ef;--card:#fff;--ink:#16161a;--muted:#5f5e5a;--grid:#e4e2da;--soft:#f7f6f2;
