@@ -117,3 +117,25 @@ test('the same cards dealt twice in a row are two hands when the second is seen 
   rec.flush(false);
   assert.deepStrictEqual(lines.map((l) => l.hand), [1, 2]);
 });
+
+test('a long same-cards reset with no stack read is a ghost, not a hand', () => {
+  const {lines, rec, play} = recorderRun();
+  play(1, ['As', 'Kd'], 50, 5);
+  play(2, ['As', 'Kd'], null, 15); // 15 frames, never a stack
+  play(3, ['2c', '7h'], 48, 6);
+  rec.flush(false);
+  assert.deepStrictEqual(lines.map((l) => l.hand), [1, 3]);
+});
+
+test('a fold read before the hero acts on a later street is withdrawn', () => {
+  const {lines, rec} = recorderRun();
+  const c = (s) => ({rank: s[0], suit: s[1]});
+  const f = (folded, bet, board) => rec.frame({tracker: {hands: 1}, state: {}, read: {
+    cards: {hole: [c('As'), c('Kd')], board: board.map(c)}, amounts: {hero: {value: 50, unit: 'BB'}, pot: {value: 5, unit: 'BB'}},
+    seats: [{hero: true, bet}, {hero: false, hasCards: true, x: 0.2, y: 0.4, bet: 0}], actions: [null, {action: 'in'}], folded}}, null);
+  f(true, 0, []); // cards unread for a moment
+  f(false, 0, ['2d', '9h', '5c']);
+  f(false, 3, ['2d', '9h', '5c']); // chips in front on the flop
+  rec.flush(false);
+  assert.strictEqual(lines[0].folded, null);
+});

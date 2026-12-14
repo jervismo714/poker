@@ -220,7 +220,20 @@
 <section id="settingsView" data-views="settings"><h2>Settings</h2><div class="row">
   #review table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 14px; margin: 8px 0 16px; }
   #review th, #review td { text-align: left; padding: 8px 4px; border-bottom: 1px solid var(--line); } #review td:last-child, #review th:last-child { text-align: right; }
-  #review h3 { margin: 16px 0 0; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); } #review .net { font-size: 44px; font-weight: 500; font-family: var(--mono); } #review .neg { color: var(--bad); } #review .pos { color: var(--good); }
+  #review h3 { margin: 24px 0 8px; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
+  #review .pos { color: var(--good); } #review .neg { color: var(--bad); }
+  #review .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+  #review .stat { padding: 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
+  #review .stat.pos { border-color: color-mix(in srgb, var(--good) 50%, var(--line)); background: color-mix(in srgb, var(--good) 8%, var(--card)); }
+  #review .stat.neg { border-color: color-mix(in srgb, var(--bad) 50%, var(--line)); background: color-mix(in srgb, var(--bad) 8%, var(--card)); }
+  #review .stat b { display: block; font: 500 28px/1.2 var(--mono); font-variant-numeric: tabular-nums; }
+  #review .stat span, #review .note { font-size: 13px; color: var(--dim); } #review .note { margin: 12px 0 0; }
+  #review table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  #review th, #review td { padding: 8px 12px; border-bottom: 1px solid var(--line); text-align: left; } #review th { font-size: 12px; font-weight: 600; color: var(--dim); }
+  #review .num { text-align: right; font-family: var(--mono); }
+  #review .hole { font: 600 15px var(--mono); white-space: nowrap; } #review .empty { color: var(--dim); font-style: italic; }
+  #review .share { display: inline-block; height: 6px; border-radius: 3px; background: var(--accent); opacity: .6; vertical-align: middle; }
+  #review .scroll { overflow-x: auto; }
   #reviewView { padding: 24px; border: 1px solid var(--line); border-radius: 24px; background: var(--card); }
   #profiling input.stat { width: 4.5em; text-align: right; font-family: var(--mono); }
   <span id="seat" hidden>You are <b></b> <span>(read from the dealer button)</span></span>
@@ -469,12 +482,27 @@ $('profiling').addEventListener('change', (e) => {
 });
 const fmt = (v) => (Number.isFinite(v) ? (v > 0 ? '+' : '') + v : '\u2013');
 const cls = (v) => (v > 0 ? 'pos' : v < 0 ? 'neg' : '');
-const hands = (rows) => `<table><tr><th>Hand</th><th>Position</th><th>Reached</th><th>Net</th></tr>${rows.map((r) => `<tr><td>${text(r.hole)}</td><td>${text(r.position || '?')}</td><td>${text(r.reached)}</td><td class="${cls(r.net)}">${fmt(r.net)}</td></tr>`).join('')}</table>`;
+const PIP = {s: 'var(--text)', h: '#f87171', d: '#60a5fa', c: '#4ade80'}; // the table's SUIT colours are too dark on this theme
+const holeHtml = (c) => (String(c || '').match(/[2-9TJQKA][cdhs]/g) || []).map((x) => `<span style="color:${PIP[x[1]]}">${x[0]}${SUIT[x[1]][0]}</span>`).join(' ') || '?';
+const MIN_BB100 = 30; // bb/100 from fewer results than this is noise
+const stat = (label, value, c = '') => `<div class="stat ${c}"><b>${value}</b><span>${label}</span></div>`;
+const table = (head, rows, empty) => rows.length ? `<div class="scroll"><table><tr>${head.map(([h, n]) => `<th${n ? ' class="num"' : ''}>${h}</th>`).join('')}</tr>${rows.join('')}</table></div>` : `<p class="empty">${empty}</p>`;
+const netCell = (v) => `<td class="num ${cls(v)}">${fmt(v)}</td>`;
+const hands = (rows, empty) => table([['Hand'], ['Position'], ['Reached'], ['Net', 1]], rows.map((r) => `<tr><td class="hole">${holeHtml(r.hole)}</td><td>${text(r.position || '?')}</td><td>${text(r.reached)}</td>${netCell(r.net)}</tr>`), empty);
 async function loadReview() {
   const {summary: s, recent} = await (await fetch('/review')).json();
-  const pos = Object.entries(s.byPosition).map(([k, p]) => `<tr><td>${text(k)}</td><td>${p.hands}</td><td class="${cls(p.net)}">${fmt(p.net)}</td></tr>`).join('');
-  $('review').innerHTML = s.hands ? `<div class="net ${cls(s.net)}">${fmt(s.net)}${Number.isFinite(s.net) ? ' ' + text(s.unit) : ''}</div><p class="muted">${s.hands} hands (${s.counted} with a result) \u00b7 won ${s.won}, lost ${s.lost}${s.bb100 === null ? '' : ` \u00b7 ${fmt(s.bb100)} bb/100`} \u00b7 VPIP ${s.vpipPct ?? '\u2013'}% \u00b7 PFR ${s.pfrPct ?? '\u2013'}%</p>` +
-    `<h3>Where the money went</h3>${hands(s.biggestLosses)}<h3>Best hands</h3>${hands(s.biggestWins)}<h3>By position</h3><table><tr><th>Position</th><th>Hands</th><th>Net</th></tr>${pos}</table><h3>Latest hands</h3>${hands(recent)}` : '<p class="muted">No finished hands yet.</p>';
+  if (!s.hands) { $('review').innerHTML = '<p class="empty">No finished hands yet. They appear a few seconds after each deal.</p>'; return; }
+  const u = Number.isFinite(s.net) ? ' ' + text(s.unit) : '';
+  const rate = s.bb100 !== null && s.counted >= MIN_BB100;
+  const maxHands = Math.max(1, ...Object.values(s.byPosition).map((p) => p.hands));
+  const pos = Object.entries(s.byPosition).map(([k, p]) => `<tr><td>${text(k)}</td><td class="num">${p.hands}</td><td><span class="share" style="width:${Math.round(80 * p.hands / maxHands)}px"></span></td>${netCell(p.net)}</tr>`);
+  $('review').innerHTML = `<div class="cards">${stat('Net BB' + (s.unit && s.unit !== 'BB' ? ' (' + text(s.unit) + ')' : ''), fmt(s.net), cls(s.net)) +
+    stat('bb/100', rate ? fmt(s.bb100) : '–', rate ? cls(s.bb100) : '') + stat(`Hands (${s.counted} with a result)`, s.hands) +
+    stat('VPIP', s.vpipPct === null ? '–' : s.vpipPct + '%') + stat('PFR', s.pfrPct === null ? '–' : s.pfrPct + '%')}</div>` +
+    `<p class="note">Won ${s.won}, lost ${s.lost}${u ? ' · net in' + u : ''}. Net counts only hands whose result is known; VPIP and PFR cover every hand where the action is known.` +
+    `${rate ? '' : ` bb/100 appears after ${MIN_BB100} hands with a result.`}</p>` +
+    `<h3>Where the money went</h3>${hands(s.biggestLosses, 'No losing hands with a known result.')}<h3>Best hands</h3>${hands(s.biggestWins, 'No winning hands with a known result.')}` +
+    `<h3>By position</h3>${table([['Position'], ['Hands', 1], [''], ['Net', 1]], pos, 'No hands.')}<h3>Latest hands</h3>${hands(recent, 'No hands yet.')}`;
 }
 $('ev').onclick = (e) => { const b = e.target.closest('.ev'); if (b) b.setAttribute('aria-expanded', b.getAttribute('aria-expanded') !== 'true'); };
 setInterval(() => { // frames stopped arriving: the mirror is frozen, the phone locked or the window hidden
