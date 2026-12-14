@@ -42,6 +42,11 @@ function textSummary(review, file) {
   if (s.differs.length) lines.push(`Played differently from the advice: ${s.differs.length} hand(s)`);
   if (s.incomplete) lines.push(`${s.incomplete} hand(s) have board cards that were never read (shown as ??)`);
   if (review.skipped) lines.push(`${review.skipped} line(s) in the log could not be read and were skipped`);
+  if (review.chart) {
+    const who = `the ${review.chart.players}-max bot${review.chart.label ? ' ' + review.chart.label : ''}`;
+    const list = s.botDiffers.map((r) => `#${r.n} ${plain(pairs(r.hole))} ${r.bot.spot}: you ${r.bot.did}, bot ${r.bot.advice}`);
+    lines.push(`Preflop next to ${who}: ${s.botChecked} spot(s) compared, ${s.botDiffers.length} played differently${list.length ? ': ' + list.join('; ') : ''}`);
+  }
   if (review.joined) lines.push(`${review.joined} part(s) of hands the recorder split in two were joined to their hand`);
   return lines.join('\n');
 }
@@ -54,6 +59,7 @@ function resultHtml(r) {
 function handRow(r) {
   const tags = [r.incomplete && 'incomplete', r.differs && 'differs', r.net !== null && r.net < 0 && 'lost', r.showdown && 'showdown'].filter(Boolean);
   const lines = r.streets.map((s) => `<div class="${s.differs ? 'diff' : ''}">${esc(s.street)}: you ${esc(s.did ? s.did.toLowerCase() : 'not seen')}${s.advised ? `, advice ${esc(s.headline || s.advised)}` : ''}</div>`).join('');
+  const bot = r.bot ? `<div class="${r.bot.differs ? 'diff' : ''}">bot (${esc(r.bot.spot)}): ${esc(r.bot.advice)}${r.bot.learned ? '' : ' <span class="muted">(base, not trained)</span>'}</div>` : '';
   const shown = r.shown.map((o) => `<div>Player ${esc(o.seat)} showed ${cardsHtml(pairs(o.cards))}</div>`).join('');
   const netCell = resultHtml(r) + (r.method && !r.estimated && !r.check ? `<div class="muted m">${esc(r.method)}</div>` : '');
   return `<tr data-tags="${tags.join(' ')}">
@@ -62,7 +68,7 @@ function handRow(r) {
   <td>${cardsHtml(pairs(r.hole))}</td>
   <td>${r.boardSeen ? cardsHtml(r.board) : '<span class="muted">no flop</span>'}${r.incomplete ? `<div class="warn">card ${r.missing.join(', ')} not read</div>` : ''}</td>
   <td>${netCell}</td>
-  <td>${lines}${shown}${r.folded ? `<div class="muted">folded on the ${esc(r.folded)}</div>` : ''}</td>
+  <td>${lines}${bot}${shown}${r.folded ? `<div class="muted">folded on the ${esc(r.folded)}</div>` : ''}</td>
 </tr>`;
 }
 
@@ -456,6 +462,9 @@ ${s.unit === 'mixed' ? '<p class="warn">Mixed units. Wins and losses are not ran
 <h2>Biggest wins</h2>${listItems(s.biggestWins, (r) => `${handRef(r)} ${resultHtml(r)}`)}`}
 <h2>Lost at showdown</h2>${listItems(s.showdownLosses, (r) => `${handRef(r)} lost to ${r.shown.map((o) => cardsHtml(pairs(o.cards))).join(' / ')} on ${cardsHtml(r.board)} ${resultHtml(r)}`)}
 <h2>Played differently from the advice</h2>${listItems(s.differs, (r) => `${handRef(r)} ${r.streets.filter((x) => x.differs).map((x) => `${esc(x.street)}: you ${esc(x.did.toLowerCase())}, advice ${esc(x.headline || x.advised)}`).join('; ')} ${resultHtml(r)}`)}
+${review.chart ? `<h2>Preflop next to the ${esc(review.chart.players)}-max bot${review.chart.label ? ' ' + esc(review.chart.label) : ''}</h2>
+<p class="muted">${esc(s.botChecked)} spot(s) compared: first in, or facing one open with everyone in between folded. The bot was trained against scripted bots, so it shows what beat them, not sound play.</p>
+${listItems(s.botDiffers, (r) => `${handRef(r)} ${esc(r.bot.spot)}: you ${esc(r.bot.did)}, bot ${esc(r.bot.advice)} ${resultHtml(r)}`)}` : ''}
 <h2 id="hands">All hands</h2>
 <div class="filters"><button class="on" data-f="">All</button><button data-f="lost">Lost</button><button data-f="differs">Differs from advice</button><button data-f="showdown">Showdown</button><button data-f="incomplete">Incomplete</button></div>
 <div class="scroll"><table id="hands-table"><tr><th>#</th><th>Pos</th><th>Hand</th><th>Board</th><th>Net</th><th>Streets</th></tr>

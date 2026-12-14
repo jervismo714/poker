@@ -189,7 +189,7 @@ function netOf(hands, i) {
 }
 
 /** One hand made ready to show: cards, result, what the hero did and what the advisor had said, per street. */
-function reviewHand(hands, i, log) {
+function reviewHand(hands, i, log, chart = null) {
   const h = hands[i];
   const board = h.board.map((b) => (b ? b.card : null));
   const missing = board.map((c, k) => (c ? null : k + 1)).filter(Boolean);
@@ -208,6 +208,8 @@ function reviewHand(hands, i, log) {
     h.street === 0 && h.folded === null && h.streets[0].bet === 1 && !h.streets[0].faced;
   const vpip = hero ? (hero.stats.vpip.opp ? !!hero.stats.vpip.n : null) : walk ? null : isVpip(h);
   const showdown = h.shown.length > 0 || (h.folded === null && h.street === 3 && h.boardSeen === 5);
+  let bot = null;
+  if (chart && h.opp) { const seats = seatsOf(h); bot = botFor(chart, h, seats, events(seats, 0)); }
   return {
     n: i + 1, hand: h.hand, t0: h.t0, hole: h.hole.card, holeSure: h.hole.n >= 2,
     board, boardSeen: h.boardSeen, incomplete: missing.length > 0, missing,
@@ -219,6 +221,7 @@ function reviewHand(hands, i, log) {
     session: typeof h.session === 'string' ? h.session : null, players: h.players || null, bb: h.bb > 0 ? h.bb : null,
     threeBet: hero?.stats.threeBet.opp ? !!hero.stats.threeBet.n : null,
     pfr: hero ? (hero.stats.pfr.opp ? !!hero.stats.pfr.n : null) : vpip === null ? null : Boolean(h.streets[0].raised),
+    bot,
   };
 }
 
@@ -259,6 +262,7 @@ function summarize(reviewed) {
     biggestWins: sorted.filter((r) => r.net > 0).slice(-3).reverse(), biggestLosses: sorted.filter((r) => r.net < 0).slice(0, 3),
     showdownLosses: counted.filter((r) => r.shown.length && r.net < 0),
     differs: reviewed.filter((r) => r.differs),
+    botChecked: reviewed.filter((r) => r.bot).length, botDiffers: reviewed.filter((r) => r.bot?.differs),
     incomplete: reviewed.filter((r) => r.incomplete).length,
     byPosition: byPos, start: t0, end: reviewed.length ? reviewed[reviewed.length - 1].t0 : null,
   };
@@ -309,6 +313,7 @@ function cumulative(rows, opts = {}) {
 }
 
 const {positionNames} = require('../../src/core.js');
+const {botFor} = require('./bot-chart.js');
 const {createHash} = require('crypto');
 const hash = s => createHash('sha256').update(s).digest('hex');
 const metrics = ['vpip', 'pfr', 'threeBet', 'cbet', 'af'];
@@ -494,12 +499,13 @@ function summarizeOpponents(rows, minHands = 20) {
 }
 
 /** The whole review from the log's text. */
-function reviewSession(text, log) {
+function reviewSession(text, log, {chart = null} = {}) {
   const {hands, skipped} = parseLog(text);
-  const reviewed = hands.map((_, i) => reviewHand(hands, i, log)).filter((_, i) => !hands[i].ghost);
+  const reviewed = hands.map((_, i) => reviewHand(hands, i, log, chart)).filter((_, i) => !hands[i].ghost);
   const opponentRows = reviewed.flatMap(h => h.opponents);
   const joined = hands.reduce((n, h) => n + (h.ghost ? 0 : h.joined || 0), 0);
-  return {opponentRows, opponents: summarizeOpponents(opponentRows), hands: reviewed, summary: summarize(reviewed), skipped, joined};
+  return {opponentRows, opponents: summarizeOpponents(opponentRows), hands: reviewed, summary: summarize(reviewed), skipped, joined,
+    chart: chart ? {label: chart.label || '', made: chart.made || '', players: chart.players} : null};
 }
 
 module.exports = {sameDeal, joinDeal, groupRows, cumulative, oppHand, summarizeOpponents, pair, hash, parseLog, reviewHand, reviewSession, summarize, heroAction, netOf, category, STREETS};

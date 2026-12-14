@@ -10,6 +10,7 @@ const {parseSnapshotArgs, snapshot, dueReminders, latest, sinceVerification} = r
 const {positionNames} = require('../../src/core.js');
 const {reviewSession, parseLog, summarizeOpponents, pair} = require('./review.js');
 const {textSummary, htmlReport} = require('./render.js');
+const {loadChart} = require('./bot-chart.js');
 
 const HELP = `Usage: node tools/session-review/cli.js [LOG | DIR] [options]
   LOG          a session log (session-*.jsonl); DIR: the newest log in that folder (default ~/poker-sessions)
@@ -20,6 +21,7 @@ const HELP = `Usage: node tools/session-review/cli.js [LOG | DIR] [options]
   --scope session|table   select manual scope (default session)
   --verify-every K   remind after 10 to 20 completed hands (default 15)
   --fix UID KEY shown=AsKd|pos=BB   correct a logged observation
+  --bot FILE   the bot's preflop chart (python -m multiway_cfr.review_chart); default bot-chart-6max.json next to the log
   --list       list the session logs in the folder and exit
 `;
 
@@ -31,6 +33,7 @@ function parseArgs(argv) {
     if (a === '--open') opts.open = true;
     else if (a === '--list') opts.list = true;
     else if (a === '--help' || a === '-h') opts.help = true;
+    else if (a === '--bot') { if (i + 1 >= argv.length) throw new Error('--bot needs a file'); opts.bot = argv[++i]; }
     else if (a === '--out') { if (i + 1 >= argv.length) throw new Error('--out needs a file'); opts.out = argv[++i]; }
     else if (a === '--scope') opts.scope = argv[++i];
     else if (a === '--verify-every') {
@@ -119,7 +122,10 @@ function main() {
   const file = pickLog(opts.target);
   const text = fs.readFileSync(file, 'utf8');
   const fix = opts.fix ? correction(text, opts.fix) : '';
-  const review = reviewSession(text + fix, path.basename(file));
+  const chartFile = opts.bot || path.join(path.dirname(file), 'bot-chart-6max.json');
+  const chart = loadChart(chartFile);
+  if (opts.bot && !chart) throw new Error(`${opts.bot} is not a bot chart`);
+  const review = reviewSession(text + fix, path.basename(file), {chart});
   if (!review.hands.length) throw new Error(`${file} has no hands with cards read yet.`);
   const out = opts.out || file.replace(/\.jsonl$/, '') + '.html';
   if (path.resolve(out) === path.resolve(file)) throw new Error('Report would overwrite the log');
