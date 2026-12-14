@@ -35,7 +35,9 @@ function enlarge(img) {
   return {width: w, height: h, data};
 }
 
-const LINES_SCRIPT = SCRIPT.replace("request.usesLanguageCorrection = false;", "request.usesLanguageCorrection = false; request.recognitionLanguages = $(['zh-Hant', 'en-US']);")
+const LANGS = "request.recognitionLanguages = $(['zh-Hant', 'en-US']);"; // names mix Latin letters, digits and Chinese
+const NAME_SCRIPT = SCRIPT.replace('request.usesLanguageCorrection = false;', `request.usesLanguageCorrection = false; ${LANGS}`);
+const LINES_SCRIPT = NAME_SCRIPT
   .replace("out.push(ObjC.unwrap(request.results.objectAtIndex(i).topCandidates(1).objectAtIndex(0).string));",
     "{ const r = request.results.objectAtIndex(i), b = r.boundingBox; out.push({text: ObjC.unwrap(r.topCandidates(1).objectAtIndex(0).string), x: b.origin.x, y: b.origin.y}); }")
   .replace("return out.join(' ');", "return JSON.stringify(out);");
@@ -66,7 +68,7 @@ function recognizeName(img, {run = execFile} = {}) {
       dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mirror-name-'));
       const file = path.join(dir, 'name.png');
       fs.writeFileSync(file, encodePng(enlarge(img)), {mode: 0o600});
-      run('osascript', ['-l', 'JavaScript', '-e', SCRIPT, file], {timeout: TIMEOUT_MS}, (err, out) => {
+      run('osascript', ['-l', 'JavaScript', '-e', NAME_SCRIPT, file], {timeout: TIMEOUT_MS}, (err, out) => {
         fs.rmSync(dir, {recursive: true, force: true});
         const text = err ? '' : String(out).replace(/\s+/g, ' ').trim().slice(0, 24);
         resolve(text || null);
