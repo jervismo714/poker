@@ -22,12 +22,17 @@ Nothing here runs while anyone plays and nothing is sent anywhere.
     node poker-advisor/tools/session-review/export-hands.js ~/poker-sessions --out /tmp/hands.json
     cd multiway-cfr && PYTHONPATH=src python3 -m multiway_cfr.session_bot /tmp/hands.json \\
         --strategy ~/poker-bot/strategy.pkl --champion ~/poker-bot/champion.pkl
+
+``bench`` turns the same replay into a fixed benchmark: the exploit trainer (``--replay-hands``) runs it on every
+scored version over one unchanging hand file and keeps only the totals (``summary``), never a hand.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import math
 import random
 import re
 from collections import deque
@@ -483,6 +488,44 @@ def run(hands: list[dict], bot: Bot, seed: int = 7) -> dict:
     return {"rows": rows, "skipped": skipped}
 
 
+def summary(result: dict, bot: Bot) -> dict:
+    """The replay's totals only, as ``replay_*`` score fields: the bot's result minus the player's over the same hands
+    with luck taken out (``replay_mean`` ± ``replay_se``, bb/100; above 0 the bot did better), the advisor's the same
+    way, how often each did not fold at the first preflop decision, and how often the bot took the player's kind of
+    action. No card, board, file or hand number goes in, so it can be published."""
+    rows = result["rows"]
+    n = len(rows)
+    if not n:
+        return {}
+    diffs = [r["bot_fair"] - r["actual"] for r in rows]
+    mean = sum(diffs) / n
+    se = math.sqrt(sum((d - mean) ** 2 for d in diffs) / (n - 1) / n) if n > 1 else 0.0
+    out = {"replay_mean": round(100 * mean, 2), "replay_se": round(100 * se, 2), "replay_hands": n,
+           "replay_skipped": len(result["skipped"]),
+           "replay_advisor_mean": round(100 * sum(r["advisor_fair"] - r["actual"] for r in rows) / n, 2)}
+    first = [r for r in rows if r.get("first") and r.get("preflop")]
+    if first:
+        out["replay_notfold"] = round(100 * sum(1 - r["first"].get("fold", 0.0) for r in first) / len(first), 1)
+        out["replay_you_notfold"] = round(100 * sum(r["did_first"] != "fold" for r in first) / len(first), 1)
+    turns = sum(r.get("turns", 0) for r in rows)
+    if turns:
+        out["replay_agree"] = round(100 * sum(r.get("agree", 0.0) for r in rows) / turns, 1)
+    if bot.from_rows + bot.from_base:
+        out["replay_covered"] = round(100 * bot.from_rows / (bot.from_rows + bot.from_base), 1)
+    return out
+
+
+def bench(hands_file: Path, learned: dict, champion: dict, cfg3: Config, cfg: Config, seed: int = 7) -> dict:
+    """``summary`` of the bot made of ``learned`` rows over ``champion`` on the hands in ``hands_file`` (the JSON
+    from export-hands.js), with ``replay_set``, a short digest of the file, so a changed hand set shows."""
+    if cfg.players != SEATS:
+        raise ValueError(f"the replay is for the {SEATS}-player bot, not {cfg.players} players")
+    raw = hands_file.read_bytes()
+    bot = Bot(learned, champion, cfg3, cfg)
+    out = summary(run(json.loads(raw)["hands"], bot, seed), bot)
+    return {**out, "replay_set": hashlib.sha256(raw).hexdigest()[:12]} if out else {}
+
+
 def report(result: dict, bot: Bot, top_n: int = 8) -> str:
     rows, skipped = result["rows"], result["skipped"]
     n = len(rows)
@@ -496,6 +539,8 @@ def report(result: dict, bot: Bot, top_n: int = 8) -> str:
     lines += ["", "  with your luck taken out where they play differently (your line estimated the same way):"]
     for k, name in (("advisor_fair", "follow advisor"), ("bot_fair", "bot plays")):
         lines.append(f"  {name:<15} {tot[k]:+8.1f} bb   {per100[k]:+7.1f} bb/100   ({tot[k] - tot['actual']:+.1f} vs you)")
+    totals = summary(result, bot)
+    lines.append(f"  bot minus you, per 100 hands: {totals['replay_mean']:+.1f} ± {totals['replay_se']:.1f} bb")
     first = [r for r in rows if r.get("first") and r.get("preflop")]
     if first:
         vpip_bot = sum(1 - r["first"].get("fold", 0.0) for r in first) / len(first)

@@ -90,3 +90,26 @@ def test_tag_preflop_plays_one_tag_action_before_the_flop():
     probs = bot.probs(turn.state, turn.state.to_move)
     assert sorted(probs.values())[-1] == 1.0 and sum(probs.values()) == 1.0
     assert probs[FOLD] == 1.0  # 72o in the big blind against an open
+
+
+def test_summary_keeps_totals_only_and_the_bench_reads_a_fixed_hand_file(tmp_path):
+    import json
+
+    result = sb.run([heads_up("CALL", "FOLD", net=-30.0), heads_up("FOLD", "FOLD", net=-1.0)], Fixed(CFG, "fold"))
+    out = sb.summary(result, Fixed(CFG, "fold"))
+    fair = sum(r["bot_fair"] - r["actual"] for r in result["rows"]) / 2
+    assert out["replay_hands"] == 2 and out["replay_mean"] == round(100 * fair, 2) > 0  # folding the 72o call saves chips
+    assert out["replay_notfold"] == 0.0 and out["replay_you_notfold"] == 50.0 and out["replay_agree"] == 50.0
+    assert not any(isinstance(v, (str, list, dict)) for v in out.values())  # nothing of a hand
+    assert sb.summary({"rows": [], "skipped": []}, Fixed(CFG, "fold")) == {}
+    hands = tmp_path / "hands.json"
+    hands.write_text(json.dumps({"hands": [heads_up(), heads_up("CALL", "CALL", net=-3.0)]}))
+    first = sb.bench(hands, {}, {}, Config(players=3), CFG)
+    assert first["replay_hands"] == 2 and len(first["replay_set"]) == 12
+    assert sb.bench(hands, {}, {}, Config(players=3), CFG) == first  # the same hands give the same score
+    try:
+        sb.bench(hands, {}, {}, Config(players=3), Config(players=9))
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("a 9-player bot must be refused")

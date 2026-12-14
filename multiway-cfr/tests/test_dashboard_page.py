@@ -222,3 +222,15 @@ def test_shover_score_shows_as_reference(monitor):
     row = score(5, 20.0, 1, shover_mean=-8.0, shover_se=5.0, shover_hands=1000, label="6人-R1-v1")
     assert "對全押狂人" in monitor.score_boxes(row)
     assert "對全押狂人" in monitor.reference_chart([row, score(6, 1.0, 2, shover_mean=3.0, shover_se=4.0)])
+
+
+def test_real_table_and_replay_scores_are_headline_with_a_totals_note(monitor):
+    row = score(5, 20.0, 1, real_mean=98.0, real_se=14.5, real_hands=1000, replay_mean=-150.0, replay_se=60.0,
+                replay_hands=290, replay_advisor_mean=13.0, replay_notfold=55.0, replay_you_notfold=30.0,
+                replay_agree=61.0, tag_mean=220.0, tag_se=12.0, label="6人-R3-v3")
+    main, ref = monitor.score_boxes(row).split('<div class="ref">')
+    assert "對真實牌枱對手" in main and "重播你嘅真實手牌" in main and "290 局" in main
+    assert "bot 55%，你 30%" in main and "同你揀同一類動作 61%" in main and "跟足建議打就係 +13" in main
+    chart = monitor.run_chart([row, score(6, 10.0, 2, real_mean=90.0, real_se=14.0, replay_mean=-120.0, replay_se=60.0)])
+    assert "對真實牌枱對手" in chart and "重播你嘅真實手牌" in chart and "對 TAG 機械人" not in chart
+    assert "重播" not in monitor.score_boxes(score(1, 5.0, 1))
