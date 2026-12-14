@@ -213,8 +213,10 @@ class HandRecorder {
     // shortcut: the same cards with no stack ever read is a ghost however long it lasted (seen: 15 frames, fromDeal); upgrade if short real hands matter.
     // A reset while the old cards are still on screen opens a hand with the same cards for a few frames: not a deal.
     // It is dropped and the previous hand keeps waiting for its settled stack.
-    const ghost = h && complete && this.maybeGhost(h, true);
-    if (ghost) { if (this.pending) this.pending.gap++; this.prev.id = h.id; return; }
+    // A tracker reset with no hole cards (board cleared while the pot is awarded) is no deal either: it must not
+    // commit the previous hand unsettled, or its win is lost while folds (minus chips put in) stay known.
+    const ghost = h && complete && (this.maybeGhost(h, true) || (this.pending && this.prev && !Object.keys(h.hole).length));
+    if (ghost) { if (this.pending) { this.pending.gap++; if (!this.maybeGhost(h, true)) this.pending.run = 0; } if (this.prev) this.prev.id = h.id; return; }
     this.commit();
     if (!h || !Object.keys(h.hole).length) return;
     this.prev = {id: h.id, hole: top(h.hole).card, deal: complete};

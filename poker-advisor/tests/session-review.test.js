@@ -638,3 +638,17 @@ test('a deal the recorder split in two is joined into one hand, and a new deal w
   assert.strictEqual(parseLog([first, later].map((h) => JSON.stringify(h)).join('\n')).hands.length, 2);
   assert.strictEqual(parseLog([{...first, board: b('2d 8c 3s'), street: 1}, otherBoard].map((h) => JSON.stringify(h)).join('\n')).hands.length, 2);
 });
+
+test('a win is kept when card-less tracker resets sit between the hand and the settled stack', () => {
+  const lines = record([
+    fakeFrame({hand: 1, stack: 100}), fakeFrame({hand: 1, stack: 92, heroBet: 8, pot: 20}),
+    ...[92, 92].map(stack => fakeFrame({hand: 2, stack, hole: ''})), // award animation: board cleared, stack not yet paid
+    fakeFrame({hand: 3, stack: 92, hole: ''}),
+    ...[104, 104, 104, 104].map(stack => fakeFrame({hand: 4, stack})),
+  ]);
+  const a = JSON.parse(lines[0]);
+  assert.deepStrictEqual([a.endStack, a.endChecked, a.endUncertain], [104, true, undefined]);
+  const review = reviewSession(lines.join('\n'));
+  assert.deepStrictEqual([review.hands[0].method, review.hands[0].net], ['exact', 4]);
+  assert.strictEqual(review.summary.won, 1);
+});
