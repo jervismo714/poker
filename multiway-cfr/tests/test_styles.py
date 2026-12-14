@@ -105,3 +105,23 @@ def test_aggro_station_bets_big_with_nothing_and_rarely_folds():
     assert aggro["fold_to_half_pot"] < tag["fold_to_half_pot"] / 2
     river = aggro["sizing"]["river"]
     assert river["pot"]["bluff"] > 3 * river["half"]["bluff"]  # big bets are the bluffs, small bets the value
+
+
+def test_shover_opens_with_the_biggest_raise_and_moves_all_in_often():
+    from multiway_cfr.game import ALL_IN
+    from multiway_cfr.styles import Shover
+
+    cfg = replace(DEFAULT_CONFIG, players=6)
+    shoves = 0
+    for _ in range(2):  # legal, and the same answer every time (duplicate scoring stays exact)
+        rng = random.Random(5)
+        for _ in range(60):
+            state = initial_state(rng, cfg)
+            while not state.is_terminal():
+                action = Shover(seed=2)(state, state.to_move)
+                assert action in state.legal_actions() and action == Shover(seed=2)(state, state.to_move)
+                shoves += action == ALL_IN
+                if state.street == 0 and state.raises == 0 and action not in (FOLD, CALL):
+                    assert action == "l"  # always the biggest open
+                state = state.apply(action)
+    assert shoves > 20

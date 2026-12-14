@@ -951,7 +951,7 @@ MAIN_SCORES = (("", "對規則機械人"),)
 # fights back (styles.CounterTag) adjusts before the flop only; after it, it plays the plain TAG's fixed lines, which a
 # trained version learns to beat (3人-R3-v9 gained more from 3-betting it than the plain TAG), so it is reference too.
 REFERENCE_SCORES = (("counter_", "對識反擊嘅 TAG"), ("tag_", "對 TAG 機械人"), ("lag_", "對 LAG 機械人"),
-                    ("aggro_", "對大注詐唬跟注站"), ("pool_", "對混合枱"))
+                    ("aggro_", "對大注詐唬跟注站"), ("shover_", "對全押狂人"), ("pool_", "對混合枱"))
 
 
 def _has(e: dict, prefix: str) -> bool:
@@ -981,6 +981,7 @@ def score_boxes(e: dict) -> str:
 CHART_MAIN = (("mean", "se", "c0", "對規則機械人"),)
 CHART_REFERENCE = (("counter_mean", "counter_se", "c0", "對識反擊嘅 TAG"), ("tag_mean", "tag_se", "c3", "對 TAG 機械人"),
                    ("lag_mean", "lag_se", "c2", "對 LAG 機械人"), ("aggro_mean", "aggro_se", "c3", "對大注詐唬跟注站"),
+                   ("shover_mean", "shover_se", "c2", "對全押狂人"),
                    ("pool_mean", "pool_se", "c1", "對混合枱"))
 
 

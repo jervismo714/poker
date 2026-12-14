@@ -168,3 +168,21 @@ def test_aggro_share_is_a_setting_only_when_used(tmp_path):
     new = run_settings(args, Config(players=9), 2500, 1000)
     assert new["aggro_share"] == 0.1 and not runs.same_run({"settings": old}, {"settings": new})
     assert "大注詐唬跟注站 10%" in runs.describe(new)
+
+
+def test_shover_share_is_a_setting_only_when_used(tmp_path):
+    import argparse
+
+    from multiway_cfr.exploit import run_settings
+    from multiway_cfr.game import Config
+
+    champion = tmp_path / "champion.pkl"
+    champion.write_bytes(b"one")
+    args = argparse.Namespace(base="tag", rules_share=0.35, tag_share=0.2, pool_share=0.15, promote=True, league=4,
+                              luck_samples=200, score_deals=2500, champion=champion, shover_share=0.0)
+    old = run_settings(args, Config(players=6), 2500, 1000)
+    assert "shover_share" not in old
+    args.shover_share = 0.05
+    new = run_settings(args, Config(players=6), 2500, 1000)
+    assert new["shover_share"] == 0.05 and not runs.same_run({"settings": old}, {"settings": new})
+    assert "全押狂人 5%" in runs.describe(new)
