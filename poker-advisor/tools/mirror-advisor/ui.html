@@ -467,13 +467,13 @@ $('profiling').addEventListener('change', (e) => {
   const d = e.target.dataset; if (!d.stat) return;
   fetch('/stats', {method: 'POST', body: JSON.stringify({n: +d.n, [d.stat]: e.target.value === '' ? null : +e.target.value})}); // only the field touched: the other stays counted
 });
-const fmt = (v) => (v > 0 ? '+' : '') + v;
+const fmt = (v) => (Number.isFinite(v) ? (v > 0 ? '+' : '') + v : '\u2013');
 const cls = (v) => (v > 0 ? 'pos' : v < 0 ? 'neg' : '');
-const hands = (rows) => `<table><tr><th>Hand</th><th>Position</th><th>Reached</th><th>Net</th></tr>${rows.map((r) => `<tr><td>${text(r.hole)}</td><td>${text(r.position || '?')}</td><td>${text(r.reached)}</td><td class="${cls(r.net)}">${r.net === null ? '\u2013' : fmt(r.net)}</td></tr>`).join('')}</table>`;
+const hands = (rows) => `<table><tr><th>Hand</th><th>Position</th><th>Reached</th><th>Net</th></tr>${rows.map((r) => `<tr><td>${text(r.hole)}</td><td>${text(r.position || '?')}</td><td>${text(r.reached)}</td><td class="${cls(r.net)}">${fmt(r.net)}</td></tr>`).join('')}</table>`;
 async function loadReview() {
   const {summary: s, recent} = await (await fetch('/review')).json();
   const pos = Object.entries(s.byPosition).map(([k, p]) => `<tr><td>${text(k)}</td><td>${p.hands}</td><td class="${cls(p.net)}">${fmt(p.net)}</td></tr>`).join('');
-  $('review').innerHTML = s.hands ? `<div class="net ${cls(s.net)}">${fmt(s.net)} ${text(s.unit)}</div><p class="muted">${s.hands} hands (${s.counted} with a result) \u00b7 won ${s.won}, lost ${s.lost}${s.bb100 === null ? '' : ` \u00b7 ${fmt(s.bb100)} bb/100`} \u00b7 VPIP ${s.vpipPct ?? '\u2013'}% \u00b7 PFR ${s.pfrPct ?? '\u2013'}%</p>` +
+  $('review').innerHTML = s.hands ? `<div class="net ${cls(s.net)}">${fmt(s.net)}${Number.isFinite(s.net) ? ' ' + text(s.unit) : ''}</div><p class="muted">${s.hands} hands (${s.counted} with a result) \u00b7 won ${s.won}, lost ${s.lost}${s.bb100 === null ? '' : ` \u00b7 ${fmt(s.bb100)} bb/100`} \u00b7 VPIP ${s.vpipPct ?? '\u2013'}% \u00b7 PFR ${s.pfrPct ?? '\u2013'}%</p>` +
     `<h3>Where the money went</h3>${hands(s.biggestLosses)}<h3>Best hands</h3>${hands(s.biggestWins)}<h3>By position</h3><table><tr><th>Position</th><th>Hands</th><th>Net</th></tr>${pos}</table><h3>Latest hands</h3>${hands(recent)}` : '<p class="muted">No finished hands yet.</p>';
 }
 $('ev').onclick = (e) => { const b = e.target.closest('.ev'); if (b) b.setAttribute('aria-expanded', b.getAttribute('aria-expanded') !== 'true'); };
@@ -495,6 +495,8 @@ function setView(v) {
   if (v === 'review') loadReview().catch(() => { $('review').textContent = 'Could not load the review.'; });
   try { localStorage.setItem('mirrorView', v); } catch (e) { /* storage blocked: the tab just is not remembered */ }
 }
+// New hands land in the log a few seconds after the deal: keep an open Review current.
+setInterval(() => { if (document.body.dataset.view === 'review') loadReview().catch(() => {}); }, 5000);
 $('rail').addEventListener('click', (e) => { const b = e.target.closest('[data-view]'); if (b) setView(b.dataset.view); });
 let startView = 'live'; try { startView = localStorage.getItem('mirrorView') || startView; } catch (e) { /* ignore */ }
 setView(startView);

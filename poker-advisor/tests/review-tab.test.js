@@ -50,3 +50,30 @@ test('showdown cards are recorded even when the seat name was never read', () =>
   rec.flush(true);
   assert.deepStrictEqual(JSON.parse(lines[0]).shown.map((s) => s.cards), ['QhQd']);
 });
+
+test('GET /review leaves out complete:false hands', async () => {
+  const port = 40000 + Math.floor(Math.random() * 20000);
+  const h = {v: 1, uid: 'c1', hand: 1, t0: 1, t1: 2, hole: {card: 'AsKd', n: 3}, board: [], boardSeen: 0, street: 0, streets: [{observed: true, bet: 1, raised: false, faced: 0, advice: null}], unit: 'BB', startStack: 100, lastStack: 99};
+  const text = [{...h, complete: false}, {...h, uid: 'c2', hand: 2, complete: true}].map((x) => JSON.stringify(x)).join('\n');
+  const {server} = await startServer({state: null, settings: {}}, port, () => text);
+  const body = await new Promise((ok) => http.get({port, path: '/review', headers: {host: `127.0.0.1:${port}`}}, (r) => { let d = ''; r.on('data', (c) => (d += c)); r.on('end', () => ok(d)); }));
+  server.close();
+  assert.strictEqual(JSON.parse(body).summary.hands, 1);
+});
+
+test('a brief same-cards tracker reset is not logged as a hand and the real hand still settles', () => {
+  const {HandRecorder} = require('../tools/mirror-advisor/lib/recorder.js');
+  const lines = [];
+  const rec = new HandRecorder({write: (l) => lines.push(JSON.parse(l))});
+  const c = (s) => ({rank: s[0], suit: s[1]});
+  const frame = (id, cards, stack) => ({tracker: {hands: id}, state: {}, read: {
+    cards: {hole: cards.map(c), board: []}, amounts: {hero: {value: stack, unit: 'BB'}, pot: {value: 1, unit: 'BB'}},
+    seats: [{hero: true, bet: 0}, {hero: false, hasCards: true, x: 0.2, y: 0.4, bet: 4}], actions: [null, {action: 'in'}], folded: false}});
+  const play = (id, cards, stack, n) => { for (let i = 0; i < n; i++) rec.frame(frame(id, cards, stack), null); };
+  play(1, ['As', 'Kd'], 50, 5);
+  play(2, ['As', 'Kd'], 49, 1); // ghost: same cards, one frame
+  play(3, ['2c', '7h'], 48, 6); // the real next deal, settled stack
+  rec.flush(false);
+  assert.deepStrictEqual(lines.map((l) => l.hand), [1, 3]);
+  assert.strictEqual(lines[0].endStack, 48);
+});

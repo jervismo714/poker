@@ -7,6 +7,9 @@ const path = require('path');
 const {reviewSession} = require('../../session-review/review.js');
 const PAGE = fs.readFileSync(path.join(__dirname, '..', 'ui.html'));
 
+// Hands cut off mid-hand (complete:false) are left out of Review: no provisional data for them. Unparsable lines pass on to the parser.
+const isComplete = (line) => { try { return JSON.parse(line).complete !== false; } catch { return true; } };
+
 function startServer(analyzer, port, reviewText = () => '') {
   const clients = new Set();
   const origins = new Set([`http://127.0.0.1:${port}`, `http://localhost:${port}`]);
@@ -23,7 +26,7 @@ function startServer(analyzer, port, reviewText = () => '') {
     }
     if (req.method === 'GET' && req.url === '/review') {
       res.writeHead(200, {'content-type': 'application/json', 'cache-control': 'no-store'});
-      const {summary, hands} = reviewSession(reviewText(), 'live');
+      const {summary, hands} = reviewSession(reviewText().split('\n').filter(isComplete).join('\n'), 'live');
       const row = ({n, hole, position, net, reached}) => ({n, hole, position, net, reached});
       return res.end(JSON.stringify({summary: {...summary, biggestWins: summary.biggestWins.map(row), biggestLosses: summary.biggestLosses.map(row), showdownLosses: undefined, differs: summary.differs.length, byPosition: summary.byPosition}, recent: hands.slice(-15).reverse().map(row)}));
     }
