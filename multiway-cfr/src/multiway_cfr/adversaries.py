@@ -36,6 +36,7 @@ class Attacker:
         self.nodes = NodeTable()
         self.iteration = 0
         self.prune_prob = prune_prob  # Pluribus-style: skip zero-regret actions on this share of visits (0 = never)
+        self.preference = None  # an exploit.Preference: weights calling a bet when the strategy is worked out
 
     def decay(self, factor: float) -> None:
         """Multiply every regret and strategy sum by ``factor`` (below 1), so newer traversals count for more.
@@ -64,6 +65,9 @@ class Attacker:
         _, off = self.nodes.locate(group, bucket, n)
         regret, strat_sum = self.nodes.regret, self.nodes.strat
         positive = [max(r, 0.0) for r in regret[off:off + n]]
+        pref = self.preference
+        if pref is not None and n > 1 and actions[0] == FOLD and pref.applies(state.history):
+            positive[1] *= pref.degree  # Preference-CFR: calling gets more weight than its regret alone gives
         total = sum(positive)
         strategy = [r / total for r in positive] if total > 0.0 else [1.0 / n] * n
         children = [state.apply(a) for a in actions]
