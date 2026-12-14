@@ -18,6 +18,9 @@ the same tables widen with position the way those players' ranges do (see docs/o
 - ``Shover`` (a test opponent too): opens with the biggest raise, re-raises big and moves all in whenever the game
   allows it (all stacks are 100 big blinds, so there is no first-in shove), and calls all-ins wide. It checks how
   the bot plays against all-ins: folding too much or calling too wide.
+- ``RealPool`` (a test opponent too): the player's own recorded tables in pooled tracker numbers (about 50 / 21 at
+  6 players, 3-bet 8%, c-bet about 50%, folds about half the time to a half-pot bet, limps a lot, calls raises wide,
+  bets the pot instead of half of it 40% of the time). ``hand_spots`` trains against it.
 
 ``Population`` seats a style at random in each seat of each deal (seeded from the deal and the seat, so a
 duplicate replay keeps every other seat's player), the way real tables mix player types.
@@ -346,6 +349,64 @@ class Shover(LooseAggressive):
         if roll < self.postflop_jam * (1.0 if heads_up else 0.4):
             return self._biggest(state)
         return CALL
+
+
+REAL_LIMP = {1: 0.7, 2: 0.6}  # limp share by players behind (small blind, button); the rest of the table below
+
+
+class RealPool(LooseAggressive):
+    """A test opponent built from the player's own recorded tables (297 hands, December 2026, 4 to 7 players):
+    only the pooled tracker numbers, no hand of theirs. Those tables were loose and aggressive, but not stations:
+
+    - before the flop VPIP 59% and PFR 26% over 619 seat-hands, 3-bet 8% (24 of 290 chances); about half the pots
+      were limped, 81 raises went in over limpers and 140 calls of a single raise were seen; first-in opens were
+      mostly 2 to 3 big blinds and an all-in first in was rare (3 of 178 first raises);
+    - after the flop c-bet 49% (32 of 66), aggression factor about 3; bets were about 0.65 of the pot on every
+      street (middle half 0.47 to 1.0); facing a bet, opponents folded 57%, called 31% and raised 12% of the time.
+
+    So it plays the LAG's raising ranges, limps much of the rest, calls single raises very wide and c-bets about
+    half the flops; after the flop it bets the pot instead of half of it ``pot_share`` of the time, so its sizes mix
+    the way the recorded ones did. At a 6-player table of them it measures VPIP 50 / PFR 21, 3-bet 8%, c-bet 53% and
+    folds 54% to a half-pot bet. It answers "does the bot beat the tables the player really sits at?"."""
+
+    name = "real"
+    limp_share = 0.55  # limps this share of hands it does not raise first in, away from the button and cutoff
+    defend_share = _scaled(TAG_DEFEND, 3.2, cap=0.8)
+    threebet_share = _scaled(TAG_THREEBET, 1.15)
+    iso_factor = 1.0
+    flat_stack_share = 0.15
+    cbet_air = (0.1, 0.03)
+    cbet_high = (0.25, 0.1)
+    cbet_middle = 0.45
+    cbet_weak = 0.2
+    float_high = 0.45
+    float_gutshot = 0.6
+    call_weak_flop = 0.75
+    raise_draw = 0.35
+    raise_air = 0.08
+    barrel_air = 0.35
+    river_bluff = 0.35
+    bluff_catch = 0.55
+    pot_share = 0.4
+    call_share = (0.5, 0.7)  # share of hands that call one raise: elsewhere, in the big blind
+
+    def unopened_other(self, state: State, label: str, to_call: int) -> str:
+        if to_call == 0:
+            return CALL
+        share = REAL_LIMP.get(behind(state.cfg.players, state.to_move), self.limp_share)
+        return CALL if label in top(share) | PAIRS else _fold(state)
+
+    def defence(self, state: State, player: int, opener: int, callers: int) -> tuple[frozenset[str], frozenset[str]]:
+        three, _ = super().defence(state, player, opener, callers)
+        size = max(state.top / state.cfg.big_blind, 1.0)
+        share = self.call_share[player == 2] * min(max(3.0 / size, 0.35), 1.0)  # calls a single raise very wide
+        return three, top(share) - three
+
+    def _postflop(self, state: State, player: int) -> str:
+        action = super()._postflop(state, player)
+        if action == "h" and "p" in state.legal_actions() and self._rng(state, player).random() < self.pot_share:
+            return "p"
+        return action
 
 
 STYLES: dict[str, type[BlackRainTag]] = {"tag": BlackRainTag, "lag": LooseAggressive, "nit": Nit,
