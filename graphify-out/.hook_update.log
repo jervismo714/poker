@@ -1,7 +1,0 @@
-Updating code graph in . (no LLM needed)...
-[graphify watch] 8 file(s) not classified (no supported extension or shebang), skipped: .git, .gitignore, .graphifyignore, poker-dashboard.service, poker-dashboard.timer (+2 more)
-  AST cache: 0/254 files served from cache (0%); 254 to extract
-  AST extraction: 100/254 uncached files (39%) [6 workers]
-  AST extraction: 200/254 uncached files (78%) [6 workers]
-  AST extraction: 254/254 uncached files (100%) [6 workers]
-  warning: 11 code file(s) yielded no symbols (0.22 MB) — a data file, or source this extractor models no symbols for: holdem-cfr/pyproject.toml, kuhn-cfr/pyproject.toml, kuhn-cfr/src/kuhn_cfr/__init__.py, multiway-cfr/pyproject.toml, poker-advisor/src/scan-templates.js (+6 more)
