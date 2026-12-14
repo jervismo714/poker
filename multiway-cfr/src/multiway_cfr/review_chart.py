@@ -7,6 +7,10 @@ reads only the JSON this writes; nothing here runs while anyone plays.
     python -m multiway_cfr.review_chart --champion ~/exploit9/champion.pkl --strategy ~/exploit6/strategy.pkl \\
         --out ~/bot-chart-6max.json
 
+``--history`` names the run's history file, so the chart is labelled with its newest version (6人-R1-v4) without
+typing it, and ``--upload`` puts the chart on the shared release (as ``bot-chart-6max.json``) so a review run
+somewhere else can fetch it. Only the chart goes up; no hand of the player's is in it.
+
 ``--strategy`` is the ``strategy.pkl`` an exploit run writes at each score (its learned rows). Where it has no row,
 the bot plays its base (the 3-player champion on three-handed spots, the BlackRain TAG elsewhere), so the chart says
 which hands come from training (``learned``) and which from the base (``base``, sampled).
@@ -21,7 +25,7 @@ import time
 from dataclasses import replace
 from pathlib import Path
 
-from . import abstraction, exploit, safe_pickle
+from . import abstraction, exploit, runs, safe_pickle
 from .agent import lookup
 from .blackrain import BlackRainTag
 from .cards import RANKS
@@ -113,13 +117,34 @@ def chart(learned: dict, champion: dict, cfg3: Config, cfg: Config) -> dict:
     return out
 
 
+def newest_label(history: Path) -> str:
+    """The newest version's name in a run's history file, or "" when it has none."""
+    entries = json.loads(history.read_text())
+    return runs.assign(entries, history.name)[-1]["label"] if entries else ""
+
+
+def upload(path: Path, name: str) -> None:
+    """Put ``path`` on the shared release as ``name``, replacing an older copy."""
+    import os
+    from .cotrain.__main__ import DEFAULT_REPO, TAG
+    from .cotrain.github import Release, find_token
+    release = Release(os.environ.get("COTRAIN_REPO", DEFAULT_REPO), TAG, find_token())
+    if (old := release.assets().get(name)) is not None:
+        release.delete(old)
+    release.upload(path, name)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--champion", type=Path, required=True, help="the 3-player champion the run started from")
     parser.add_argument("--strategy", type=Path, required=True, help="strategy.pkl in the run's workdir")
     parser.add_argument("--label", default="", help="the version's name to show in the review, e.g. 6人-R1-v3")
+    parser.add_argument("--history", type=Path, default=None, help="the run's history file, to label the chart")
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--upload", action="store_true", help="also put the chart on the shared release")
     args = parser.parse_args()
+    if not args.label and args.history is not None:
+        args.label = newest_label(args.history)
     champion, cfg3 = load(args.champion)
     state = safe_pickle.loads(args.strategy.read_bytes())
     if state.get("abstraction") != abstraction.signature():
@@ -134,7 +159,10 @@ def main() -> None:
     tmp.replace(args.out)
     learned = sum(h["src"] == "learned" for s in data["spots"].values() for h in s["hands"].values())
     total = sum(len(s["hands"]) for s in data["spots"].values())
-    print(f"{args.out}: {len(data['spots'])} spots, {learned:,} of {total:,} hands from training")
+    print(f"{args.out}: {data['label'] or 'unlabelled'}, {len(data['spots'])} spots, {learned:,} of {total:,} hands from training")
+    if args.upload:
+        upload(args.out, "bot-chart-6max.json")
+        print("uploaded as bot-chart-6max.json")
 
 
 if __name__ == "__main__":
