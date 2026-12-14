@@ -129,6 +129,43 @@ test('hero actions come from the chips in front, and differences from the advice
   assert.strictEqual(review.summary.net, -3);
 });
 
+test('a call whose chips went straight to the pot is read from the hero staying in, or from the stack on the last street', () => {
+  const st = (bet, faced, action, headline) => ({bet, raised: false, faced, advice: action ? {action, headline} : null});
+  const board = '9d 5h Qc 4c 7d'.split(' ').map((card) => ({card}));
+  // Big blind: calls 6.6 preflop, checks the flop, calls 7.5 on the turn and 38.1 on the river; no call ever seen in front.
+  const h = hand({position: {name: 'BB', fromButton: true}, street: 3, board, boardSeen: 5, startStack: 74.3, lastStack: 22, pot: 114.5,
+    streets: [st(1, 6.6, 'CALL', 'Call 1'), st(0, 0, 'CHECK', 'Check'), st(0, 7.5, 'CALL', 'Call 8'), st(0, 38.1, 'FOLD', 'Fold')]});
+  assert.deepStrictEqual([0, 1, 2, 3].map((s) => heroAction(h, s)), ['CALL', 'CHECK', 'CALL', 'CALL']);
+  const r = reviewSession([h, hand({t0: 2000, startStack: 22})].map((x) => JSON.stringify(x)).join('\n')).hands[0];
+  assert.deepStrictEqual(r.streets.map((s) => [s.did, s.inferred, s.differs]),
+    [['CALL', true, false], ['CHECK', false, false], ['CALL', true, false], ['CALL', true, true]]);
+  assert.strictEqual(r.net, -52.3);
+  assert.match(textSummary(reviewSession(JSON.stringify(h)), 'x'), /call read from the chips that went in/);
+  // On the last street a stack that did not drop by the bet is no call.
+  assert.strictEqual(heroAction({...h, lastStack: 60.1}, 3), null);
+  // A fold later in the hand: the earlier bets faced were called, so a fold loses them too.
+  const folded = hand({position: {name: 'BB', fromButton: true}, street: 1, folded: 1, startStack: 96.5, lastStack: 92, startUncertain: true,
+    streets: [st(1, 4.5), st(0, 29, 'CALL', 'Call 29'), st(0, 0), st(0, 0)]});
+  const f = reviewSession(JSON.stringify(folded)).hands[0];
+  assert.deepStrictEqual([f.net, f.method, f.streets.map((s) => s.did)], [-4.5, 'action-based', ['CALL', 'FOLD']]);
+});
+
+test('nothing is shown after a fold or an all-in, and a bet raised then called is compared as the call', () => {
+  const st = (o = {}) => ({bet: 0, raised: false, faced: 0, advice: null, ...o});
+  const allIn = hand({street: 3, boardSeen: 5, allIn: 0, startStack: 36, lastStack: 0, endStack: 0,
+    streets: [st({bet: 36, raised: true, faced: 14.8, advice: {action: 'RAISE', headline: 'Raise to 3', best: 'Raise to 3bb'}}), st(), st(), st()]});
+  const a = reviewSession(JSON.stringify(allIn)).hands[0];
+  assert.deepStrictEqual(a.streets.map((s) => [s.street, s.did, s.stale, s.differs]), [['preflop', 'ALL-IN', true, false]]);
+  assert.match(textSummary(reviewSession(JSON.stringify(allIn)), 'x'), /advice that was not updated/);
+  const folded = hand({street: 2, boardSeen: 4, folded: 1, streets: [st({bet: 3, raised: true}), st({faced: 5}), st(), st()]});
+  assert.strictEqual(heroAction(folded, 2), null);
+  const reraised = hand({street: 2, boardSeen: 4, startStack: 99.6, lastStack: 46.3,
+    streets: [st({bet: 3, raised: true}), st({bet: 10.2, faced: 10.2}), st({bet: 11.3, raised: true, faced: 39.9, advice: {action: 'CALL', headline: 'Call 29'}}), st()]});
+  const r = reviewSession(JSON.stringify(reraised)).hands[0];
+  assert.deepStrictEqual(r.streets.at(-1).did, 'BET, CALL');
+  assert.strictEqual(r.differs, false);
+});
+
 test('a big blind that only checks is not counted as VPIP; a check is told from a call', () => {
   const streets = [{bet: 1, raised: false, faced: 0, advice: null}, {bet: 0, raised: false, faced: 0, advice: null}, {bet: 0, raised: false, faced: 0, advice: null}, {bet: 0, raised: false, faced: 0, advice: null}];
   const h = hand({position: {name: 'BB', fromButton: true}, streets, street: 2, boardSeen: 4});
