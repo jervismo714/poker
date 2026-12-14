@@ -947,7 +947,9 @@ def score_box(who: str, mean: float, se: float, hands: int) -> str:
 
 
 # The headline score: rules + EV, the study tool's own advice, which punishes a one-sided habit.
-MAIN_SCORES = (("", "對規則機械人"),)
+# The player's own tables: the opponent built from their recorded hands, and those hands replayed on the bot (the bot's
+# result minus theirs, luck taken out; above 0 the bot would have done better than they did).
+MAIN_SCORES = (("", "對規則機械人"), ("real_", "對真實牌枱對手"), ("replay_", "重播你嘅真實手牌：bot 減你"))
 # Reference only: scripted bots whose play never adjusts, so a version can farm them with one habit. The TAG that
 # fights back (styles.CounterTag) adjusts before the flop only; after it, it plays the plain TAG's fixed lines, which a
 # trained version learns to beat (3人-R3-v9 gained more from 3-betting it than the plain TAG), so it is reference too.
@@ -965,13 +967,29 @@ def unpaired_rules(e: dict) -> bool:
     return e.get("series") == "exploit"
 
 
+def replay_note(e: dict) -> str:
+    """What the replay of the player's own hands measured, in a line under the boxes (totals only)."""
+    if not _has(e, "replay_"):
+        return ""
+    parts = [f"bot 喺你打過嘅 {e.get('replay_hands', 0)} 手牌度代你打，同你真實結果比（運氣已扣除；正數即係 bot 打得好過你）"]
+    if isinstance(e.get("replay_advisor_mean"), (int, float)):
+        parts.append(f"跟足建議打就係 {e['replay_advisor_mean']:+.0f}")
+    if isinstance(e.get("replay_notfold"), (int, float)) and isinstance(e.get("replay_you_notfold"), (int, float)):
+        parts.append(f"第一個翻牌前決定唔棄牌：bot {e['replay_notfold']:.0f}%，你 {e['replay_you_notfold']:.0f}%")
+    if isinstance(e.get("replay_agree"), (int, float)):
+        parts.append(f"同你揀同一類動作 {e['replay_agree']:.0f}%")
+    if e.get("replay_added_later"):
+        parts.append("呢個版本嘅重播係之後補做")
+    return f'<p class="meta">{html.escape("；".join(parts))}。</p>'
+
+
 def score_boxes(e: dict) -> str:
     boxes = []
     for prefix, who in MAIN_SCORES:
         if _has(e, prefix):
             hands = e.get("hands" if not prefix else f"{prefix}hands", 0)
             boxes.append(score_box(who, e[f"{prefix}mean"], e[f"{prefix}se"], hands))
-    note = ('<p class="meta">3 人枱「對規則機械人」嗰個分數，兩邊用唔同嘅牌（冇配對），所以誤差特別大，'
+    note = replay_note(e) + ('<p class="meta">3 人枱「對規則機械人」嗰個分數，兩邊用唔同嘅牌（冇配對），所以誤差特別大，'
             '亦唔可以同其他分數直接比較。</p>' if unpaired_rules(e) and _has(e, "") else "")
     ref = [score_box(who, e[f"{p}mean"], e[f"{p}se"], e.get(f"{p}hands", 0)) for p, who in REFERENCE_SCORES if _has(e, p)]
     ref_block = (f'<div class="ref"><p class="lbl">參考：對唔識調整嘅腳本機械人。分數高只係代表呢啲機械人易食，唔代表實力。</p>'
@@ -979,7 +997,8 @@ def score_boxes(e: dict) -> str:
     return f'<div class="scores">{"".join(boxes)}</div>{note}{ref_block}'
 
 
-CHART_MAIN = (("mean", "se", "c0", "對規則機械人"),)
+CHART_MAIN = (("mean", "se", "c0", "對規則機械人"), ("real_mean", "real_se", "c1", "對真實牌枱對手"),
+              ("replay_mean", "replay_se", "c3", "重播你嘅真實手牌：bot 減你"))
 CHART_REFERENCE = (("counter_mean", "counter_se", "c0", "對識反擊嘅 TAG"), ("tag_mean", "tag_se", "c3", "對 TAG 機械人"),
                    ("lag_mean", "lag_se", "c2", "對 LAG 機械人"), ("aggro_mean", "aggro_se", "c3", "對大注詐唬跟注站"),
                    ("shover_mean", "shover_se", "c2", "對全押狂人"),
