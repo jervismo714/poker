@@ -215,3 +215,9 @@ def test_aggro_score_and_sizing_tells_show(monitor):
     assert monitor.sizing_card(9, (score(6, 1.0, 1, stats={"hands": 10}), "冠軍")) == ""  # older versions: no card
     quiet = {"river": {"pot": {"uses": 5, "share": 100.0, "bluff": 100.0, "showdowns": 2, "wsd": 0.0, "bet_fold": 0.0}}}
     assert monitor.sizing_tells(quiet) == []  # too few bets to judge
+
+
+def test_shover_score_shows_as_reference(monitor):
+    row = score(5, 20.0, 1, shover_mean=-8.0, shover_se=5.0, shover_hands=1000, label="6人-R1-v1")
+    assert "對全押狂人" in monitor.score_boxes(row)
+    assert "對全押狂人" in monitor.reference_chart([row, score(6, 1.0, 2, shover_mean=3.0, shover_se=4.0)])

@@ -15,6 +15,9 @@ the same tables widen with position the way those players' ranges do (see docs/o
 - ``AggroStation`` (a test opponent, not one of the four ``Population`` types): plays preflop like the LAG, then
   bets big (pot, or all in on the river) mostly as a bluff and half pot mostly for value, and almost never folds to a
   bet unless it holds nothing. It checks whether a bot folds too much to big bets and reads small bets as strength.
+- ``Shover`` (a test opponent too): opens with the biggest raise, re-raises big and moves all in whenever the game
+  allows it (all stacks are 100 big blinds, so there is no first-in shove), and calls all-ins wide. It checks how
+  the bot plays against all-ins: folding too much or calling too wide.
 
 ``Population`` seats a style at random in each seat of each deal (seeded from the deal and the seat, so a
 duplicate replay keeps every other seat's player), the way real tables mix player types.
@@ -275,6 +278,74 @@ class AggroStation(LooseAggressive):
             if roll < defend * 0.6 * factor:
                 return CALL
         return _fold(state)
+
+
+class Shover(LooseAggressive):
+    """A test opponent, not a style of the pool: the player who opens and re-raises big and moves all in whenever
+    the game lets it. Real tables have such players with 20 to 70 big blinds who shove first in; here every stack
+    is 100 big blinds and the game has no first-in all-in, so it plays the closest lines the game has: it opens
+    with the biggest raise, re-raises big with a wide range, moves all in as soon as all-in is a choice (facing a
+    re-raise, or on a later street when the stack is small against the pot), and calls all-ins wide.
+
+    It answers "does the bot fold too much to big raises and all-ins, and does it call them with the right
+    hands?": a bot that folds too much loses blinds and opens to it, and a bot that calls too wide loses stacks."""
+
+    name = "shover"
+    open_factor = 1.3  # opens this many times the LAG's range, always with the biggest raise
+    open_cap = 0.75
+    reraise_share = 0.2  # re-raises big over a single raise with this share of hands
+    flat_share = 0.1  # and calls with the next share
+    shove_share = 0.22  # moves all in facing a re-raise (or more) with this share of hands
+    call_shove = {1: 0.12, 2: 0.08}  # calls an all-in with this share, heads-up and with more players in
+    postflop_jam = 0.55  # with nothing, still bets the biggest size this often heads-up
+
+    def _biggest(self, state: State) -> str:
+        actions = state.legal_actions()
+        if ALL_IN in actions:
+            return ALL_IN
+        raises = [(label, to) for label, to in state.raise_targets() if label != ALL_IN]
+        return max(raises, key=lambda t: t[1])[0] if raises else CALL
+
+    def _all_in_facing(self, state: State, player: int) -> bool:
+        return state.top >= state.cfg.stack and state.bets[player] < state.top
+
+    def _preflop(self, state: State, player: int) -> str:
+        cfg = state.cfg
+        label = hand_label(state.deal.hole[player])
+        if self._all_in_facing(state, player):
+            share = self.call_shove[1 if state.live_opponents(player) == 1 else 2]
+            return CALL if label in top(share) else _fold(state)
+        if state.raises == 0:
+            share = min(self.open_cap, self.open_factor * self.opening_share(cfg.players, player)) if player != 2 \
+                else self.open_cap * 0.5  # the big blind raises limpers with the top half of its cap
+            return self._biggest(state) if label in top(share) \
+                else self.unopened_other(state, label, state.top - state.bets[player])
+        if state.raises == 1:
+            if label in top(self.reraise_share):
+                return self._biggest(state)
+            to_call = state.top - state.bets[player]
+            return CALL if label in top(self.reraise_share + self.flat_share) \
+                and to_call <= 0.1 * (cfg.stack - state.invested[player]) else _fold(state)
+        if label in top(self.shove_share):
+            return self._biggest(state)
+        return _fold(state)
+
+    def _postflop(self, state: State, player: int) -> str:
+        to_call = state.top - state.bets[player]
+        hand = strength(state.deal.hole[player], state.deal.board[: BIG_STREET[state.street]])
+        heads_up = state.live_opponents(player) == 1
+        roll = self._rng(state, player).random()
+        if to_call > 0:
+            if hand in STRONG or hand in DRAW or (hand == "top" and heads_up):
+                return self._biggest(state) if _can_raise(state) else CALL
+            if hand in ("top", "middle") or (hand == "weak" and to_call <= 0.5 * state.pot):
+                return CALL
+            return _fold(state)
+        if hand in STRONG or hand in DRAW or hand == "top":
+            return self._biggest(state)
+        if roll < self.postflop_jam * (1.0 if heads_up else 0.4):
+            return self._biggest(state)
+        return CALL
 
 
 STYLES: dict[str, type[BlackRainTag]] = {"tag": BlackRainTag, "lag": LooseAggressive, "nit": Nit,

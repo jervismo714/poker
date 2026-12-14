@@ -101,7 +101,7 @@ def describe(settings: dict | None) -> str:
         parts.append(f"開局 {settings['open_bb']:g}bb")
     for key, name in (("rules_share", "rules + EV"), ("tag_share", "TAG"), ("pool_share", "混合桌"),
                       ("lag_share", "LAG"), ("counter_share", "識反擊 TAG"),
-                      ("aggro_share", "大注詐唬跟注站")):
+                      ("aggro_share", "大注詐唬跟注站"), ("shover_share", "全押狂人")):
         share = settings.get(key) or 0
         if share:
             parts.append(f"{name} {share:.0%}")
