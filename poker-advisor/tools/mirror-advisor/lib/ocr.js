@@ -35,6 +35,28 @@ function enlarge(img) {
   return {width: w, height: h, data};
 }
 
+const LINES_SCRIPT = SCRIPT.replace("request.usesLanguageCorrection = false;", "request.usesLanguageCorrection = false; request.recognitionLanguages = $(['zh-Hant', 'en-US']);")
+  .replace("out.push(ObjC.unwrap(request.results.objectAtIndex(i).topCandidates(1).objectAtIndex(0).string));",
+    "{ const r = request.results.objectAtIndex(i), b = r.boundingBox; out.push({text: ObjC.unwrap(r.topCandidates(1).objectAtIndex(0).string), x: b.origin.x, y: b.origin.y}); }")
+  .replace("return out.join(' ');", "return JSON.stringify(out);");
+
+/** Reads every text line of a whole picture (Traditional Chinese and English) as `[{text, x, y}]` (fractions, y up); null on any failure. */
+function recognizeLines(img, {run = execFile} = {}) {
+  if (process.platform !== 'darwin') return Promise.resolve(null);
+  return new Promise((resolve) => {
+    let dir;
+    try {
+      dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mirror-sheet-'));
+      const file = path.join(dir, 'sheet.png');
+      fs.writeFileSync(file, encodePng(img), {mode: 0o600});
+      run('osascript', ['-l', 'JavaScript', '-e', LINES_SCRIPT, file], {timeout: TIMEOUT_MS}, (err, out) => {
+        fs.rmSync(dir, {recursive: true, force: true});
+        try { resolve(err ? null : JSON.parse(String(out))); } catch { resolve(null); }
+      });
+    } catch { if (dir) fs.rmSync(dir, {recursive: true, force: true}); resolve(null); }
+  });
+}
+
 /** Reads the text of one name picture; resolves a trimmed string, or null (not macOS, nothing read, failure). */
 function recognizeName(img, {run = execFile} = {}) {
   if (process.platform !== 'darwin') return Promise.resolve(null);
@@ -53,4 +75,4 @@ function recognizeName(img, {run = execFile} = {}) {
   });
 }
 
-module.exports = {recognizeName, enlarge};
+module.exports = {recognizeName, recognizeLines, enlarge, LINES_SCRIPT};

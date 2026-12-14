@@ -40,7 +40,7 @@ function villainProfile(stats, base = 'normal') {
   // Limps are not read yet (the tracker takes 1 BB chips for blinds), so a player who limps a lot counts as playing few hands:
   // the count can only say "at least this loose", and VPIP never narrows the ranges below the table setting.
   // A typed-in figure (stats.edited) is the person's own read: used as given, not shrunk or floored.
-  const typed = (v) => stats.edited && Number.isFinite(v) ? v : null;
+  const typed = (v) => (stats.edited || stats.app) && Number.isFinite(v) ? v : null; // the app's own profile figures count the same
   const vpip = typed(stats.vpip) ?? Math.max(prior, ((raw.vpip + PRIOR_HANDS * prior / 100) / (hands + PRIOR_HANDS)) * 100);
   const p = atVpip(vpip);
   const typedPfr = typed(stats.pfr);
@@ -53,7 +53,7 @@ function villainProfile(stats, base = 'normal') {
   p.postflopRaised = clamp(p.postflopRaised * k, 5, 90);
   p.postflopLimped = clamp(p.postflopLimped * k, 10, 95);
   for (const f of FIELDS) p[f] = +p[f].toFixed(1);
-  return {...p, name: typed(stats.vpip) === null ? `read: VPIP at least ${Math.round(vpip)}%, ${hands} hands` : `set by hand: VPIP ${Math.round(vpip)}%`};
+  return {...p, name: typed(stats.vpip) === null ? `read: VPIP at least ${Math.round(vpip)}%, ${hands} hands` : `${stats.edited ? 'set by hand' : 'app profile'}: VPIP ${Math.round(vpip)}%`};
 }
 
 /**

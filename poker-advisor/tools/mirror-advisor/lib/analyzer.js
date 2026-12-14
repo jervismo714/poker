@@ -15,6 +15,7 @@ const {readReveal} = require('./showdown.js');
 const {readName} = require('./names.js');
 const {encodePng} = require('./pngenc.js');
 const {profileForSpot} = require('./villain.js');
+const {sheetOpen, parsePopup} = require('./popup.js');
 const {botView} = require('./bot-panel.js');
 
 const WAITING = {status: 'waiting', message: 'Looking for the table…'};
@@ -45,7 +46,9 @@ const handKey = (hole) => (hole.length === 2 && hole.every((c) => c.rank && c.su
 
 class Analyzer {
   /** `settings`: {position, profile, players, iterations}; position and profile can change live via `configure`. */
-  constructor(settings = {}, {profiler = null, ocr = null, onNames = null, bot = null} = {}) {
+  constructor(settings = {}, {profiler = null, ocr = null, ocrLines = null, onNames = null, bot = null} = {}) {
+    this.ocrLines = ocrLines; // async (frame) -> [{text, x, y}] or null: reads the app's player-profile sheet
+    this.sheet = false;       // the profile sheet was open on the last frame (read once per opening)
     this.bot = bot;           // {blueprint, abstraction, ...} from lib/bot.js, or null: no trained-bot side panel
     this.profiler = profiler; // an OpponentProfiler, or null for no opponent tracking
     this.ocr = ocr;           // async (name picture) -> the name's letters or null; null = show the picture only
@@ -86,10 +89,24 @@ class Analyzer {
     return st.value;
   }
 
+  /** True while the app's player-profile sheet covers the table; on its opening, reads the figures into that player's stats. */
+  watchSheet(img) {
+    const open = sheetOpen(img);
+    if (open && !this.sheet) {
+      Promise.resolve(this.ocrLines(img)).then((lines) => {
+        const shown = lines && parsePopup(lines);
+        if (shown && this.profiler.setPopup(shown.name, shown) && this.onNames) this.onNames();
+      }).catch(() => {});
+    }
+    this.sheet = open;
+    return open;
+  }
+
   /** Reads one frame; returns the new summary when the advice changed, else null. */
   analyze(img) {
     if (isBlank(img)) return this.pause('The mirror picture is black: unlock the phone, or restart the recording (QuickTime: stop and start the Movie Recording).');
     if (img.width < MIN_WIDTH) return this.pause(`Window too small (${img.width}px wide): enlarge the mirror window to at least ${MIN_WIDTH}px (about half the screen height on a Retina Mac).`);
+    if (this.profiler && this.ocrLines && this.watchSheet(img)) return null; // the sheet hides the table: nothing to read from it
     const raw = scan(img);
     let amounts = amountsReader.read(img, raw);
     const chipTable = Boolean(amounts.chips);

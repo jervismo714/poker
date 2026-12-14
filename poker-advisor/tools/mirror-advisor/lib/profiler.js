@@ -115,6 +115,17 @@ class OpponentProfiler {
     this.save();
   }
 
+  /** Lifetime figures the app's profile sheet shows for the player called `name`; true when exactly one remembered seat has that name. */
+  setPopup(name, figures) {
+    const key = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9_]/g, '');
+    const want = key(name);
+    const hits = want.length < 3 ? [] : this.seats.filter((s) => [s.nickname, s.text].some((t) => key(t).length >= 3 && (key(t) === want || want.startsWith(key(t)))));
+    if (hits.length !== 1) return false;
+    hits[0].popup = {...figures, at: this.now()};
+    this.save();
+    return true;
+  }
+
   setNickname(x, y, name) {
     const seat = this.seatAt(x, y);
     seat.nickname = name ? String(name).trim().slice(0, 24) || null : null;
@@ -254,8 +265,8 @@ class OpponentProfiler {
   stats(seat) {
     const pct = (n, d) => (d ? Math.round((100 * n) / d) : null);
     return {
-      id: seat.id, nickname: seat.nickname, name: seat.nickname || seat.text || null, text: seat.text, named: Boolean(seat.sig), hands: seat.hands, reliable: seat.hands >= this.minHands || Boolean(seat.override),
-      vpip: seat.override?.vpip ?? pct(seat.vpip, seat.hands), pfr: seat.override?.pfr ?? pct(seat.pfr, seat.hands), edited: Boolean(seat.override), threeBet: pct(seat.threeBet, seat.threeBetOpp),
+      id: seat.id, nickname: seat.nickname, name: seat.nickname || seat.text || null, text: seat.text, named: Boolean(seat.sig), hands: seat.hands, reliable: seat.hands >= this.minHands || Boolean(seat.override) || Boolean(seat.popup), app: Boolean(seat.popup),
+      vpip: seat.override?.vpip ?? seat.popup?.vpip ?? pct(seat.vpip, seat.hands), pfr: seat.override?.pfr ?? seat.popup?.pfr ?? pct(seat.pfr, seat.hands), edited: Boolean(seat.override), threeBet: pct(seat.threeBet, seat.threeBetOpp),
       cbet: pct(seat.cbet, seat.cbetOpp), af: seat.calls ? +(seat.aggr / seat.calls).toFixed(1) : seat.aggr ? null : 0,
       raw: {vpip: seat.vpip, pfr: seat.pfr, threeBet: seat.threeBet, threeBetOpp: seat.threeBetOpp, aggr: seat.aggr, calls: seat.calls},
       shown: seat.shown.length, showdown: showdownSummary(seat.shown),

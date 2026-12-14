@@ -13,7 +13,7 @@ const {runLoop} = require('./lib/loop.js');
 const windows = require('./lib/windows.js');
 const {OpponentProfiler} = require('./lib/profiler.js');
 const {ProfileStore} = require('./lib/profile-store.js');
-const {recognizeName} = require('./lib/ocr.js');
+const {recognizeName, recognizeLines} = require('./lib/ocr.js');
 const {onShutdown} = require('./lib/shutdown.js');
 const {loadBot} = require('./lib/bot.js');
 const {attachRecorder, defaultDir} = require('./lib/recorder.js');
@@ -95,7 +95,7 @@ function makeProfiler(opts) {
 async function runLive(opts) {
   let broadcast = () => {};
   const analyzer = new Analyzer({position: opts.position, profile: opts.profile, bb: opts.bb},
-    {bot: makeBot(opts), profiler: makeProfiler(opts), ocr: opts.noNameOcr ? null : recognizeName, onNames: () => broadcast(analyzer.refreshNames())});
+    {bot: makeBot(opts), profiler: makeProfiler(opts), ocr: opts.noNameOcr ? null : recognizeName, ocrLines: opts.noNameOcr ? null : recognizeLines, onNames: () => broadcast(analyzer.refreshNames())});
   let logFile = null;
   const reviewText = () => { try { return fs.readFileSync(logFile, 'utf8'); } catch { return ''; } };
   const started = await startServer(analyzer, opts.port, reviewText).catch((err) => {
