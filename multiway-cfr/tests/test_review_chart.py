@@ -25,3 +25,12 @@ def test_chart_uses_learned_rows_and_marks_the_rest_as_base(monkeypatch):
     assert spot["names"] == ["fold", "call 1bb", "raise to 3bb", "raise to 4.75bb"]
     assert spot["hands"]["AKs"] == {"p": [0.0, 0.0, 0.25, 0.75], "src": "learned"}
     assert spot["hands"]["72o"]["src"] == "base" and abs(sum(spot["hands"]["72o"]["p"]) - 1) < 1e-9
+
+
+def test_newest_label_comes_from_the_history(tmp_path):
+    import json
+    history = tmp_path / "exploit6-history.json"
+    history.write_text(json.dumps([{"settings": {"players": 6}, "at": 1.0}, {"settings": {"players": 6}, "at": 2.0}]))
+    assert review_chart.newest_label(history) == "6人-R1-v2"
+    history.write_text("[]")
+    assert review_chart.newest_label(history) == ""
