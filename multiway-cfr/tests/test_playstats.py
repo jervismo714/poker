@@ -58,3 +58,19 @@ def test_a_half_pot_bet_and_a_river_bluff_are_recognised():
     assert playstats.facing_half_pot(state)
     assert playstats.is_bluff(state, 0)  # AK on 77-9-J-4: only the board's pair
     assert not playstats.is_bluff(state, 2)  # QQ makes two pair
+
+
+def test_sizing_tells_count_each_bet_size_by_street():
+    from multiway_cfr.game import ALL_IN, initial_state
+
+    cfg = replace(DEFAULT_CONFIG, players=3)
+    stats = playstats.observe(BlackRainTag(seed=1), BlackRainTag(seed=2), cfg, 600)
+    sizing = stats["sizing"]
+    assert set(sizing) <= {"flop", "turn", "river"} and "flop" in sizing
+    for street, sizes in sizing.items():
+        assert abs(sum(s["share"] for s in sizes.values()) - 100) < 1
+        for name, s in sizes.items():
+            assert s["uses"] > 0 and ("bluff" in s) == (street == "river")
+            assert name.removeprefix("raise-") in ("half", "pot", "allin")
+    state = initial_state(random.Random(1), cfg)
+    assert playstats.size_name(state, ALL_IN).endswith("allin")

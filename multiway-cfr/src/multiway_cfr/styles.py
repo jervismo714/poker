@@ -12,6 +12,9 @@ the same tables widen with position the way those players' ranges do (see docs/o
 - ``CallingStation`` (about 38 / 4): limps about a third of its hands (more in the blinds and on the button at a short
   table), calls raises wide, bets only good hands, raises only monsters, and calls down with any pair or draw
   (folding air, ace high to a big bet, and a weak pair to a big river bet).
+- ``AggroStation`` (a test opponent, not one of the four ``Population`` types): plays preflop like the LAG, then
+  bets big (pot, or all in on the river) mostly as a bluff and half pot mostly for value, and almost never folds to a
+  bet unless it holds nothing. It checks whether a bot folds too much to big bets and reads small bets as strength.
 
 ``Population`` seats a style at random in each seat of each deal (seeded from the deal and the seat, so a
 duplicate replay keeps every other seat's player), the way real tables mix player types.
@@ -25,7 +28,7 @@ from __future__ import annotations
 import zlib
 
 from .blackrain import (
-    BIG_STREET, DRAW, PAIRS, STRONG, TAG_DEFEND, TAG_THREEBET, BlackRainTag, _bet, _expand, _fold,
+    BIG_STREET, DRAW, PAIRS, STRONG, TAG_DEFEND, TAG_THREEBET, BlackRainTag, _bet, _can_raise, _expand, _fold,
     _raise_to, behind, hand_label, street_raisers, strength, top,
 )
 from .game import ALL_IN, CALL, FOLD, State
@@ -211,6 +214,66 @@ class CounterTag(BlackRainTag):
         if label in top(share * (self.small_continue if small else self.large_continue)) \
                 and to_call <= 0.25 * (cfg.stack - state.invested[player]):
             return CALL
+        return _fold(state)
+
+
+class AggroStation(LooseAggressive):
+    """A test opponent, not a style of the pool: the "aggro station" that some exploit bots play online, as a
+    rough guide only. Before the flop it plays the LAG's ranges and defends wider. After the flop its bet size
+    tells a story the other way round from a sensible player's: it bets big (the pot, all-in on the river when
+    the stack allows) mostly with nothing, and bets small (half the pot) mostly with good hands. Facing a bet of
+    any size it keeps going about as often as the pot odds ask for (minimum defence: ``1 - bet / pot``), so a
+    bot that folds too much to bets loses to it and a bot that bets big hoping for a fold loses too.
+
+    It answers "do we fold too much to bets?" (our 9-max version folds 69% to half-pot bets): against it, every
+    fold of a hand that could win at showdown costs chips."""
+
+    name = "aggro"
+    defend_share = _scaled(TAG_DEFEND, 1.8)
+    big_bluff = {1: 0.55, 2: 0.6, 3: 0.65}  # chance to bet big with nothing when it can bet, by street
+    big_value = 0.15  # chance to bet big with a strong hand instead of small
+    multiway_factor = 0.4  # bluffs less into two or more players
+
+    def _big(self, state: State) -> str:
+        if state.street == 3 and ALL_IN in state.legal_actions():
+            remaining = state.cfg.stack - state.invested[state.to_move]
+            if remaining <= 3 * state.pot:  # an overbet shove of up to three pots
+                return ALL_IN
+        return _bet(state, 1.0)
+
+    def _postflop(self, state: State, player: int) -> str:
+        to_call = state.top - state.bets[player]
+        hand = strength(state.deal.hole[player], state.deal.board[: BIG_STREET[state.street]])
+        if to_call > 0:
+            return self._facing(state, player, hand, to_call)
+        roll = self._rng(state, player).random()
+        factor = 1.0 if state.live_opponents(player) == 1 else self.multiway_factor
+        if hand in STRONG or hand == "top":
+            return self._big(state) if hand in STRONG and roll < self.big_value else _bet(state, 0.5)
+        if hand in DRAW:
+            return self._big(state) if roll < 0.7 * factor else CALL
+        if hand == "middle":
+            return _bet(state, 0.5) if roll < 0.35 else CALL
+        return self._big(state) if roll < self.big_bluff[state.street] * factor else CALL
+
+    def _facing(self, state: State, player: int, hand: str, to_call: int) -> str:
+        remaining = state.cfg.stack - state.invested[player]
+        defend = max(0.0, 1.0 - to_call / max(state.pot, 1))  # the share of a range that stops a bet showing a profit
+        heads_up = state.live_opponents(player) == 1
+        roll = self._rng(state, player).random()
+        can_raise = _can_raise(state) and state.raises < 2 and to_call < remaining
+        if hand == "monster":
+            return _raise_to(state, 3 * state.top) if can_raise and roll < 0.5 else CALL
+        if hand in ("tptk", "top", "middle", "weak") or (hand in DRAW and state.street < 3):
+            return CALL
+        factor = 1.0 if heads_up else 0.6
+        if hand in ("gutshot", "high") and roll < min(1.0, defend + 0.1) * factor:
+            return CALL
+        if hand == "air":
+            if can_raise and heads_up and roll > 0.9:
+                return _raise_to(state, 3 * state.top)  # a bluff raise now and then
+            if roll < defend * 0.6 * factor:
+                return CALL
         return _fold(state)
 
 
