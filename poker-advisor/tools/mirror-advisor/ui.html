@@ -231,7 +231,7 @@
   #review table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
   #review th, #review td { padding: 8px 12px; border-bottom: 1px solid var(--line); text-align: left; } #review th { font-size: 12px; font-weight: 600; color: var(--dim); }
   #review .num { text-align: right; font-family: var(--mono); }
-  #review .hole { font: 600 15px var(--mono); white-space: nowrap; } #review .red { color: var(--bad); } #review .empty { color: var(--dim); font-style: italic; }
+  #review .hole { font: 600 15px var(--mono); white-space: nowrap; } #review .empty { color: var(--dim); font-style: italic; }
   #review .share { display: inline-block; height: 6px; border-radius: 3px; background: var(--accent); opacity: .6; vertical-align: middle; }
   #review .scroll { overflow-x: auto; }
   #reviewView { padding: 24px; border: 1px solid var(--line); border-radius: 24px; background: var(--card); }
@@ -482,8 +482,8 @@ $('profiling').addEventListener('change', (e) => {
 });
 const fmt = (v) => (Number.isFinite(v) ? (v > 0 ? '+' : '') + v : '\u2013');
 const cls = (v) => (v > 0 ? 'pos' : v < 0 ? 'neg' : '');
-const SUIT = {s: '♠', h: '♥', d: '♦', c: '♣'};
-const holeHtml = (c) => (String(c || '').match(/[2-9TJQKA][cdhs]/g) || []).map((x) => `<span class="${'hd'.includes(x[1]) ? 'red' : ''}">${x[0]}${SUIT[x[1]]}</span>`).join(' ') || '?';
+const PIP = {s: 'var(--text)', h: '#f87171', d: '#60a5fa', c: '#4ade80'}; // the table's SUIT colours are too dark on this theme
+const holeHtml = (c) => (String(c || '').match(/[2-9TJQKA][cdhs]/g) || []).map((x) => `<span style="color:${PIP[x[1]]}">${x[0]}${SUIT[x[1]][0]}</span>`).join(' ') || '?';
 const MIN_BB100 = 30; // bb/100 from fewer results than this is noise
 const stat = (label, value, c = '') => `<div class="stat ${c}"><b>${value}</b><span>${label}</span></div>`;
 const table = (head, rows, empty) => rows.length ? `<div class="scroll"><table><tr>${head.map(([h, n]) => `<th${n ? ' class="num"' : ''}>${h}</th>`).join('')}</tr>${rows.join('')}</table></div>` : `<p class="empty">${empty}</p>`;
