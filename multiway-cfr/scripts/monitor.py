@@ -951,7 +951,7 @@ MAIN_SCORES = (("", "對規則機械人"),)
 # fights back (styles.CounterTag) adjusts before the flop only; after it, it plays the plain TAG's fixed lines, which a
 # trained version learns to beat (3人-R3-v9 gained more from 3-betting it than the plain TAG), so it is reference too.
 REFERENCE_SCORES = (("counter_", "對識反擊嘅 TAG"), ("tag_", "對 TAG 機械人"), ("lag_", "對 LAG 機械人"),
-                    ("pool_", "對混合枱"))
+                    ("aggro_", "對大注詐唬跟注站"), ("pool_", "對混合枱"))
 
 
 def _has(e: dict, prefix: str) -> bool:
@@ -980,7 +980,8 @@ def score_boxes(e: dict) -> str:
 
 CHART_MAIN = (("mean", "se", "c0", "對規則機械人"),)
 CHART_REFERENCE = (("counter_mean", "counter_se", "c0", "對識反擊嘅 TAG"), ("tag_mean", "tag_se", "c3", "對 TAG 機械人"),
-                   ("lag_mean", "lag_se", "c2", "對 LAG 機械人"), ("pool_mean", "pool_se", "c1", "對混合枱"))
+                   ("lag_mean", "lag_se", "c2", "對 LAG 機械人"), ("aggro_mean", "aggro_se", "c3", "對大注詐唬跟注站"),
+                   ("pool_mean", "pool_se", "c1", "對混合枱"))
 
 
 def run_chart(rows: list[dict], champion_label: str | None = None, lines: tuple = CHART_MAIN,
@@ -1228,6 +1229,67 @@ def bot_table(players: int, ai: tuple[dict, str] | None, bots: dict | None) -> s
             + (f'<p class="meta">{" ".join(notes)}</p>' if notes else "") + "</div>")
 
 
+SIZE_WORDS = {"half": "半池", "pot": "一池", "allin": "全下"}
+STREET_WORDS = (("flop", "翻牌"), ("turn", "轉牌"), ("river", "河牌"))
+TELL_MIN = 30  # uses of a size before its numbers are worth flagging
+
+
+def size_words(name: str) -> str:
+    raise_ = name.startswith("raise-")
+    base = name.removeprefix("raise-")
+    return ("加注 " if raise_ else "落注 ") + SIZE_WORDS.get(base, base)
+
+
+def sizing_tells(sizing: dict) -> list[str]:
+    """Plain warnings where a size gives the hand away: river bets of one size almost all bluffs or almost never,
+    or sizes on one street that win at showdown at very different rates."""
+    out = []
+    river = sizing.get("river") or {}
+    for name, row in river.items():
+        b = row.get("bluff")
+        if row.get("uses", 0) >= TELL_MIN and isinstance(b, (int, float)) and (b >= 70 or b <= 5):
+            out.append(f"河牌{size_words(name)}有 {b:.0f}% 係詐唬：對手可以" + ("見呢個注就跟。" if b >= 70 else "見呢個注就棄牌。"))
+    for street, word in STREET_WORDS:
+        rows = [(n, r) for n, r in (sizing.get(street) or {}).items()
+                if r.get("showdowns", 0) >= TELL_MIN and isinstance(r.get("wsd"), (int, float))]
+        if len(rows) >= 2:
+            lo, hi = min(rows, key=lambda t: t[1]["wsd"]), max(rows, key=lambda t: t[1]["wsd"])
+            if hi[1]["wsd"] - lo[1]["wsd"] >= 30:
+                out.append(f"{word}{size_words(hi[0])}攤牌贏 {hi[1]['wsd']:.0f}%，{size_words(lo[0])}只贏 "
+                           f"{lo[1]['wsd']:.0f}%：注碼大細透露咗牌力。")
+    return out
+
+
+def sizing_card(players: int, ai: tuple[dict, str] | None) -> str:
+    """The AI's bet sizes after the flop, street by street: how often, how often a bluff (river), showdown wins and
+    bet-then-fold, so a size that gives the hand away shows."""
+    if not ai or not isinstance(ai[0].get("stats"), dict) or not isinstance(ai[0]["stats"].get("sizing"), dict):
+        return ""
+    row, sizing = ai[0], ai[0]["stats"]["sizing"]
+    body = []
+    for street, word in STREET_WORDS:
+        for i, (name, r) in enumerate((sizing.get(street) or {}).items()):
+            cell = lambda v: f"{v:.0f}%" if isinstance(v, (int, float)) else "–"  # noqa: E731
+            body.append(f'<tr><td class="who">{word if i == 0 else ""}</td><td>{size_words(name)}</td>'
+                        f'<td class="n">{cell(r.get("share"))}<small>{r.get("uses", 0)} 次</small></td>'
+                        f'<td class="n">{cell(r.get("bluff"))}</td>'
+                        f'<td class="n">{cell(r.get("wsd"))}<small>{r.get("showdowns", 0)} 次攤牌</small></td>'
+                        f'<td class="n">{cell(r.get("bet_fold"))}</td></tr>')
+    if not body:
+        return ""
+    tells = sizing_tells(sizing)
+    say = ("".join(f"<li>{html.escape(t)}</li>" for t in tells))
+    return (f'<div class="card"><div class="head"><h3>{ZH_TABLE.get(players, f"{players} 人枱")}：注碼有冇露底？'
+            f'</h3></div><p class="plain">{html.escape(row.get("label") or "")} 翻牌後每種注碼：用幾多（佔嗰條街落注嘅比例）、'
+            f'河牌嗰注有幾多係詐唬、俾人跟到攤牌時贏幾多、落注後再被加注而棄牌幾多。'
+            f'好嘅打法每種注碼都有大牌同詐唬，攤牌贏率唔會差太遠。</p>'
+            f'<div class="bt"><table class="bots"><thead><tr><th>街</th><th>注碼</th><th class="n">用幾多</th>'
+            f'<th class="n">河牌詐唬</th><th class="n">攤牌贏</th><th class="n">落注後棄牌</th></tr></thead>'
+            f'<tbody>{"".join(body)}</tbody></table></div>'
+            + (f'<ul class="plain">{say}</ul>' if tells else
+               f'<p class="meta">每種注碼用夠 {TELL_MIN} 次先會判斷；而家冇明顯露底。</p>') + '</div>')
+
+
 def bots_section(tables: dict[int, list[dict]], bots_doc: dict | None) -> str:
     """Every bot's play stats side by side, per table size, so a leak shows as an odd number."""
     measured = (bots_doc or {}).get("tables") if isinstance(bots_doc, dict) else None
@@ -1236,7 +1298,9 @@ def bots_section(tables: dict[int, list[dict]], bots_doc: dict | None) -> str:
     cards = []
     for n in sizes:
         try:
-            cards.append(bot_table(n, strongest(tables.get(n, [])), measured.get(str(n))))
+            ai = strongest(tables.get(n, []))
+            cards.append(bot_table(n, ai, measured.get(str(n))))
+            cards.append(sizing_card(n, ai))
         except Exception as exc:  # odd stats must not stop the page
             print(f"bot stats for {n} not shown: {exc!r}", file=sys.stderr)
     cards = [c for c in cards if c]

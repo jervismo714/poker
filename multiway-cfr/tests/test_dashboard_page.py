@@ -201,3 +201,17 @@ def test_strongest_without_a_champion_ignores_scripted_bot_scores(monitor):
             score(2, 12.0, 2, stats={"vpip": 30.0}, label="b", tag_mean=0.0, counter_mean=0.0)]
     picked, _ = monitor.strongest([{"rows": rows, "champion": None}])
     assert picked["label"] == "b"
+
+
+def test_aggro_score_and_sizing_tells_show(monitor):
+    sizing = {"river": {"pot": {"uses": 40, "share": 60.0, "bluff": 85.0, "showdowns": 35, "wsd": 20.0, "bet_fold": 0.0},
+                        "half": {"uses": 30, "share": 40.0, "bluff": 3.0, "showdowns": 31, "wsd": 75.0, "bet_fold": 5.0}}}
+    row = score(5, 20.0, 1, aggro_mean=-12.0, aggro_se=4.0, aggro_hands=1000, label="9人-R4-v1",
+                stats={"hands": 1000, "vpip": 25.0, "sizing": sizing})
+    assert "對大注詐唬跟注站" in monitor.score_boxes(row) and "對大注詐唬跟注站" in monitor.reference_chart([row, score(6, 1.0, 2, aggro_mean=-5.0, aggro_se=4.0)])
+    card = monitor.sizing_card(9, (row, "冠軍"))
+    assert "注碼有冇露底" in card and "落注 一池" in card and "85%" in card
+    assert "見呢個注就跟" in card and "見呢個注就棄牌" in card and "注碼大細透露咗牌力" in card
+    assert monitor.sizing_card(9, (score(6, 1.0, 1, stats={"hands": 10}), "冠軍")) == ""  # older versions: no card
+    quiet = {"river": {"pot": {"uses": 5, "share": 100.0, "bluff": 100.0, "showdowns": 2, "wsd": 0.0, "bet_fold": 0.0}}}
+    assert monitor.sizing_tells(quiet) == []  # too few bets to judge

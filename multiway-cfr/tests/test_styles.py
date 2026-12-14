@@ -3,7 +3,7 @@ from dataclasses import replace
 
 from multiway_cfr.blackrain import BlackRainTag
 from multiway_cfr.game import CALL, DEFAULT_CONFIG, FOLD, Deal, State, initial_state
-from multiway_cfr.styles import STYLES, CallingStation, LooseAggressive, Nit, Population
+from multiway_cfr.styles import STYLES, AggroStation, CallingStation, LooseAggressive, Nit, Population
 
 
 def _preflop_rates(bot, players: int, hands: int = 400) -> tuple[float, float]:
@@ -86,3 +86,22 @@ def test_population_seats_one_style_per_seat_and_keeps_it_for_the_deal():
         s = State(Deal.random(rng, 9), cfg)
         seen |= {pool.style_of(s, p).name for p in range(9)}
     assert seen == set(STYLES)
+
+
+def test_aggro_station_bets_big_with_nothing_and_rarely_folds():
+    from multiway_cfr import playstats
+
+    cfg = replace(DEFAULT_CONFIG, players=3)
+    for _ in range(2):  # legal, and the same answer every time (duplicate scoring stays exact)
+        rng = random.Random(4)
+        for _ in range(40):
+            state = initial_state(rng, cfg)
+            while not state.is_terminal():
+                action = AggroStation(seed=2)(state, state.to_move)
+                assert action in state.legal_actions() and action == AggroStation(seed=2)(state, state.to_move)
+                state = state.apply(action)
+    aggro = playstats.observe(AggroStation(seed=1).choose, BlackRainTag(seed=2).choose, cfg, 1500)
+    tag = playstats.observe(BlackRainTag(seed=1).choose, BlackRainTag(seed=2).choose, cfg, 1500)
+    assert aggro["fold_to_half_pot"] < tag["fold_to_half_pot"] / 2
+    river = aggro["sizing"]["river"]
+    assert river["pot"]["bluff"] > 3 * river["half"]["bluff"]  # big bets are the bluffs, small bets the value

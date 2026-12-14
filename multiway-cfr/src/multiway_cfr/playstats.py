@@ -1,6 +1,8 @@
 """How a bot plays, in the usual tracker numbers: VPIP and PFR by position, 3-bet, c-bet, went to showdown and
 won at showdown, and the share of hands that won chips; and the leak checks: 3-bet from the blinds, folds to a
-3-bet, folds to a half-pot bet and how many river bets are bluffs. Offline only: the bot plays simulated deals against rule bots, one seat per deal in turn.
+3-bet, folds to a half-pot bet and how many river bets are bluffs; and the sizing tells: for each bet size the bot
+uses after the flop, street by street, how often it uses it, how often a river bet of that size is a bluff, how often
+it wins when the hand goes to showdown, and how often it folds after betting (``sizing``). Offline only: the bot plays simulated deals against rule bots, one seat per deal in turn.
 
 The numbers make leaks visible per scored version (a bot that raises preflop and never c-bets, or never 3-bets),
 next to the bb/100 scores that only say how much it wins.
@@ -49,6 +51,35 @@ def is_bluff(state: State, player: int) -> bool:
     return mine == evaluate(list(board)) >> 20 and mine <= 2
 
 
+STREETS = ("flop", "turn", "river")
+
+
+def size_name(state: State, action: str) -> str:
+    """A postflop bet or raise as a size word: ``half`` / ``pot`` (the menu's fraction of the pot, as a percentage
+    for other menus) or ``allin``, after ``raise-`` when it raises a bet."""
+    if action == ALL_IN:
+        size = "allin"
+    else:
+        frac = dict(state.cfg.postflop_sizes).get(action)
+        size = {0.5: "half", 1.0: "pot"}.get(frac, f"{round(100 * frac)}%" if frac is not None else action)
+    return ("raise-" if state.top > state.bets[state.to_move] else "") + size
+
+
+def _sizing(tally: dict[str, Counter[str]]) -> dict:
+    out: dict[str, dict] = {}
+    for street in STREETS:
+        rows = {k.split(":", 1)[1]: c for k, c in tally.items() if k.startswith(street + ":")}
+        total = sum(c["uses"] for c in rows.values())
+        if not total:
+            continue
+        out[street] = {name: {"uses": c["uses"], "share": _pct(c["uses"], total),
+                              **({"bluff": _pct(c["bluffs"], c["uses"])} if street == "river" else {}),
+                              "showdowns": c["showdowns"], "wsd": _pct(c["showdown_wins"], c["showdowns"]),
+                              "bet_fold": _pct(c["bet_folds"], c["uses"])}
+                       for name, c in sorted(rows.items(), key=lambda kv: -kv[1]["uses"])}
+    return out
+
+
 def _pct(made: int, chances: int) -> float | None:
     return round(100 * made / chances, 1) if chances else None
 
@@ -58,12 +89,14 @@ def observe(bot: Policy, others: Policy, cfg: Config, deals: int, seed: int = 42
     rng = random.Random(seed)
     count: Counter[str] = Counter()
     by_pos: dict[str, Counter[str]] = {}
+    sizing: dict[str, Counter[str]] = {}
     for i in range(deals):
         seat = i % cfg.players
         pos = by_pos.setdefault(position(cfg.players, seat), Counter())
         state = State(Deal.random(rng, cfg.players), cfg)
         vpip = pfr = saw_flop = False
         cbet_open = None  # None until the bot's first flop decision as the preflop raiser
+        bets: list[tuple[str, int]] = []  # (street:size, street) of each postflop bet or raise the bot made
         while not state.is_terminal():
             p = state.to_move
             action = (bot if p == seat else others)(state, p)
@@ -98,6 +131,16 @@ def observe(bot: Policy, others: Policy, cfg: Config, deals: int, seed: int = 42
                 if state.street == 3 and aggressive:
                     count["river_bets"] += 1
                     count["river_bluffs"] += is_bluff(state, p)
+                if state.street >= 1 and aggressive:
+                    key = f"{STREETS[state.street - 1]}:{size_name(state, action)}"
+                    tally = sizing.setdefault(key, Counter())
+                    tally["uses"] += 1
+                    tally["bluffs"] += state.street == 3 and is_bluff(state, p)
+                    bets.append((key, state.street))
+                if action == FOLD:
+                    for key, street in bets:
+                        if street == state.street:
+                            sizing[key]["bet_folds"] += 1
             state = state.apply(action)
             if state.street >= 1 and not (state.folded >> seat & 1):
                 saw_flop = True
@@ -115,6 +158,9 @@ def observe(bot: Policy, others: Policy, cfg: Config, deals: int, seed: int = 42
             if seat in live and len(live) > 1:
                 count["showdowns"] += 1
                 count["showdown_wins"] += won
+                for key, _ in bets:
+                    sizing[key]["showdowns"] += 1
+                    sizing[key]["showdown_wins"] += won
     return {
         "hands": deals,
         "vpip": _pct(count["vpip"], count["hands"]),
@@ -132,6 +178,7 @@ def observe(bot: Policy, others: Policy, cfg: Config, deals: int, seed: int = 42
         "cbet_chances": count["cbet_chances"],
         "wtsd": _pct(count["showdowns"], count["saw_flop"]),
         "wsd": _pct(count["showdown_wins"], count["showdowns"]),
+        "sizing": _sizing(sizing),
         "by_position": {name: {"hands": c["hands"], "vpip": _pct(c["vpip"], c["hands"]), "pfr": _pct(c["pfr"], c["hands"])}
                         for name, c in by_pos.items()},
     }
