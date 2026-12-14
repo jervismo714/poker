@@ -10,7 +10,7 @@ const os = require('os');
 const path = require('path');
 const {readReveal: defaultReveal} = require('./showdown.js');
 
-const REVEAL_TRIES = 6; // showdown frames tried per seat and hand before giving up on its cards
+const REVEAL_TRIES = 30; // showdown frames tried per seat and hand before giving up on its cards
 
 const full = (c) => Boolean(c && c.rank && c.suit);
 const name = (c) => c.rank + c.suit;
@@ -179,7 +179,7 @@ class HandRecorder {
   reveals(h, img, seats, taken) {
     const opps = seats.filter((s) => !s.hero);
     opps.forEach((s, i) => {
-      if (s.hasCards || s.lost || !s.plate) return;
+      if (s.lost || !s.plate) return; // not gated on hasCards: face-up cards also read as backs
       const key = keyOf(s);
       const place = h.places[key];
       if (!place.cards.ever || place.ambiguous) return; // unnamed seats count too: most hands never read a name

@@ -195,7 +195,7 @@ class Analyzer {
     if (!showdown) return;
     const taken = [...cards.hole, ...cards.board].filter((c) => c.rank && c.suit).map((c) => c.rank + c.suit);
     for (const s of seats) {
-      if (s.hero || s.hasCards || !s.plate || profiler.shownAlready(s.x, s.y)) continue; // face-down cards or none: nothing to read
+      if (s.hero || !s.plate || profiler.shownAlready(s.x, s.y)) continue; // face-up cards also trip the card-back check (grey shading), so it cannot gate the read; readReveal refuses backs
       const shown = readReveal(img, s, taken);
       if (shown) profiler.reveal(s.x, s.y, shown);
     }

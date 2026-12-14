@@ -83,7 +83,7 @@ test('showdown cards are confirmed twice per seat and stored without names', () 
     f.profiler = {find: () => ({id: 's1', sig: 'test'})};
     f.read.seats[1].name = {sig: 'test'};
     return f;
-  }), {readReveal: () => { calls++; return 'QhQd'; }});
+  }), {readReveal: (img, s) => { if (s.hasCards) return null; calls++; return "QhQd"; }});
   const h = JSON.parse(lines[0]);
   assert.deepStrictEqual(h.shown, [{seat: 1, cards: 'QhQd', k: '5,10', pid: null, confirmed: true}]);
   assert.strictEqual(calls, 2);

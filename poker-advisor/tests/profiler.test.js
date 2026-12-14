@@ -191,6 +191,17 @@ test('showdown: two face-up cards above an opponent are read; the hero\'s own ca
   assert.strictEqual(readReveal(TABLE, opp, []), null, 'no cards turned over: nothing read');
 });
 
+test('showdown: a dark sliver of avatar rim above a card does not hide its rank', () => {
+  const opp = Seats.readSeats(TABLE, scan(TABLE)).find((s) => !s.hero);
+  const at = {x: Math.round(opp.plate.x0), y: Math.round(opp.plate.y0 - 0.1 * TABLE.height)};
+  const frame = withReveal(TABLE, at);
+  const paint = (x0, x1, y0, y1, v) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) frame.data.set([v, v, v, 255], (y * frame.width + x) * 4); };
+  const lift = Math.round(scan(TABLE).hole[0].box.w * 0.05); // the card reader's crop starts this far above the card
+  paint(at.x + 28, at.x + 46, at.y - lift - 1, at.y, 170); // light rim, not ink and not card-white
+  paint(at.x + 33, at.x + 41, at.y - lift + 1, at.y - lift + 3, 60); // its dark core: a loose "glyph" inside the crop, above the card
+  assert.strictEqual(readReveal(frame, opp, []), scan(TABLE).hole.map((c) => c.rank + c.suit).join(''));
+});
+
 test('a reveal counts only when the same cards are read twice, and lands in the showdown notes', () => {
   const p = new OpponentProfiler();
   p.observe({hand: 1, boardCount: 5, seats: frame(table({bet: 3})), actions: [null, {action: 'call', amount: 3, certainty: 'read'}, null, null]});

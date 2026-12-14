@@ -37,7 +37,9 @@ function readReveal(img, seat, taken = []) {
   const box = revealBox(img, seat);
   if (box.y1 - box.y0 < 10) return null;
   const view = isolate(img, box);
-  const cards = Scanner.readCards(view, box.y0 / img.height, box.y1 / img.height, 2, 2);
+  // A card unread at its top edge is read again a few pixels lower: the avatar's rim above the card is not its rank.
+  const cards = Scanner.readCards(view, box.y0 / img.height, box.y1 / img.height, 2, 2)
+    .map((c) => (c.rank && c.suit ? c : Scanner.readCard(view, {...c.box, y: c.box.y + Math.round(c.box.w * 0.06)})));
   if (cards.length !== 2 || !cards.every((c) => c.rank && c.suit)) return null;
   const names = cards.map((c) => c.rank + c.suit);
   if (names[0] === names[1] || names.some((n) => taken.includes(n))) return null;
