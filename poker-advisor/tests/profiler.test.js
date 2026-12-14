@@ -202,6 +202,43 @@ test('a reveal counts only when the same cards are read twice, and lands in the 
   assert.deepStrictEqual([st.shown, st.showdown.hands], [1, ['AKo']]);
 });
 
+test('shown hands keep their context (position, preflop line, street), persist with the seat, and are summarised', () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'prof-')), 'p.json');
+  const p = new OpponentProfiler({store: new ProfileStore(file)});
+  const seats = frame(table({bet: 3, dealer: true}));
+  p.observe({hand: 1, boardCount: 0, seats, actions: [null, {action: 'raise', amount: 3, certainty: 'read'}, null, null]});
+  p.observe({hand: 1, boardCount: 5, seats, actions: [null, null, null, null]});
+  assert.strictEqual(p.reveal(V1, 0.5, 'AsKd', 5), false);
+  assert.strictEqual(p.reveal(V1, 0.5, 'AsKd', 5), true);
+  p.commit();
+  const entry = p.find(V1, 0.5).shown[0];
+  assert.deepStrictEqual([entry.hand, entry.line, entry.street, entry.voluntary, typeof entry.pos], ['AKo', 'open', 'river', true, 'string']);
+  const back = new OpponentProfiler({store: new ProfileStore(file)});
+  const sd = back.stats(back.find(V1, 0.5)).showdown;
+  assert.deepStrictEqual([sd.n, sd.volN, sd.recent[0].line, sd.recent[0].street], [1, 1, 'open', 'river']);
+});
+
+test('shown hands narrow or widen the read in proportion to how many there are; typed and app figures still win', () => {
+  const base = stats(60, 40, 10, 2, 10, 6, 12);
+  const withShown = (volN, volAvgPct) => ({...base, showdown: {n: volN, avgPct: volAvgPct, volN, volAvgPct, hands: [], recent: []}});
+  const wide = (st) => villainProfile(st, 'normal').postflopRaised;
+  const [none, few, many] = [wide(base), wide(withShown(2, 6)), wide(withShown(30, 6))];
+  assert.ok(none > few && few > many, [none, few, many].join(' > '));
+  assert.ok(none - few < 2, 'two shown hands barely move a 60-hand read');
+  assert.ok(wide(withShown(30, 40)) > none, 'weak shown hands widen it');
+  assert.strictEqual(wide({...withShown(30, 6), edited: true}), wide({...base, edited: true}), 'a typed VPIP is used as given');
+  assert.strictEqual(wide({...withShown(30, 6), app: true}), wide({...base, app: true}), 'so is the app\'s own figure');
+});
+
+test('strong shown hands never pull VPIP under the table prior; typed and app figures still win', () => {
+  const base = stats(60, 5, 3, 0, 10, 2, 12);
+  const shown = {...base, showdown: {n: 30, avgPct: 5, volN: 30, volAvgPct: 5, hands: [], recent: []}};
+  const vp = (st) => +villainProfile(st, 'normal').name.match(/VPIP (?:at least )?(\d+)%/)[1];
+  assert.ok(vp(shown) >= vp(base), `${vp(shown)} < ${vp(base)}`);
+  assert.strictEqual(vp({...shown, edited: true, vpip: 12}), 12);
+  assert.strictEqual(vp({...shown, app: true, vpip: 12}), 12);
+});
+
 test('Analyzer: profiling feeds advice only after enough hands, and wiping goes back to the setting', () => {
   const profiler = new OpponentProfiler();
   const analyzer = new Analyzer({position: 'BTN', profile: 'normal'}, {profiler});
