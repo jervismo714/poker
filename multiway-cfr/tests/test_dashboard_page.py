@@ -129,8 +129,9 @@ def test_missing_or_broken_bot_stats_leave_the_page_standing(monitor):
 def test_replace_checklist_for_every_table_size(monitor):
     page = monitor.static_page({"nine": nine(), "exploit": three_old(), "entries": []}, NOW)
     section = page[page.index("幾時可以取代 rules+EV"):page.index("每個 bot 點打")]
-    assert section.index("<h3>7 人枱") < section.index("<h3>9 人枱") < section.index("<h3>3 人枱")
-    assert "呢個枱未有訓練" in section  # no 7-seat run yet
+    assert section.index("<h3>6 人枱") < section.index("<h3>9 人枱") < section.index("<h3>3 人枱")
+    assert "7 人枱" not in page
+    assert "呢個枱未有訓練" in section  # no 6-seat run in this sample
     assert "未有混合枱分數" in section and "全部喺範圍內" in section and "未量" in section
 
 
