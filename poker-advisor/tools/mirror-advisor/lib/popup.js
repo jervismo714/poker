@@ -4,20 +4,21 @@
 
 const PANEL = (r, g, b) => r >= 28 && r <= 70 && g - r >= 2 && g - r <= 6 && b - r >= 6 && b - r <= 12; // the panel's blue-grey (36,39,44 / 47,50,56)
 
-/** True when the bottom of the frame is the flat sheet panel (the table never is: cards, buttons and felt vary). */
+/** True when the bottom of the frame is the flat sheet panel (the table never is: cards, buttons and felt vary). Samples the side margins only: the sheet's rows of figures cross the middle. */
 function sheetOpen(img) {
   let hit = 0, n = 0;
-  for (const fy of [0.88, 0.93]) {
-    for (let k = 0; k < 20; k++, n++) {
-      const i = (Math.floor(fy * img.height) * img.width + Math.floor((0.1 + 0.04 * k) * img.width)) * 4;
+  for (const fy of [0.88, 0.91, 0.94, 0.97]) {
+    for (const fx of [0.015, 0.025, 0.975, 0.985]) {
+      n++;
+      const i = (Math.floor(fy * img.height) * img.width + Math.floor(fx * img.width)) * 4;
       if (PANEL(img.data[i], img.data[i + 1], img.data[i + 2])) hit++;
     }
   }
   return hit >= 0.9 * n;
 }
 
-const HEADER = /當前牌桌狀態/;
-const isProfile = (lines) => lines.some((l) => HEADER.test(l.text)); // the sheet's own title: a plain grey dialog has none
+const TOTAL = /總金額/, HEADER = /當前牌桌狀態/; // 總金額 is the hero's own sheet only (extra rows, not read)
+const isProfile = (lines) => lines.some((l) => TOTAL.test(l.text) || HEADER.test(l.text)); // the sheet's own titles: a plain grey dialog has none
 const digits = (t) => t.replace(/\s/g, '').replace(/[Oo]/g, '0').replace(/[lI]/g, '1'); // common OCR confusions, only used on figure cells
 const pctOf = (t) => { const m = /^(\d{1,3}(?:[.,]\d+)?)%$/.exec(digits(t)); const v = m && +m[1].replace(',', '.'); return m && v <= 100 ? v : null; };
 const handsOf = (t) => { const d = digits(t); return /^(\d{1,3}(,\d{3})+|\d+)$/.test(d) ? +d.replace(/,/g, '') : null; };
@@ -25,6 +26,7 @@ const handsOf = (t) => { const d = digits(t); return /^(\d{1,3}(,\d{3})+|\d+)$/.
 /** `{name, hands, vpip, pfr, win}` from OCR lines of the sheet, or null when it is not a complete profile (never a partial guess). */
 function parsePopup(lines) {
   const find = (re) => lines.find((l) => re.test(l.text));
+  if (lines.some((l) => TOTAL.test(l.text))) return null; // the hero's own sheet: not an opponent's figures
   const header = find(HEADER), vpipL = find(/^VPIP$/i), pfrL = find(/^PFR$/i);
   if (!header || !vpipL || !pfrL) return null;
   const row = lines.filter((l) => l.y < vpipL.y && vpipL.y - l.y < 0.08); // the figures sit just under their labels
