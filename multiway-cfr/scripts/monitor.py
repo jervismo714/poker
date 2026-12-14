@@ -628,7 +628,7 @@ def render() -> None:
 
 ACTIVE_HOURS = 4  # a trainer scores about every hour (a 10,000-deal TAG score takes longer); silence past this = stopped
 HOST_STALE_MINUTES = 45  # the stats publisher reports every 5 minutes
-ZH_TABLE = {3: "3 人枱", 6: "6 人枱", 7: "7 人枱", 9: "9 人枱"}
+ZH_TABLE = {3: "3 人枱", 6: "6 人枱", 9: "9 人枱"}
 
 PAGE_STYLE = """
 :root{color-scheme:light dark;--felt:#0f4d3a;--felt2:#0b3a2c;--chalk:#e9f5ee;--bg:#f4f3ef;--card:#fff;--ink:#16161a;--muted:#5f5e5a;--grid:#e4e2da;--soft:#f7f6f2;
@@ -805,12 +805,13 @@ table.bots tr.ai td:first-child{box-shadow:inset 3px 0 0 var(--c0),1px 0 0 var(-
 
 /* views */
 body[data-view="overview"] [data-views]:not([data-views~="overview"]){display:none}
+body[data-view="r6"] [data-views]:not([data-views~="r6"]){display:none}
 body[data-view="r9"] [data-views]:not([data-views~="r9"]){display:none}
 body[data-view="r3"] [data-views]:not([data-views~="r3"]){display:none}
 body[data-view="goals"] [data-views]:not([data-views~="goals"]){display:none}
 body[data-view="bots"] [data-views]:not([data-views~="bots"]){display:none}
 body[data-view="archive"] [data-views]:not([data-views~="archive"]){display:none}
-body[data-view="r9"] #run-3,body[data-view="r3"] #run-9{display:none}
+body[data-view="r6"] .runs>.card:not(#run-6),body[data-view="r9"] .runs>.card:not(#run-9),body[data-view="r3"] .runs>.card:not(#run-3){display:none}
 .rail button{border:0;background:none;padding:0;cursor:pointer;font:inherit;position:relative;display:grid;place-items:center;width:44px;height:44px;border-radius:14px;color:var(--muted);transition:background .15s,color .15s}
 .rail button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
 .rail button:hover{background:var(--soft);color:var(--ink)}.rail button[aria-current=page]{background:var(--ink);color:var(--bg)}
@@ -1158,7 +1159,7 @@ BOT_COLUMNS = (("vpip", "VPIP"), ("pfr", "PFR"), ("won", "贏"), ("cbet", "C-Bet
                ("fold_to_half_pot", "對半池注棄牌"), ("river_bluff", "河牌詐唬"))
 # Rough ranges for a solid human regular (bb/100 trackers' rule of thumb); short-handed play is much looser.
 NORMAL = {9: {"vpip": (18, 28), "pfr": (13, 22), "cbet": (50, 75), "threebet": (4, 10), "wtsd": (22, 32), "wsd": (47, 56)},
-          7: {"vpip": (20, 30), "pfr": (15, 24), "cbet": (50, 75), "threebet": (5, 11), "wtsd": (22, 33), "wsd": (47, 56)},
+          6: {"vpip": (22, 30), "pfr": (17, 25), "cbet": (50, 75), "threebet": (6, 12), "wtsd": (24, 33), "wsd": (47, 56)},
           3: {"vpip": (40, 65), "pfr": (30, 50), "cbet": (50, 75), "threebet": (10, 22), "wtsd": (22, 35), "wsd": (47, 57)}}
 
 
@@ -1334,12 +1335,12 @@ WORDS = (
     ("贏", "贏到錢嘅手牌比例（包括對手棄牌）。"),
     ("C-Bet / 3-bet", "C-Bet：翻牌前加注咗，翻牌再落注。3-bet：對手加注之後再加注。"),
     ("WT / WSD", "WT：睇到翻牌之後一路打到開牌嘅比例。WSD：開牌嗰陣贏嘅比例。"),
-    ("唔同枱", "3 人枱同 9 人枱嘅數字唔好直接比較：人少嘅枱每個人玩多好多手，贏輸都大好多。"),
+    ("唔同枱", "3、6、9 人枱嘅數字唔好直接比較：人少嘅枱每個人玩多好多手，贏輸都大好多。"),
 )
 
 
 # The bar the user set (12 Dec) for the AI to replace rules + EV in their study tool, checked on every new version.
-REPLACE_TABLES = (7, 9, 3)  # every table size they play or train
+REPLACE_TABLES = (6, 9, 3)  # every table size they play or train
 REPLACE_DEALS = 10_000  # deals behind the rules + EV and mixed-table scores
 REPLACE_STATS = ("vpip", "pfr", "threebet")  # inside a good regular's range (NORMAL)
 REPLACE_OWN = 0.95  # share of decisions the AI makes itself (not rules + EV, not the no-row fallback)
@@ -1421,7 +1422,7 @@ def replace_section(tables: dict[int, list[dict]]) -> str:
         except Exception as exc:  # a half-written score must not stop the page
             print(f"replace checklist for {n} not shown: {exc!r}", file=sys.stderr)
     return ('</div><div data-views="goals"><i id="goals"></i><h2 class="group">幾時可以取代 rules+EV？</h2>'
-            '<p class="plain">AI 要喺 7、9、3 人枱全部過晒呢五項，先可以取代建議工具用緊嘅 rules+EV。'
+            '<p class="plain">AI 要喺 6、9、3 人枱全部過晒呢五項，先可以取代建議工具用緊嘅 rules+EV。'
             '每個新版本評完分都會自動再檢查。✓ 過關，✗ 未過，– 未量。</p>' + "".join(c for c in cards if c))
 
 
@@ -1475,13 +1476,13 @@ def static_page(data: dict, now: float) -> str:
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
             '<script>try{var t=localStorage.getItem("theme");document.documentElement.dataset.theme=t==="light"||t==="dark"?t:"system"}catch(e){document.documentElement.dataset.theme="system"}</script>'
             f"<title>撲克 AI 訓練進度</title><style>{PAGE_STYLE}</style>"
-            '<nav class="rail" id="rail" aria-label="導覽"><span class="logo" aria-hidden="true">♠</span><button type="button" data-view="overview" aria-label="概覽" title="概覽"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></button><button type="button" data-view="r9" aria-label="9 人枱" title="9 人枱"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></button><button type="button" data-view="r3" aria-label="3 人枱" title="3 人枱"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="6" r="3"/><circle cx="6" cy="17" r="3"/><circle cx="18" cy="17" r="3"/></svg></button><button type="button" data-view="goals" aria-label="達標條件" title="達標條件"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg></button><button type="button" data-view="bots" aria-label="對手比較" title="對手比較"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20V10M12 20V4M18 20v-7"/></svg></button><button type="button" data-view="archive" aria-label="電腦與舊紀錄" title="電腦與舊紀錄"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v4H3zM5 8v12h14V8M10 12h4"/></svg></button><span class="grow"></span><a href="../poker-advisor/dist/" aria-label="撲克建議工具"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7M8 7h9v9"/></svg></a><button type="button" class="theme" id="themeBtn" aria-label="Theme: system" data-t="system"><svg class="i-system" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><svg class="i-light" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="i-dark" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button></nav><script>(function(){let v="overview";try{v=localStorage.getItem("dashView")||v}catch(e){}if(!Array.prototype.some.call(document.querySelectorAll("#rail [data-view]"),function(b){return b.dataset.view===v}))v="overview";function set(x){document.body.dataset.view=x;document.querySelectorAll("#rail [data-view]").forEach(function(b){if(b.dataset.view===x)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});try{localStorage.setItem("dashView",x)}catch(e){}}document.getElementById("rail").addEventListener("click",function(e){const b=e.target.closest("[data-view]");if(b){set(b.dataset.view);scrollTo(0,0)}});set(v)})()</script><script>(function(){var K="theme",O=["system","light","dark"],N={theme:"佈景主題",next:"撳一下轉做",system:"跟隨系統",light:"淺色",dark:"深色"},b=document.getElementById("themeBtn");function cur(){try{var t=localStorage.getItem(K);return O.indexOf(t)<0?"system":t}catch(e){return "system"}}function show(t){document.documentElement.dataset.theme=t;b.dataset.t=t;b.setAttribute("aria-label",N.theme+": "+N[t]);b.title=b.getAttribute("aria-label")+" ("+N.next+" "+N[O[(O.indexOf(t)+1)%3]]+")"}b.addEventListener("click",function(){var t=O[(O.indexOf(cur())+1)%3];try{localStorage.setItem(K,t)}catch(e){}show(t)});show(cur())})()</script><header class="top" id="top" data-views="overview"><div><h1>撲克 AI 訓練進度</h1>'
+            '<nav class="rail" id="rail" aria-label="導覽"><span class="logo" aria-hidden="true">♠</span><button type="button" data-view="overview" aria-label="概覽" title="概覽"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></button><button type="button" data-view="r6" aria-label="6 人枱" title="6 人枱"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="7" r="2.5"/><circle cx="12" cy="5" r="2.5"/><circle cx="19" cy="7" r="2.5"/><circle cx="5" cy="17" r="2.5"/><circle cx="12" cy="19" r="2.5"/><circle cx="19" cy="17" r="2.5"/></svg></button><button type="button" data-view="r9" aria-label="9 人枱" title="9 人枱"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></button><button type="button" data-view="r3" aria-label="3 人枱" title="3 人枱"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="6" r="3"/><circle cx="6" cy="17" r="3"/><circle cx="18" cy="17" r="3"/></svg></button><button type="button" data-view="goals" aria-label="達標條件" title="達標條件"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg></button><button type="button" data-view="bots" aria-label="對手比較" title="對手比較"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20V10M12 20V4M18 20v-7"/></svg></button><button type="button" data-view="archive" aria-label="電腦與舊紀錄" title="電腦與舊紀錄"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v4H3zM5 8v12h14V8M10 12h4"/></svg></button><span class="grow"></span><a href="../poker-advisor/dist/" aria-label="撲克建議工具"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7M8 7h9v9"/></svg></a><button type="button" class="theme" id="themeBtn" aria-label="Theme: system" data-t="system"><svg class="i-system" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><svg class="i-light" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="i-dark" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button></nav><script>(function(){let v="overview";try{v=localStorage.getItem("dashView")||v}catch(e){}if(!Array.prototype.some.call(document.querySelectorAll("#rail [data-view]"),function(b){return b.dataset.view===v}))v="overview";function set(x){document.body.dataset.view=x;document.querySelectorAll("#rail [data-view]").forEach(function(b){if(b.dataset.view===x)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});try{localStorage.setItem("dashView",x)}catch(e){}}document.getElementById("rail").addEventListener("click",function(e){const b=e.target.closest("[data-view]");if(b){set(b.dataset.view);scrollTo(0,0)}});set(v)})()</script><script>(function(){var K="theme",O=["system","light","dark"],N={theme:"佈景主題",next:"撳一下轉做",system:"跟隨系統",light:"淺色",dark:"深色"},b=document.getElementById("themeBtn");function cur(){try{var t=localStorage.getItem(K);return O.indexOf(t)<0?"system":t}catch(e){return "system"}}function show(t){document.documentElement.dataset.theme=t;b.dataset.t=t;b.setAttribute("aria-label",N.theme+": "+N[t]);b.title=b.getAttribute("aria-label")+" ("+N.next+" "+N[O[(O.indexOf(t)+1)%3]]+")"}b.addEventListener("click",function(){var t=O[(O.indexOf(cur())+1)%3];try{localStorage.setItem(K,t)}catch(e){}show(t)});show(cur())})()</script><header class="top" id="top" data-views="overview"><div><h1>撲克 AI 訓練進度</h1>'
             '<p class="lead">我哋喺一部雲端電腦度訓練一個德州撲克 AI。佢大約每個鐘出一個新版本，'
             '再同幾種固定對手打幾千局嚟評分。大數字係最新版本對規則機械人嘅成績：正數即係贏，越大越好。</p>'
             f'<div class="heads">{"".join(headline(run) for _, run in current)}</div>'
             f'<p class="stamp">更新時間：{zh_when(now)} · 每 10 分鐘自動更新 · <a href="../poker-advisor/dist/">撲克建議工具</a></p>'
             '</div></header><main><p class="warn" id="stale" hidden></p>'
-            f'<div data-views="overview r9 r3"><i id="now"></i><h2 class="group">而家訓練緊</h2><div class="runs">{cards}</div>'
+            f'<div data-views="overview r6 r9 r3"><i id="now"></i><h2 class="group">而家訓練緊</h2><div class="runs">{cards}</div>'
             + replace_section(tables)
             + bots_section(tables, data.get("bots"))
             + f'<details class="big"><summary>點睇啲數字？</summary><dl class="words">{words}</dl></details></div><div data-views="archive">'

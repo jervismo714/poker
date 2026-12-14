@@ -27,8 +27,8 @@ from .styles import CallingStation, LooseAggressive, Nit
 
 ROOT = Path(__file__).resolve().parents[2]  # multiway-cfr/
 ADVISOR = ROOT.parent / "poker-advisor"
-SIZES = (3, 9)
-DEALS = 999  # a multiple of 3 and 9: every seat plays the same number of deals
+SIZES = (3, 6, 9)
+DEALS = 990  # a multiple of 3, 6 and 9: every seat plays the same number of deals
 BOTS = ("rules", "tag", "lag", "nit", "station", "raiser")
 
 
