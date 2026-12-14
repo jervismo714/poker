@@ -8,6 +8,20 @@ const REACH_X = 0.5;   // strip sides: this much of the plate's width beyond eac
 const REACH_UP = 0.16; // strip top: this share of the image height above the plate
 const REACH_IN = 0.3;  // strip bottom: this share of the plate's height below its top
 
+const MIN_WHITE = 0.05; // face-up cards are white: at least this share of the strip (measured 0.087 to 0.21; folded seats and card backs 0.0 to 0.03)
+
+/** Share of near-white pixels in the strip (every other pixel, no copy): the cheap test that two card faces are there at all. */
+function whiteShare(img, box) {
+  let white = 0, n = 0;
+  for (let y = box.y0; y < box.y1; y += 2) {
+    for (let x = box.x0, i = (y * img.width + box.x0) * 4; x < box.x1; x += 2, i += 8) {
+      n++;
+      if (img.data[i] > 190 && img.data[i + 1] > 190 && img.data[i + 2] > 190) white++;
+    }
+  }
+  return n ? white / n : 0;
+}
+
 /** A copy of the frame that is black everywhere except `box` (pixels). */
 function isolate(img, box) {
   const data = new Uint8ClampedArray(img.data.length);
@@ -29,13 +43,14 @@ function revealBox(img, seat) {
 }
 
 /**
- * `"AsKd"` for the two face-up cards above `seat`, or null. `taken`: cards (`'As'`) already on the table
+ * `"AsKd"` for the two face-up cards above `seat`; `false` when no card faces are there to read (callers do not count that as a try); else null. `taken`: cards (`'As'`) already on the table
  * (the hero's hand and the board), which cannot also be in the opponent's hand.
  */
 function readReveal(img, seat, taken = []) {
   if (!seat.plate) return null;
   const box = revealBox(img, seat);
   if (box.y1 - box.y0 < 10) return null;
+  if (whiteShare(img, box) < MIN_WHITE) return false; // no card faces there (folded, mucked, card backs): not a failed read
   const view = isolate(img, box);
   // A card unread at its top edge is read again a few pixels lower: the avatar's rim above the card is not its rank.
   const cards = Scanner.readCards(view, box.y0 / img.height, box.y1 / img.height, 2, 2)

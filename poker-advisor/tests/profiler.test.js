@@ -10,7 +10,7 @@ const {ActionTracker} = require('../src/actions.js');
 const {OpponentProfiler} = require('../tools/mirror-advisor/lib/profiler.js');
 const {ProfileStore} = require('../tools/mirror-advisor/lib/profile-store.js');
 const {villainProfile, profileForSpot} = require('../tools/mirror-advisor/lib/villain.js');
-const {readReveal} = require('../tools/mirror-advisor/lib/showdown.js');
+const {readReveal, revealBox} = require('../tools/mirror-advisor/lib/showdown.js');
 const {Analyzer} = require('../tools/mirror-advisor/lib/analyzer.js');
 const C = require('../src/core.js');
 
@@ -200,6 +200,26 @@ test('showdown: a dark sliver of avatar rim above a card does not hide its rank'
   paint(at.x + 28, at.x + 46, at.y - lift - 1, at.y, 170); // light rim, not ink and not card-white
   paint(at.x + 33, at.x + 41, at.y - lift + 1, at.y - lift + 3, 60); // its dark core: a loose "glyph" inside the crop, above the card
   assert.strictEqual(readReveal(frame, opp, []), scan(TABLE).hole.map((c) => c.rank + c.suit).join(''));
+});
+
+test('showdown: card backs, a folded or mucked seat and the coloured equity text never read as cards (real reader, no stub)', () => {
+  const opponents = (img) => Seats.readSeats(img, scan(img)).filter((s) => !s.hero);
+  const names = ['mirror-clubgg-8-opponent-names.png', 'mirror-clubgg-KsTc-2d5h5c-flop.png', 'table-5c2s-Qc7c4sKd.png', 'table-qd6c-3c5sAs3s.png'];
+  let backs = 0;
+  for (const f of names) {
+    const img = decodePng(path.join(__dirname, 'fixtures', f));
+    for (const s of opponents(img)) { backs += s.hasCards ? 1 : 0; assert.ok(!readReveal(img, s, []), `${f}: nothing face up, nothing read`); }
+  }
+  assert.ok(backs > 0, 'the fixtures include seats still on card backs');
+  // The equity percent under a revealed hand (red and green digits on the dark plate) is not a card, even with a rim sliver beside it.
+  const opp = opponents(TABLE)[0], box = revealBox(TABLE, opp);
+  const text = new Uint8ClampedArray(TABLE.data);
+  const ink = [[255, 60, 60], [100, 255, 80]];
+  for (let k = 0; k < 6; k++) for (let y = box.y1 - 40; y < box.y1 - 12; y++) for (let x = box.x0 + 60 + k * 22; x < box.x0 + 74 + k * 22; x++) text.set([...ink[k % 2], 255], (y * TABLE.width + x) * 4);
+  assert.ok(!readReveal({...TABLE, data: text}, opp, []));
+  const rim = new Uint8ClampedArray(TABLE.data); // an avatar-rim sliver with no card under it is not a card either
+  for (let y = box.y0 + 20; y < box.y0 + 23; y++) for (let x = box.x0 + 60; x < box.x0 + 70; x++) rim.set([60, 60, 60, 255], (y * TABLE.width + x) * 4);
+  assert.ok(!readReveal({...TABLE, data: rim}, opp, []));
 });
 
 test('a reveal counts only when the same cards are read twice, and lands in the showdown notes', () => {

@@ -189,6 +189,7 @@ class HandRecorder {
       if (tries > REVEAL_TRIES) return;
       h.tries[key] = tries;
       const cards = this.readReveal(img, s, taken);
+      if (cards === false) h.tries[key]--; // no card faces yet (backs, folded): the try is not spent
       if (!cards) return;
       if (prior) {
         prior.confirmed = prior.cards === cards;

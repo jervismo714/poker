@@ -19,6 +19,7 @@ const {sheetOpen, parsePopup, isProfile} = require('./popup.js');
 const {botView} = require('./bot-panel.js');
 
 const WAITING = {status: 'waiting', message: 'Looking for the table…'};
+const REVEAL_TRIES = 30; // face-up reads tried per seat and hand (a pair of card faces that never reads is not retried for ever)
 const SHEET_TRIES = 3, SHEET_RETRY_MS = 1500, PENDING_MS = 60000; // profile-sheet OCR attempts per opening, spacing, and how long a read waits for its seat
 const MIN_WIDTH = 850; // below this the scanner stops reading hole cards (SCANNER.md probes)
 const CHOICES = {position: POSITIONS, profile: PROFILES};
@@ -50,6 +51,7 @@ class Analyzer {
   constructor(settings = {}, {profiler = null, ocr = null, ocrLines = null, onNames = null, bot = null} = {}) {
     this.ocrLines = ocrLines; // async (frame) -> [{text, x, y}] or null: reads the app's player-profile sheet
     this.sheetOcr = {busy: false, tries: 0, at: 0, confirmed: false}; // reading state of the profile sheet, reset when it closes
+    this.revealTries = {hand: null, n: new Map()}; // showdown reads spent per seat in this hand
     this.pendingPopup = null; // {shown, until}: figures read from the sheet, waiting for their seat's name
     this.bot = bot;           // {blueprint, abstraction, ...} from lib/bot.js, or null: no trained-bot side panel
     this.profiler = profiler; // an OpponentProfiler, or null for no opponent tracking
@@ -194,11 +196,16 @@ class Analyzer {
     const showdown = boardCount >= 5 || actions.some((a) => a && a.action === 'allin'); // hands are shown after the river or an all-in: no reading before
     if (!showdown) return;
     const taken = [...cards.hole, ...cards.board].filter((c) => c.rank && c.suit).map((c) => c.rank + c.suit);
-    for (const s of seats) {
-      if (s.hero || !s.plate || profiler.shownAlready(s.x, s.y)) continue; // face-up cards also trip the card-back check (grey shading), so it cannot gate the read; readReveal refuses backs
+    if (this.revealTries.hand !== this.tracker.hands) this.revealTries = {hand: this.tracker.hands, n: new Map()};
+    seats.forEach((s, i) => {
+      if (s.hero || !s.plate || (actions[i] && actions[i].action === 'fold') || profiler.shownAlready(s.x, s.y)) return; // nothing to read: folded, or already read
+      const key = `${Math.round(s.x * 50)},${Math.round(s.y * 50)}`, tries = this.revealTries.n.get(key) || 0;
+      if (tries >= REVEAL_TRIES) return;
       const shown = readReveal(img, s, taken);
-      if (shown) profiler.reveal(s.x, s.y, shown);
-    }
+      if (shown === false) return; // no card faces yet (card backs): the try is not spent
+      this.revealTries.n.set(key, tries + 1);
+      if (shown) profiler.reveal(s.x, s.y, shown, boardCount);
+    });
   }
 
   /** Asks OCR for the letters of every newly seen player's name (once each, in the background). */
