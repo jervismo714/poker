@@ -30,11 +30,21 @@ OFF_LABELS = tuple(label for label, _ in OFF_PREFLOP + OFF_POSTFLOP)
 class Attacker:
     """External-sampling CFR for one seat against fixed opponents."""
 
-    def __init__(self, cfg: Config, target: Policy, seed: int = 0) -> None:
+    def __init__(self, cfg: Config, target: Policy, seed: int = 0, prune_prob: float = 0.0) -> None:
         self.cfg, self.target = cfg, target
         self.rng = random.Random(seed)
         self.nodes = NodeTable()
         self.iteration = 0
+        self.prune_prob = prune_prob  # Pluribus-style: skip zero-regret actions on this share of visits (0 = never)
+
+    def decay(self, factor: float) -> None:
+        """Multiply every regret and strategy sum by ``factor`` (below 1), so newer traversals count for more.
+
+        The greedy ``strategy`` only compares regrets within a row, so this changes play only through what later
+        traversals add; it lets the table forget what it learned against older opponents faster."""
+        for buf in (self.nodes.regret, self.nodes.strat):
+            for i in range(len(buf)):
+                buf[i] *= factor
 
     def train(self, iterations: int) -> None:
         for _ in range(iterations):
@@ -56,11 +66,20 @@ class Attacker:
         positive = [max(r, 0.0) for r in regret[off:off + n]]
         total = sum(positive)
         strategy = [r / total for r in positive] if total > 0.0 else [1.0 / n] * n
-        utils = [self._traverse(state.apply(a), seat, reach * p) for a, p in zip(actions, strategy)]
-        value = sum(p * u for p, u in zip(strategy, utils))
+        children = [state.apply(a) for a in actions]
+        explore = range(n)
+        if (self.prune_prob > 0.0 and total > 0.0 and state.street < 3
+                and self.rng.random() < self.prune_prob):
+            # An action with no regret has no weight in the strategy, so skipping it leaves the value and the
+            # strategy sum unchanged; only its regret is not updated this time. Never on the river, never an action
+            # that ends the hand, and the other visits still try every action, so a skipped action can come back.
+            explore = [i for i in range(n) if positive[i] > 0.0 or children[i].is_terminal()]
+        utils = {i: self._traverse(children[i], seat, reach * strategy[i]) for i in explore}
+        value = sum(strategy[i] * u for i, u in utils.items())
         for i in range(n):
             strat_sum[off + i] += self.iteration * reach * strategy[i]
-            regret[off + i] = max(regret[off + i] + utils[i] - value, 0.0)
+        for i, u in utils.items():
+            regret[off + i] = max(regret[off + i] + u - value, 0.0)
         return value
 
     def strategy(self) -> dict[str, list[float]]:
