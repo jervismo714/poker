@@ -223,7 +223,7 @@ test('a delayed payout closes one hand and opens the next at the same balance', 
     fakeFrame({hand: 1, stack: 100}), fakeFrame({hand: 1, stack: 92, heroBet: 8, pot: 20}),
     ...[92, 104, 104, 104].map(stack => fakeFrame({hand: 2, stack, pot: 20})),
     fakeFrame({hand: 2, stack: 96, heroBet: 8, pot: 20}),
-    ...[96, 96, 96].map(stack => fakeFrame({hand: 3, stack})),
+    ...[96, 96, 96, 96, 96, 96].map(stack => fakeFrame({hand: 3, stack})),
   ]);
   const [a, b, c] = lines.map(x => JSON.parse(x));
   assert.deepStrictEqual([a.startStack, a.endStack, b.startStack, b.endStack, c.startStack], [100, 104, 104, 96, 96]);
@@ -240,12 +240,12 @@ test('only consecutive valid preflop balances in the previous unit settle a deal
   const chips = next();
   chips.read.amounts.hero.unit = 'chips';
   for (const gap of [next({stack: null}), next({stack: NaN}), {...next(), read: null}, chips]) {
-    const frames = [first, next(), next(), gap, next(), next()];
+    const frames = [first, next(), next(), gap, ...Array(5).fill(next())];
     const lines = record(frames);
     assert.strictEqual(JSON.parse(lines[0]).endStack, null);
     assert.deepStrictEqual(reviewSession(lines.join('\n')).hands.map(r => [r.method, r.net]),
       [['needs-check', null], ['needs-check', null]]);
-    const recovered = JSON.parse(record([...frames, next()])[0]);
+    const recovered = JSON.parse(record([...frames, next(), next()])[0]);
     assert.strictEqual(recovered.endStack, gap.read ? 100 : null);
     if (!gap.read) assert.strictEqual(recovered.endUncertain, true);
   }
@@ -315,8 +315,8 @@ for (const reset of ['pause', 'configure', 'blank', 'none']) {
 
 test('a blind and a raise change the stack behind but preserve the opening balance', () => {
   const lines = record([fakeFrame({hand: 1, stack: 100}),
-    ...[0, 1, 8].map(heroBet => fakeFrame({hand: 2, stack: 100 - heroBet, heroBet})),
-    ...[92, 92, 92].map(stack => fakeFrame({hand: 3, stack}))]);
+    ...[0, 0, 0, 0, 0, 0, 1, 8].map(heroBet => fakeFrame({hand: 2, stack: 100 - heroBet, heroBet})),
+    ...Array(6).fill(92).map(stack => fakeFrame({hand: 3, stack}))]);
   const [a, b] = lines.map(x => JSON.parse(x));
   assert.deepStrictEqual([a.endStack, b.startStack, b.streets[0].bet, b.endStack], [100, 100, 8, 92]);
   assert.deepStrictEqual(reviewSession(lines.join('\n')).hands.slice(0, 2).map(r => r.net), [0, -8]);
@@ -637,4 +637,54 @@ test('a deal the recorder split in two is joined into one hand, and a new deal w
   const otherBoard = {...rest, uid: 'x2', board: b('As Ks Qs')};
   assert.strictEqual(parseLog([first, later].map((h) => JSON.stringify(h)).join('\n')).hands.length, 2);
   assert.strictEqual(parseLog([{...first, board: b('2d 8c 3s'), street: 1}, otherBoard].map((h) => JSON.stringify(h)).join('\n')).hands.length, 2);
+});
+
+test('a win is kept when card-less tracker resets sit between the hand and the settled stack', () => {
+  const lines = record([
+    fakeFrame({hand: 1, stack: 100}), fakeFrame({hand: 1, stack: 92, heroBet: 8, pot: 20}),
+    ...[92, 92].map(stack => fakeFrame({hand: 2, stack, hole: ''})), // award animation: board cleared, stack not yet paid
+    fakeFrame({hand: 3, stack: 92, hole: ''}),
+    ...[104, 104, 104, 104].map(stack => fakeFrame({hand: 4, stack})),
+  ]);
+  const a = JSON.parse(lines[0]);
+  assert.deepStrictEqual([a.endStack, a.endChecked, a.endUncertain], [104, true, undefined]);
+  const review = reviewSession(lines.join('\n'));
+  assert.deepStrictEqual([review.hands[0].method, review.hands[0].net], ['exact', 4]);
+  assert.strictEqual(review.summary.won, 1);
+});
+
+/** Hand 1 puts `bet` in against a `pot` (stack 100 -> 100 - bet), then `after` frames follow as later tracker hands. */
+function payout({bet = 8, pot = 20, after}) {
+  const lines = record([fakeFrame({hand: 1, stack: 100}), fakeFrame({hand: 1, stack: 100 - bet, heroBet: bet, pot}), ...after]);
+  return {a: JSON.parse(lines[0]), review: reviewSession(lines.join('\n'))};
+}
+const reads = (hand, stacks, o = {}) => stacks.map(stack => fakeFrame({hand, stack, ...o}));
+
+test('the pre-award stack held for 4 frames is not booked; the payout after it is', () => {
+  const {a, review} = payout({after: [...reads(2, [92, 92, 92, 92]), ...reads(2, [104, 104, 104])]});
+  assert.deepStrictEqual([a.endStack, review.hands[0].net], [104, 4]);
+  assert.strictEqual(review.summary.won, 1);
+});
+
+test('a loss, a split pot and an all-in showdown win settle to the right net', () => {
+  assert.strictEqual(payout({after: reads(2, Array(6).fill(92))}).review.hands[0].net, -8);
+  assert.strictEqual(payout({after: reads(2, [102, 102, 102])}).review.hands[0].net, 2); // split: half of the 20 pot
+  const lines = record([fakeFrame({hand: 1, stack: 100}), fakeFrame({hand: 1, stack: 0, heroBet: 100, pot: 200}), ...reads(2, [200, 200, 200])]);
+  const won = reviewSession(lines.join('\n')).hands[0];
+  assert.deepStrictEqual([won.method, won.net], ['exact', 100]);
+});
+
+test('a fold stays minus the chips put in', () => {
+  const lines = record([fakeFrame({hand: 1, stack: 100}), fakeFrame({hand: 1, stack: 99, heroBet: 1, folded: true}), ...reads(2, [99, 99, 99])]);
+  assert.strictEqual(reviewSession(lines.join('\n')).hands[0].net, -1);
+});
+
+test('a card-less reset where the hero put chips in is a real deal and is not swallowed', () => {
+  const {a} = payout({after: [...reads(2, [99, 99], {hole: '', heroBet: 1}), ...reads(3, [104, 104, 104])]});
+  assert.deepStrictEqual([a.endStack, a.endUncertain], [null, true]); // hand A is not settled against hand C's stack
+});
+
+test('a payout that arrives after the third card-less reset still settles the hand', () => {
+  const {a, review} = payout({after: [...reads(2, [92, 92], {hole: ''}), ...reads(3, [92, 92], {hole: ''}), ...reads(4, [92, 92], {hole: ''}), ...reads(5, [92, 104, 104, 104])]});
+  assert.deepStrictEqual([a.endStack, review.hands[0].net], [104, 4]);
 });
