@@ -207,9 +207,10 @@ class HandRecorder {
   flush(complete = false, awaitStack = false) {
     const h = this.hand;
     this.hand = null;
+    // shortcut: a real hand of <= GHOST_FRAMES frames with no fromDeal and the previous hand's cards is dropped too; upgrade if short real hands matter.
     // A reset while the old cards are still on screen opens a hand with the same cards for a few frames: not a deal.
     // It is dropped and the previous hand keeps waiting for its settled stack.
-    const ghost = h && complete && this.prev?.deal && h.id === this.prev.id + 1 && h.frames <= GHOST_FRAMES && !h.fromDeal && top(h.hole)?.card === this.prev.hole;
+    const ghost = h && complete && this.maybeGhost(h);
     if (ghost) { if (this.pending) this.pending.gap++; this.prev.id = h.id; return; }
     this.commit();
     if (!h || !Object.keys(h.hole).length) return;
@@ -237,6 +238,10 @@ class HandRecorder {
     else this.emit(line);
   }
 
+  maybeGhost(h) {
+    return !!this.prev?.deal && h.id === this.prev.id + 1 && h.frames <= GHOST_FRAMES && !h.fromDeal && top(h.hole)?.card === this.prev.hole;
+  }
+
   emit(line) {
     try { this.write(JSON.stringify(line)); } catch { /* a full disk must not stop the advice */ }
   }
@@ -255,6 +260,7 @@ class HandRecorder {
     const p = this.pending;
     if (!p) return;
     if (this.hand.id !== p.line.hand + 1 + p.gap) return this.commit();
+    if (this.maybeGhost(this.hand)) return; // do not settle on a stack a ghost may have shown
     p.frames++;
     p.run = v === null ? 0 : v === p.last ? p.run + 1 : 1;
     p.last = v;

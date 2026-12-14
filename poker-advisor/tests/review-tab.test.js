@@ -10,6 +10,7 @@ test('button opens a narrower range than the old 45%', () => assert.strictEqual(
 test('a typed VPIP/PFR overrides the counted one, is trusted at once, and can be cleared', () => {
   const p = new OpponentProfiler();
   p.setOverride(0.5, 0.5, {vpip: 30, pfr: null});
+  assert.deepStrictEqual(p.statsAt([{x: 0.2, y: 0.2}]), [null], 'an unedited, unseen seat gains no profile');
   let [st] = p.statsAt([{x: 0.5, y: 0.5}]);
   assert.deepStrictEqual([st.vpip, st.pfr, st.edited, st.reliable], [30, null, true, true]);
   p.setOverride(0.5, 0.5, {pfr: 20}); // touching PFR leaves the VPIP edit alone
@@ -18,6 +19,7 @@ test('a typed VPIP/PFR overrides the counted one, is trusted at once, and can be
   p.setOverride(0.5, 0.5, {vpip: null, pfr: null});
   [st] = p.statsAt([{x: 0.5, y: 0.5}]);
   assert.deepStrictEqual([st.edited, st.reliable], [false, false]);
+  assert.deepStrictEqual([st.vpip, st.pfr, st.hands, st.raw.vpip, st.raw.pfr], [null, null, 0, 0, 0], 'clearing the edit restores the unedited profile');
   p.setOverride(0.6, 0.6, {vpip: 40}); // the untouched PFR stays counted, not frozen
   assert.strictEqual(p.seats.find((s) => s.override).override.pfr, null);
   assert.throws(() => p.setOverride(0.5, 0.5, {vpip: 140}));
@@ -76,4 +78,42 @@ test('a brief same-cards tracker reset is not logged as a hand and the real hand
   rec.flush(false);
   assert.deepStrictEqual(lines.map((l) => l.hand), [1, 3]);
   assert.strictEqual(lines[0].endStack, 48);
+});
+
+function recorderRun() {
+  const {HandRecorder} = require('../tools/mirror-advisor/lib/recorder.js');
+  const lines = [];
+  const rec = new HandRecorder({write: (l) => lines.push(JSON.parse(l))});
+  const c = (s) => ({rank: s[0], suit: s[1]});
+  const frame = (id, cards, stack, bet = 0) => ({tracker: {hands: id}, state: {}, read: {
+    cards: {hole: cards.map(c), board: []}, amounts: {hero: {value: stack, unit: 'BB'}, pot: {value: 1, unit: 'BB'}},
+    seats: [{hero: true, bet}, {hero: false, hasCards: true, x: 0.2, y: 0.4, bet: 4}], actions: [null, {action: 'in'}], folded: false}});
+  const play = (id, cards, stack, n, bet) => { for (let i = 0; i < n; i++) rec.frame(frame(id, cards, stack, bet), null); };
+  return {lines, rec, play};
+}
+
+test('a 3-frame ghost with a stable stack does not settle the previous hand', () => {
+  const {lines, rec, play} = recorderRun();
+  play(1, ['As', 'Kd'], 50, 5);
+  play(2, ['As', 'Kd'], 49, 3);
+  play(3, ['2c', '7h'], 48, 6);
+  rec.flush(false);
+  assert.deepStrictEqual(lines.map((l) => l.hand), [1, 3]);
+  assert.strictEqual(lines[0].endStack, 48);
+});
+
+test('a split pot: the hand ends on the returned stack, net zero', () => {
+  const {lines, rec, play} = recorderRun();
+  play(1, ['As', 'Kd'], 90, 5, 10); // 100 - 10 in front
+  play(2, ['2c', '7h'], 100, 6);    // pot chopped: back to 100
+  rec.flush(false);
+  assert.deepStrictEqual([lines[0].startStack, lines[0].endStack], [100, 100]);
+});
+
+test('the same cards dealt twice in a row are two hands when the second is seen from the deal', () => {
+  const {lines, rec, play} = recorderRun();
+  play(1, ['As', 'Kd'], 50, 5);
+  play(2, ['As', 'Kd'], 50, 6);
+  rec.flush(false);
+  assert.deepStrictEqual(lines.map((l) => l.hand), [1, 2]);
 });
