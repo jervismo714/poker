@@ -27,6 +27,16 @@ It prints a short summary in the terminal and writes `session-....html` next to 
 - What you did is worked out from the chips seen in front of you, so a quick call can be missed ("not seen").
 - On a chips table without the overlay's "1 BB =" setting, results are in chips and bb/100 is not shown.
 
+## Next to the trained bot (preflop)
+
+If the folder with the log holds `bot-chart-6max.json` (or you pass `--bot FILE`), the report also shows, for hands at 4 to 7 players, what the 6-max bot would do before the flop in your spot, and lists where you played differently. It covers two spots only: first in (everyone before you folded), and facing one open with everyone in between folded. A seat maps to the 6-max seat with the same number of players left to act behind it. Limps, callers before you, re-raises before you and an unclear order are left out. The bot was trained against scripted bots, so the chart shows what beat them, not sound play; "base" marks hands the bot has not trained yet.
+
+Make the chart on the training machine and copy it next to your logs:
+
+```sh
+python -m multiway_cfr.review_chart --champion ~/exploit9/champion.pkl --strategy ~/exploit6/strategy.pkl --label 6人-R1-v1 --out ~/bot-chart-6max.json
+```
+
 ## Opponents, offline
 
 Normal review imports the selected log and shows the opponents in it. The observed column uses all logs previously reviewed in the same folder for each matching identity. Review each older log once to include it. Earlier v1 logs without action history still show the hero report. They cannot supply opponent statistics. Replaying a hand with the same UID adds nothing.
