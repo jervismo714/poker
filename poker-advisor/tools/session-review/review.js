@@ -559,4 +559,4 @@ function reviewSession(text, log, {chart = null} = {}) {
     chart: chart ? {label: chart.label || '', made: chart.made || '', players: chart.players} : null};
 }
 
-module.exports = {sameDeal, joinDeal, groupRows, cumulative, oppHand, summarizeOpponents, pair, hash, parseLog, reviewHand, reviewSession, summarize, heroAction, staleAdvice, netOf, category, STREETS};
+module.exports = {seatsOf, events, investedOf, sameDeal, joinDeal, groupRows, cumulative, oppHand, summarizeOpponents, pair, hash, parseLog, reviewHand, reviewSession, summarize, heroAction, staleAdvice, netOf, category, STREETS};
