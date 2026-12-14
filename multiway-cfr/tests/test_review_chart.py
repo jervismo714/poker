@@ -31,6 +31,6 @@ def test_newest_label_comes_from_the_history(tmp_path):
     import json
     history = tmp_path / "exploit6-history.json"
     history.write_text(json.dumps([{"settings": {"players": 6}, "at": 1.0}, {"settings": {"players": 6}, "at": 2.0}]))
-    assert review_chart.newest_label(history).== "6人-R1-v2"
+    assert review_chart.newest_label(history) == "6人-R1-v2"
     history.write_text("[]")
     assert review_chart.newest_label(history) == ""
