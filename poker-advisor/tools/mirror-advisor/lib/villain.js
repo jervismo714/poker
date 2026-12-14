@@ -46,8 +46,9 @@ function villainProfile(stats, base = 'normal') {
   // Real shown hands: a hand at average strength percentile p came from a range about the top 2p percent wide. Typed and app figures win.
   const show = typed(stats.vpip) === null && stats.showdown && stats.showdown.volN ? stats.showdown : null;
   if (show) {
-    const w = show.volN * SHOW_WEIGHT, base = hands + PRIOR_HANDS;
-    vpip = (vpip * base + clamp(2 * show.volAvgPct, ...VPIP_RANGE) * w) / (base + w);
+    const w = show.volN * SHOW_WEIGHT, n = hands + PRIOR_HANDS;
+    // Shown hands skew strong, so they may widen the read but never pull it under the table setting.
+    vpip = Math.max(prior, (vpip * n + clamp(2 * show.volAvgPct, ...VPIP_RANGE) * w) / (n + w));
   }
   const p = atVpip(vpip);
   const typedPfr = typed(stats.pfr);

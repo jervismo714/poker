@@ -230,6 +230,15 @@ test('shown hands narrow or widen the read in proportion to how many there are; 
   assert.strictEqual(wide({...withShown(30, 6), app: true}), wide({...base, app: true}), 'so is the app\'s own figure');
 });
 
+test('strong shown hands never pull VPIP under the table prior; typed and app figures still win', () => {
+  const base = stats(60, 5, 3, 0, 10, 2, 12);
+  const shown = {...base, showdown: {n: 30, avgPct: 5, volN: 30, volAvgPct: 5, hands: [], recent: []}};
+  const vp = (st) => +villainProfile(st, 'normal').name.match(/VPIP (?:at least )?(\d+)%/)[1];
+  assert.ok(vp(shown) >= vp(base), `${vp(shown)} < ${vp(base)}`);
+  assert.strictEqual(vp({...shown, edited: true, vpip: 12}), 12);
+  assert.strictEqual(vp({...shown, app: true, vpip: 12}), 12);
+});
+
 test('Analyzer: profiling feeds advice only after enough hands, and wiping goes back to the setting', () => {
   const profiler = new OpponentProfiler();
   const analyzer = new Analyzer({position: 'BTN', profile: 'normal'}, {profiler});
