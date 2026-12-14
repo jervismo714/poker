@@ -15,9 +15,11 @@ const {readReveal} = require('./showdown.js');
 const {readName} = require('./names.js');
 const {encodePng} = require('./pngenc.js');
 const {profileForSpot} = require('./villain.js');
+const {sheetOpen, parsePopup, isProfile} = require('./popup.js');
 const {botView} = require('./bot-panel.js');
 
 const WAITING = {status: 'waiting', message: 'Looking for the table…'};
+const SHEET_TRIES = 3, SHEET_RETRY_MS = 1500, PENDING_MS = 60000; // profile-sheet OCR attempts per opening, spacing, and how long a read waits for its seat
 const MIN_WIDTH = 850; // below this the scanner stops reading hole cards (SCANNER.md probes)
 const CHOICES = {position: POSITIONS, profile: PROFILES};
 
@@ -45,7 +47,10 @@ const handKey = (hole) => (hole.length === 2 && hole.every((c) => c.rank && c.su
 
 class Analyzer {
   /** `settings`: {position, profile, players, iterations}; position and profile can change live via `configure`. */
-  constructor(settings = {}, {profiler = null, ocr = null, onNames = null, bot = null} = {}) {
+  constructor(settings = {}, {profiler = null, ocr = null, ocrLines = null, onNames = null, bot = null} = {}) {
+    this.ocrLines = ocrLines; // async (frame) -> [{text, x, y}] or null: reads the app's player-profile sheet
+    this.sheetOcr = {busy: false, tries: 0, at: 0, confirmed: false}; // reading state of the profile sheet, reset when it closes
+    this.pendingPopup = null; // {shown, until}: figures read from the sheet, waiting for their seat's name
     this.bot = bot;           // {blueprint, abstraction, ...} from lib/bot.js, or null: no trained-bot side panel
     this.profiler = profiler; // an OpponentProfiler, or null for no opponent tracking
     this.ocr = ocr;           // async (name picture) -> the name's letters or null; null = show the picture only
@@ -86,10 +91,43 @@ class Analyzer {
     return st.value;
   }
 
+  /**
+   * True while the app's player-profile sheet covers the table. The colour gate alone is not enough (any grey dialog
+   * passes): OCR must find the sheet's title before the table scan is suspended. One OCR at a time, a few tries per
+   * opening, and the read figures are matched to a seat for as long as the match is pending.
+   */
+  watchSheet(img) {
+    const open = sheetOpen(img);
+    if (!open) { this.sheetOcr = {busy: false, tries: 0, at: 0, confirmed: false}; return false; }
+    const st = this.sheetOcr;
+    if (!st.confirmed && !st.busy && st.tries < SHEET_TRIES && Date.now() - st.at >= SHEET_RETRY_MS) {
+      st.busy = true; st.tries++; st.at = Date.now();
+      Promise.resolve(this.ocrLines(img)).then((lines) => {
+        st.confirmed = Boolean(lines && isProfile(lines));
+        const shown = st.confirmed && parsePopup(lines);
+        if (shown) this.pendingPopup = {shown, until: Date.now() + PENDING_MS};
+      }).catch(() => {}).finally(() => { st.busy = false; });
+    }
+    return st.confirmed;
+  }
+
+  /** Keeps trying to give a read sheet to its seat (the seat's name may be read a moment later). */
+  matchPopup() {
+    const p = this.pendingPopup;
+    if (!p) return;
+    if (Date.now() > p.until) { this.pendingPopup = null; return; }
+    if (this.profiler.setPopup(p.shown.name, p.shown)) { this.pendingPopup = null; if (this.onNames) this.onNames(); }
+  }
+
   /** Reads one frame; returns the new summary when the advice changed, else null. */
   analyze(img) {
     if (isBlank(img)) return this.pause('The mirror picture is black: unlock the phone, or restart the recording (QuickTime: stop and start the Movie Recording).');
     if (img.width < MIN_WIDTH) return this.pause(`Window too small (${img.width}px wide): enlarge the mirror window to at least ${MIN_WIDTH}px (about half the screen height on a Retina Mac).`);
+    if (this.profiler && this.ocrLines) {
+      const covered = this.watchSheet(img);
+      this.matchPopup();
+      if (covered) return null; // a confirmed profile sheet hides the table: nothing to read from it
+    }
     const raw = scan(img);
     let amounts = amountsReader.read(img, raw);
     const chipTable = Boolean(amounts.chips);
