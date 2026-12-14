@@ -21,6 +21,11 @@ function parseLog(text) {
       if (h.uid && seen.has(h.uid)) continue;
       if (h.uid) seen.add(h.uid);
       h.board = h.board.slice(0, 5).map(b => /^[2-9TJQKA][cdhs]$/.test(b?.card) ? b : null);
+      // Logs written before the recorder dropped ghosts: the same two cards on the next tracker hand is one deal read twice.
+      const last = hands.at(-1);
+      if (last && last.hole.card === h.hole.card && h.hand === last.hand + 1 && (h.startStack ?? null) === null) h.ghost = true;
+      // A hero with chips in front on a later street had not folded (a fold read while the cards were unread).
+      if (Number.isInteger(h.folded) && h.streets.slice(h.folded + 1).some(s => s?.bet > 0)) h.folded = null;
       h.shown = Array.isArray(h.shown) ? h.shown.filter(s => pair(s?.cards)) : [];
       if (h.opp && (!Number.isFinite(h.t0) || !/^[a-zA-Z0-9_-]{1,64}$/.test(h.uid) ||
           !Array.isArray(h.opp) || ![...h.opp, ...(h.hero ? [h.hero] : [])].every(p =>
@@ -77,7 +82,12 @@ function heroAction(h, s) {
 const follows = (h, n) => !Number.isInteger(h.hand) || !Number.isInteger(n.hand) || n.hand === h.hand + 1;
 
 /** Chips the hero put in over the hand's streets (blinds, calls, bets, raises), from the chips seen in front of them. */
-const investedOf = (h) => Math.min(h.startStack, +h.streets.slice(0, h.street + 1).reduce((a, s) => a + (s.bet || 0), 0).toFixed(2));
+const investedOf = (h) => {
+  const bets = h.streets.slice(0, h.street + 1).map((s) => s.bet || 0);
+  bets[0] = Math.max(bets[0], h.position?.fromButton ? blindOf(h.position.name) : 0); // a blind folded before its chips were seen
+  const sum = +bets.reduce((a, b) => a + b, 0).toFixed(2);
+  return h.startStack === null || h.startStack === undefined ? sum : Math.min(h.startStack, sum);
+};
 
 /**
  * Net result of hand `i` in the log's unit, and how it was found (`method`). Null when it cannot be trusted.
@@ -95,6 +105,13 @@ function netOf(hands, i) {
   // A checked payout used the adjacent deal even if unread hole cards kept that deal out of the log.
   const skippedDeal = h.endChecked !== true && has(h.endStack) && next && !follows(h, next) &&
     !(h.session && next.session && h.session !== next.session);
+  // A fold loses exactly the chips put in, whatever the stack reads did: only an unknown blind (no chips seen, no position) is left open.
+  if (has(h.folded) && (h.startUncertain || h.endUncertain || conflict || skippedDeal || !has(h.startStack))) {
+    const invested = investedOf(h);
+    const grew = has(h.endStack) && has(h.startStack) && h.endStack - h.startStack > -invested + 0.01; // a "fold" that won chips was misread
+    if (!invested && !h.position?.fromButton) return {net: null, why: 'folded without chips seen and position unknown', method: null};
+    if (!grew) return {net: invested ? -invested : 0, estimated: false, why: 'folded: minus the chips put in', method: 'action-based'};
+  }
   if (h.startUncertain || h.endUncertain || conflict || skippedDeal)
     return {net: null, why: 'stack at the deal did not settle consistently', method: 'needs-check', check: true};
   if (!has(h.startStack)) return {net: null, why: 'stack not read', method: null};
@@ -144,7 +161,7 @@ function reviewHand(hands, i, log) {
     board, boardSeen: h.boardSeen, incomplete: missing.length > 0, missing,
     position: hero?.pos || h.position?.name || null, positionSure: Boolean(hero?.pos || h.position?.fromButton),
     unit: h.unit || 'BB', net, estimated: Boolean(estimated), method, check: Boolean(check), netWhy: why, pot: h.pot,
-    reached: STREETS[h.street], folded: h.folded === null ? null : STREETS[h.folded], allIn: h.allIn !== null && h.allIn !== undefined,
+    reached: STREETS[h.folded ?? h.street], folded: h.folded === null ? null : STREETS[h.folded], allIn: h.allIn !== null && h.allIn !== undefined,
     showdown, shown: h.shown, streets, differs: streets.some((s) => s.differs),
     uid: h.uid, opponents: rows.filter(p => p !== hero), walk, vpip,
     session: typeof h.session === 'string' ? h.session : null, players: h.players || null, bb: h.bb > 0 ? h.bb : null,
@@ -427,7 +444,7 @@ function summarizeOpponents(rows, minHands = 20) {
 /** The whole review from the log's text. */
 function reviewSession(text, log) {
   const {hands, skipped} = parseLog(text);
-  const reviewed = hands.map((_, i) => reviewHand(hands, i, log));
+  const reviewed = hands.map((_, i) => reviewHand(hands, i, log)).filter((_, i) => !hands[i].ghost);
   const opponentRows = reviewed.flatMap(h => h.opponents);
   return {opponentRows, opponents: summarizeOpponents(opponentRows), hands: reviewed, summary: summarize(reviewed), skipped};
 }

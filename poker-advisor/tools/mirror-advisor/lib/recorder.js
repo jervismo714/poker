@@ -160,6 +160,8 @@ class HandRecorder {
       if (heroBet > oppTop && heroBet > (street === 0 ? 1 : 0)) st.raised = true;
       if (oppTop > heroBet) st.faced = Math.max(st.faced, oppTop);
     }
+    // The hero cannot have chips in front after folding: a "fold" read while the cards were merely unread is withdrawn.
+    if (heroBet > 0 && h.folded !== null && street > h.folded) h.folded = null;
     if (folded && h.folded === null) h.folded = street;
 
     const state = analyzer.state || {};
@@ -207,10 +209,10 @@ class HandRecorder {
   flush(complete = false, awaitStack = false) {
     const h = this.hand;
     this.hand = null;
-    // shortcut: a real hand of <= GHOST_FRAMES frames with no fromDeal and the previous hand's cards is dropped too; upgrade if short real hands matter.
+    // shortcut: the same cards with no stack ever read is a ghost however long it lasted (seen: 15 frames, fromDeal); upgrade if short real hands matter.
     // A reset while the old cards are still on screen opens a hand with the same cards for a few frames: not a deal.
     // It is dropped and the previous hand keeps waiting for its settled stack.
-    const ghost = h && complete && this.maybeGhost(h);
+    const ghost = h && complete && this.maybeGhost(h, true);
     if (ghost) { if (this.pending) this.pending.gap++; this.prev.id = h.id; return; }
     this.commit();
     if (!h || !Object.keys(h.hole).length) return;
@@ -238,8 +240,9 @@ class HandRecorder {
     else this.emit(line);
   }
 
-  maybeGhost(h) {
-    return !!this.prev?.deal && h.id === this.prev.id + 1 && h.frames <= GHOST_FRAMES && !h.fromDeal && top(h.hole)?.card === this.prev.hole;
+  maybeGhost(h, final = false) {
+    return !!this.prev?.deal && h.id === this.prev.id + 1 && top(h.hole)?.card === this.prev.hole &&
+      ((h.frames <= GHOST_FRAMES && !h.fromDeal) || (final && h.startStack === null));
   }
 
   emit(line) {

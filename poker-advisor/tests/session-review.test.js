@@ -587,3 +587,21 @@ test('the rendered observed row carries this player\'s own counts, hands and sam
   assert.deepStrictEqual(cells.slice(0, 5), ['p1', '1', '1/1 1/1', '0/1 0/1', 'unknown']);        // id, hands, VPIP, PFR (figure + n/d line), 3-bet
   assert.match(row, /class="badge small"/);
 });
+
+test('a fold is minus the chips put in even when the stack reads are unusable; reached is where the hero stopped', () => {
+  const folded = hand({folded: 0, inv: 3, street: 3, boardSeen: 5, board: ['2d', '9h', '5c', 'Ts', '3s'].map(card => ({card})), startUncertain: true, endUncertain: true});
+  const r = reviewSession(JSON.stringify(folded)).hands[0];
+  assert.deepStrictEqual([r.net, r.method, r.reached], [-3, 'action-based', 'preflop']);
+  const blind = hand({folded: 0, position: {name: 'BB', fromButton: true}, endUncertain: true});
+  assert.strictEqual(reviewSession(JSON.stringify(blind)).hands[0].net, -1, 'a blind folded before its chips were seen');
+  const unknown = hand({folded: 0, position: null, endUncertain: true});
+  assert.strictEqual(reviewSession(JSON.stringify(unknown)).hands[0].net, null, 'no chips seen and no position: not guessed');
+});
+
+test('a fold with chips in front on a later street was not a fold, and a legacy ghost row is dropped', () => {
+  const played = hand({folded: 0, endUncertain: true, streets: [0, 1, 2, 3].map(i => ({bet: i === 2 ? 1.2 : 1, raised: false, faced: 0, advice: null}))});
+  const ghost = hand({startStack: null, hole: {card: played.hole.card, n: 1, of: 1}});
+  const out = reviewSession([played, ghost].map(h => JSON.stringify(h)).join('\n'));
+  assert.strictEqual(out.hands.length, 1);
+  assert.strictEqual(out.hands[0].folded, null);
+});
