@@ -445,7 +445,8 @@ function profilingHtml(list, tracking) {
     const stat = (v, unit = '%') => (v === null || v === undefined ? '–' : v + unit);
     const edit = (k, q) => `<input class="stat" type="number" min="0" max="100" data-stat="${k}" data-n="${q.n}" value="${q[k] ?? ''}" aria-label="${k.toUpperCase()} percent for player ${q.n}">${q.edited ? ' (edited)' : ''}`;
     const line = (name, pct, n, d, unit = '%') => `<tr><th scope="row">${name}</th><td class="num">${typeof pct === 'string' ? pct : stat(pct, unit)}</td><td class="num dim">${frac(n, d)}</td></tr>`;
-    const show = p.showdown ? `<p class="dim">Showed ${p.showdown.n} hands: ${text(p.showdown.hands.join(', '))} (average hand in the top ${p.showdown.avgPct}%)</p>` : '';
+    const ctx = (h) => { const c = [h.pos, h.line, h.street].filter(Boolean).join(', '); return c ? `${h.hand} (${c})` : h.hand; }; // shown hand with its position, preflop line and street
+    const show = p.showdown ? `<p class="dim">Showed ${p.showdown.n} hands: ${text((p.showdown.recent ? p.showdown.recent.map(ctx) : p.showdown.hands).join('; '))} (average hand in the top ${p.showdown.avgPct}%; they weigh a little in the read, more as they add up)</p>` : '';
     return `<section class="prof${p.reliable ? ' used' : ''}"><header><span class="pw">${who(p)}</span><span class="badge ${cls}" title="${p.hands} hands counted">${p.hands} hands · ${words}</span>` +
       `<label class="nick">Name / note <input data-nick="${p.n}" value="${text(p.nickname || '')}" placeholder="name" aria-label="Name or note for player ${p.n}"></label></header>` +
       `<table class="pstats"><thead><tr><th>Stat</th><th class="num">%</th><th class="num">count</th></tr></thead><tbody>` +

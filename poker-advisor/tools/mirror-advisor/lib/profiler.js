@@ -143,7 +143,7 @@ class OpponentProfiler {
 
   rec(id) {
     if (!this.cur.seats.has(id)) this.cur.seats.set(id, {dealt: false, folded: false, vpip: false, pfr: false, facedRaise: false, threeBet: false,
-      cbetOpp: false, cbet: false, aggrStreets: new Set(), callStreets: new Set(), shown: null, pending: null});
+      cbetOpp: false, cbet: false, aggrStreets: new Set(), callStreets: new Set(), shown: null, pending: null, pos: null, street: null});
     return this.cur.seats.get(id);
   }
 
@@ -164,6 +164,7 @@ class OpponentProfiler {
       seat.lastSeen = this.now();
       entries.push({s, seat, rec: this.rec(seat.id), a: actions[i]});
     });
+    if (street === 'pre' && seats.size) for (const e of entries) e.rec.pos = e.rec.pos || positionOf(seats, e.s); // preflop only: the button and the ring are read then
     const blinds = street === 'pre' ? Seats.blindSeats(seats, seats.size) : [];
     for (const {s, rec, a} of entries) { // the tracker reads 1 BB preflop as a blind; from a seat that posted none it is a limp
       if (blinds.length && !cur.raised && a && a.action === 'in' && a.certainty === 'read' && Math.abs((s.bet || 0) - 1) < 0.01 && !blinds.includes(s)) rec.vpip = true;
@@ -222,14 +223,15 @@ class OpponentProfiler {
 
   /**
    * An opponent's revealed hole cards (`'AsKd'`): kept only after the same reading comes twice in a row, so one
-   * misread never becomes a "showdown".
+   * misread never becomes a "showdown". `boardCount` says on which street they were shown.
    */
-  reveal(x, y, cards) {
+  reveal(x, y, cards, boardCount) {
     if (!this.cur) return false;
     const rec = this.rec(this.seatAt(x, y).id);
     if (rec.shown) return false;
     if (rec.pending !== cards) { rec.pending = cards; return false; }
     rec.shown = cards;
+    if (boardCount !== undefined) rec.street = streetOf(boardCount);
     return true;
   }
 
@@ -257,7 +259,7 @@ class OpponentProfiler {
       seat.cbet += r.cbet ? 1 : 0;
       seat.aggr += r.aggrStreets.size;
       seat.calls += r.callStreets.size;
-      if (r.shown) seat.shown = [...seat.shown, showdownEntry(r.shown, r.vpip)].slice(-MAX_SHOWN);
+      if (r.shown) seat.shown = [...seat.shown, showdownEntry(r)].slice(-MAX_SHOWN);
     }
     if (changed) this.save();
   }
@@ -311,15 +313,31 @@ function markFacedRaise(entries, except) {
   for (const e of entries) if (e.seat.id !== except && e.rec.dealt && !e.rec.folded) e.rec.facedRaise = true;
 }
 
-function showdownEntry(cards, voluntary) {
-  const cls = C.classOf([C.parseCard(cards.slice(0, 2)), C.parseCard(cards.slice(2, 4))]);
-  return {cards, hand: cls.label, pct: cls.pct, voluntary: Boolean(voluntary)};
+/** Where the preflop action put this hand: raised over a raise, opened, entered by calling (limps are not read, so they count here), or saw a free flop. */
+const lineOf = (r) => (r.threeBet ? '3bet' : r.pfr ? 'open' : r.vpip ? 'call' : 'free');
+
+/** The position name (`'BTN'`, `'CO'` ...) of opponent seat `s` from the dealer button, or null while the button is not read. */
+function positionOf(seats, s) {
+  const idx = Seats.heroPositionIndex(seats.map((x) => ({...x, hero: x === s})), seats.size);
+  return idx === null ? null : C.positionNames(seats.length)[idx] || null;
 }
 
-/** The average preflop strength percentile (0 = best) of the hands shown, or null with none. Lower = tighter. */
+/** One shown hand with what matters for reading a range: preflop line, position, street shown. */
+function showdownEntry(r) {
+  const cls = C.classOf([C.parseCard(r.shown.slice(0, 2)), C.parseCard(r.shown.slice(2, 4))]);
+  return {cards: r.shown, hand: cls.label, pct: cls.pct, voluntary: Boolean(r.vpip), line: lineOf(r), pos: r.pos, street: r.street};
+}
+
+/**
+ * Shown hands as a summary: how many, the average preflop strength percentile (0 = best; lower = tighter), the same for
+ * hands the player chose to play (`vol`: the free big-blind hands say nothing about a range), and the latest ones with their context.
+ */
 function showdownSummary(shown) {
+  const avg = (xs) => Math.round(xs.reduce((a, b) => a + b, 0) / xs.length);
   const pcts = shown.map((s) => s.pct).filter((p) => Number.isFinite(p));
-  return pcts.length ? {n: pcts.length, avgPct: Math.round(pcts.reduce((a, b) => a + b, 0) / pcts.length), hands: shown.slice(-5).map((s) => s.hand || s.cards)} : null;
+  const vol = shown.filter((s) => s.voluntary).map((s) => s.pct).filter((p) => Number.isFinite(p));
+  return pcts.length ? {n: pcts.length, avgPct: avg(pcts), volN: vol.length, volAvgPct: vol.length ? avg(vol) : null,
+    hands: shown.slice(-5).map((s) => s.hand || s.cards), recent: shown.slice(-8).map(({hand, cards, line, pos, street}) => ({hand: hand || cards, line, pos, street}))} : null;
 }
 
 module.exports = {OpponentProfiler, SAME_SEAT, streetOf};

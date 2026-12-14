@@ -197,7 +197,7 @@ class Analyzer {
     for (const s of seats) {
       if (s.hero || s.hasCards || !s.plate || profiler.shownAlready(s.x, s.y)) continue; // face-down cards or none: nothing to read
       const shown = readReveal(img, s, taken);
-      if (shown) profiler.reveal(s.x, s.y, shown);
+      if (shown) profiler.reveal(s.x, s.y, shown, boardCount);
     }
   }
 
