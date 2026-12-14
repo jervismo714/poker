@@ -39,10 +39,13 @@ function villainProfile(stats, base = 'normal') {
   const prior = priorVpip(base);
   // Limps are not read yet (the tracker takes 1 BB chips for blinds), so a player who limps a lot counts as playing few hands:
   // the count can only say "at least this loose", and VPIP never narrows the ranges below the table setting.
-  const vpip = Math.max(prior, ((raw.vpip + PRIOR_HANDS * prior / 100) / (hands + PRIOR_HANDS)) * 100);
+  // A typed-in figure (stats.edited) is the person's own read: used as given, not shrunk or floored.
+  const typed = (v) => stats.edited && Number.isFinite(v) ? v : null;
+  const vpip = typed(stats.vpip) ?? Math.max(prior, ((raw.vpip + PRIOR_HANDS * prior / 100) / (hands + PRIOR_HANDS)) * 100);
   const p = atVpip(vpip);
-  const pfr = (raw.pfr / Math.max(hands, 1)) * 100;
-  const w = (hands / (hands + 30)) * PFR_WEIGHT;
+  const typedPfr = typed(stats.pfr);
+  const pfr = typedPfr ?? (raw.pfr / Math.max(hands, 1)) * 100;
+  const w = typedPfr === null ? (hands / (hands + 30)) * PFR_WEIGHT : PFR_WEIGHT;
   p.raiser = clamp((1 - w) * p.raiser + w * pfr, 2, 60);
   p.threeBet = clamp(((raw.threeBet + PRIOR_OPPS * p.threeBet / 100) / (raw.threeBetOpp + PRIOR_OPPS)) * 100, 1, 25);
   const af = (raw.aggr + PRIOR_AF[0] * PRIOR_AF[1]) / (raw.calls + PRIOR_AF[1]);
@@ -50,7 +53,7 @@ function villainProfile(stats, base = 'normal') {
   p.postflopRaised = clamp(p.postflopRaised * k, 5, 90);
   p.postflopLimped = clamp(p.postflopLimped * k, 10, 95);
   for (const f of FIELDS) p[f] = +p[f].toFixed(1);
-  return {...p, name: `read: VPIP at least ${Math.round(vpip)}%, ${hands} hands`};
+  return {...p, name: typed(stats.vpip) === null ? `read: VPIP at least ${Math.round(vpip)}%, ${hands} hands` : `set by hand: VPIP ${Math.round(vpip)}%`};
 }
 
 /**

@@ -24,7 +24,7 @@ function top(tally) {
   return {card: entries[0][0], n: entries[0][1], of: entries.reduce((a, e) => a + e[1], 0)};
 }
 
-const STABLE_FRAMES = 3, SETTLE_FRAMES = 12;
+const GHOST_FRAMES = 3, STABLE_FRAMES = 3, SETTLE_FRAMES = 12;
 const defaultDir = () => path.join(os.homedir(), 'poker-sessions');
 const stamp = (d) => {
   const p = (n) => String(n).padStart(2, '0');
@@ -92,6 +92,7 @@ class HandRecorder {
     this.hand = null;
     this.pending = null;
     this.interrupted = false;
+    this.prev = null; // {id, hole} of the last hand flushed
   }
 
   /** Looks at what the analyzer holds after one frame. Never throws into the caller. */
@@ -206,8 +207,14 @@ class HandRecorder {
   flush(complete = false, awaitStack = false) {
     const h = this.hand;
     this.hand = null;
+    // shortcut: a real hand of <= GHOST_FRAMES frames with no fromDeal and the previous hand's cards is dropped too; upgrade if short real hands matter.
+    // A reset while the old cards are still on screen opens a hand with the same cards for a few frames: not a deal.
+    // It is dropped and the previous hand keeps waiting for its settled stack.
+    const ghost = h && complete && this.maybeGhost(h);
+    if (ghost) { if (this.pending) this.pending.gap++; this.prev.id = h.id; return; }
     this.commit();
     if (!h || !Object.keys(h.hole).length) return;
+    this.prev = {id: h.id, hole: top(h.hole).card, deal: complete};
     const confirmed = h.shown.filter(r => r.confirmed);
     const used = [top(h.hole).card, ...h.board.map(slot => top(slot)?.card), ...confirmed.map(r => r.cards)]
       .filter(Boolean).join('').match(/../g) || [];
@@ -227,8 +234,12 @@ class HandRecorder {
         ({seat, cards, k: key, pid: h.places[key].pid, confirmed: true})),
     };
     // A hand ended by a new deal (awaitStack) waits for the payout to settle (see settle); any other end has no stack after it.
-    if (awaitStack) this.pending = {line, last: null, run: 0, frames: 0};
+    if (awaitStack) this.pending = {line, last: null, run: 0, frames: 0, gap: 0};
     else this.emit(line);
+  }
+
+  maybeGhost(h) {
+    return !!this.prev?.deal && h.id === this.prev.id + 1 && h.frames <= GHOST_FRAMES && !h.fromDeal && top(h.hole)?.card === this.prev.hole;
   }
 
   emit(line) {
@@ -248,7 +259,8 @@ class HandRecorder {
   settle(v, heroBet) {
     const p = this.pending;
     if (!p) return;
-    if (this.hand.id !== p.line.hand + 1) return this.commit();
+    if (this.hand.id !== p.line.hand + 1 + p.gap) return this.commit();
+    if (this.maybeGhost(this.hand)) return; // do not settle on a stack a ghost may have shown
     p.frames++;
     p.run = v === null ? 0 : v === p.last ? p.run + 1 : 1;
     p.last = v;

@@ -287,3 +287,11 @@ test('a 1 BB preflop bet from a non-blind seat is a limp (VPIP); the blinds are 
   play(p, [[[0, seats]]]);
   assert.deepStrictEqual([V1, V2, V3].map((x) => statOf(p, x).vpip), [0, 100, 100]);
 });
+
+test('a typed VPIP/PFR changes the profile the advice is priced against', () => {
+  const base = {hands: 2, reliable: true, edited: false, vpip: 5, pfr: 3, raw: {vpip: 0, pfr: 0, threeBet: 0, threeBetOpp: 0, aggr: 0, calls: 0}, threeBet: null, af: null};
+  const counted = villainProfile(base, 'normal');
+  const typed = villainProfile({...base, edited: true, vpip: 55, pfr: 30}, 'normal');
+  assert.ok(typed.openPct > counted.openPct || typed.raiser > counted.raiser);
+  assert.match(typed.name, /set by hand: VPIP 55%/);
+});
