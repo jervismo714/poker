@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const path = require('path');
 const {decodePng} = require('./png.js');
-const {sheetOpen, parsePopup} = require('../tools/mirror-advisor/lib/popup.js');
+const {sheetOpen, parsePopup, isProfile} = require('../tools/mirror-advisor/lib/popup.js');
 const {OpponentProfiler} = require('../tools/mirror-advisor/lib/profiler.js');
 const {villainProfile} = require('../tools/mirror-advisor/lib/villain.js');
 const {Analyzer} = require('../tools/mirror-advisor/lib/analyzer.js');
@@ -26,6 +26,12 @@ test('parsePopup reads name and the four figures, and refuses anything incomplet
   assert.strictEqual(parsePopup(SHEET.map((l) => (l.text === '59.79%' ? L('159.79%', l.x, l.y) : l))), null);
 });
 
+test('the hero own sheet (總金額 header) is not an opponent popup: still a profile, never parsed', () => {
+  const hero = SHEET.concat(L('總金額', 0.04, 0.5));
+  assert.ok(isProfile(hero));
+  assert.strictEqual(parsePopup(hero), null);
+});
+
 test('parsePopup: PFR above VPIP, thousands separator, comma decimals, OCR letter-for-digit', () => {
   const with_ = (t, v) => SHEET.map((l) => (l.text === t ? L(v, l.x, l.y) : l));
   assert.strictEqual(parsePopup(with_('30.1%', '60.5%')), null);
@@ -38,6 +44,9 @@ test('parsePopup: PFR above VPIP, thousands separator, comma decimals, OCR lette
 
 test('sheetOpen: the flat panel yes, a real table frame no', () => {
   assert.ok(sheetOpen(panel()));
+  const busy = panel(); // a tall sheet has figures on the bottom rows: only the side margins count
+  for (let y = Math.floor(0.86 * busy.height); y < busy.height; y++) for (let x = 100; x < 800; x++) busy.data.set([230, 230, 230, 255], (y * busy.width + x) * 4);
+  assert.ok(sheetOpen(busy));
   assert.ok(!sheetOpen(decodePng(path.join(__dirname, 'fixtures', 'mirror-clubgg-8-opponent-names.png'))));
 });
 
@@ -51,6 +60,13 @@ test('popup figures fill the matching seat; typed edits still win; unknown or am
   assert.ok(!p.setPopup('Someone_else', {vpip: 1, pfr: 1}));
   const twin = p.seatAt(0.8, 0.8); twin.text = 'Tester_one';
   assert.ok(!p.setPopup('Tester_one', {vpip: 5, pfr: 5}));
+});
+
+test('a 3-hand popup (50%/50%/66.66%) is low confidence: not reliable, not app-sourced', () => {
+  const p = new OpponentProfiler();
+  const s = seat(p, 'Tester_one');
+  assert.ok(p.setPopup('Tester_one', {hands: 3, vpip: 50, pfr: 50, win: 66.66}));
+  assert.deepStrictEqual([p.stats(s).reliable, p.stats(s).app], [false, false]);
 });
 
 test('a short seat name never matches a longer popup name; seats from earlier tables are ignored', () => {

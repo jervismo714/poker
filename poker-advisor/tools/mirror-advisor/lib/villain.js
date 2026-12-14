@@ -9,6 +9,7 @@ const VPIP_RANGE = [8, 60];
 const PRIOR_HANDS = 10;      // the table setting counts as this many hands of evidence
 const PRIOR_OPPS = 8;        // ... and this many 3-bet chances
 const PRIOR_AF = [1.5, 3];   // neutral aggression factor, weighed as this many postflop actions
+const SHOW_WEIGHT = 0.5;    // each shown hand the player chose to play counts as this many hands of VPIP evidence (they went to showdown, so they skew strong)
 const AF_EXPONENT = 0.25;    // how far aggression widens or narrows the range a bet shows
 const AF_CLAMP = [0.85, 1.2];
 const PFR_WEIGHT = 0.5;      // how much of the opener range comes from the observed raise frequency
@@ -41,7 +42,14 @@ function villainProfile(stats, base = 'normal') {
   // the count can only say "at least this loose", and VPIP never narrows the ranges below the table setting.
   // A typed-in figure (stats.edited) is the person's own read: used as given, not shrunk or floored.
   const typed = (v) => (stats.edited || stats.app) && Number.isFinite(v) ? v : null; // the app's own profile figures count the same
-  const vpip = typed(stats.vpip) ?? Math.max(prior, ((raw.vpip + PRIOR_HANDS * prior / 100) / (hands + PRIOR_HANDS)) * 100);
+  let vpip = typed(stats.vpip) ?? Math.max(prior, ((raw.vpip + PRIOR_HANDS * prior / 100) / (hands + PRIOR_HANDS)) * 100);
+  // Real shown hands: a hand at average strength percentile p came from a range about the top 2p percent wide. Typed and app figures win.
+  const show = typed(stats.vpip) === null && stats.showdown && stats.showdown.volN ? stats.showdown : null;
+  if (show) {
+    const w = show.volN * SHOW_WEIGHT, n = hands + PRIOR_HANDS;
+    // Shown hands skew strong, so they may widen the read but never pull it under the table setting.
+    vpip = Math.max(prior, (vpip * n + clamp(2 * show.volAvgPct, ...VPIP_RANGE) * w) / (n + w));
+  }
   const p = atVpip(vpip);
   const typedPfr = typed(stats.pfr);
   const pfr = typedPfr ?? (raw.pfr / Math.max(hands, 1)) * 100;
@@ -53,7 +61,7 @@ function villainProfile(stats, base = 'normal') {
   p.postflopRaised = clamp(p.postflopRaised * k, 5, 90);
   p.postflopLimped = clamp(p.postflopLimped * k, 10, 95);
   for (const f of FIELDS) p[f] = +p[f].toFixed(1);
-  return {...p, name: typed(stats.vpip) === null ? `read: VPIP at least ${Math.round(vpip)}%, ${hands} hands` : `${stats.edited ? 'set by hand' : 'app profile'}: VPIP ${Math.round(vpip)}%`};
+  return {...p, name: typed(stats.vpip) === null ? `read: VPIP at least ${Math.round(vpip)}%, ${hands} hands${show ? `, ${show.volN} shown` : ''}` : `${stats.edited ? 'set by hand' : 'app profile'}: VPIP ${Math.round(vpip)}%`};
 }
 
 /**

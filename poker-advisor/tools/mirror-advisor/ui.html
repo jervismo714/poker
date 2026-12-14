@@ -253,7 +253,7 @@
 const $ = (id) => document.getElementById(id);
 const POSITIONS = ['UTG', 'UTG+1', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB'];
 $('position').innerHTML = POSITIONS.map((p) => `<option>${p}</option>`).join('');
-const text = (s) => String(s).replace(/[&<>]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'}[c]));
+const text = (s) => String(s).replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c])); // also used inside attribute values
 const SUIT = {s: ['\u2660', '#1b1f23'], h: ['\u2665', '#d6312b'], d: ['\u2666', '#1f6fd1'], c: ['\u2663', '#177535']}; // four-colour deck, as on the tables
 /** One photo-style card face as inline SVG; `r` is the rank (T = 10), `su` the suit letter. Unread cards ('?') show as a dashed blank. */
 function cardSvg(rank, suit) {
@@ -426,7 +426,7 @@ function foldedHtml(s) {
 /** The player's name: typed nickname, else the letters read from the plate, else the plate's name as a picture, else "Player n". */
 function who(p) {
   if (p.name) return `<b>${text(p.name)}</b>`;
-  if (p.nameImage) return `<img class="nameplate" src="${p.nameImage}" alt="Player ${p.n}'s name">`;
+  if (/^data:image\/png;base64,[A-Za-z0-9+\/=]+$/.test(p.nameImage)) return `<img class="nameplate" src="${p.nameImage}" alt="Player ${p.n}'s name">`;
   return `<b>Player ${p.n}</b>`;
 }
 /** How much to trust a count: by hands seen. */
@@ -445,7 +445,8 @@ function profilingHtml(list, tracking) {
     const stat = (v, unit = '%') => (v === null || v === undefined ? '–' : v + unit);
     const edit = (k, q) => `<input class="stat" type="number" min="0" max="100" data-stat="${k}" data-n="${q.n}" value="${q[k] ?? ''}" aria-label="${k.toUpperCase()} percent for player ${q.n}">${q.edited ? ' (edited)' : ''}`;
     const line = (name, pct, n, d, unit = '%') => `<tr><th scope="row">${name}</th><td class="num">${typeof pct === 'string' ? pct : stat(pct, unit)}</td><td class="num dim">${frac(n, d)}</td></tr>`;
-    const show = p.showdown ? `<p class="dim">Showed ${p.showdown.n} hands: ${text(p.showdown.hands.join(', '))} (average hand in the top ${p.showdown.avgPct}%)</p>` : '';
+    const ctx = (h) => { const c = [h.pos, h.line, h.street].filter(Boolean).join(', '); return c ? `${h.hand} (${c})` : h.hand; }; // shown hand with its position, preflop line and street
+    const show = p.showdown ? `<p class="dim">Showed ${p.showdown.n} hands: ${text((p.showdown.recent ? p.showdown.recent.map(ctx) : p.showdown.hands).join('; '))} (average hand in the top ${p.showdown.avgPct}%; they weigh a little in the read, more as they add up)</p>` : '';
     return `<section class="prof${p.reliable ? ' used' : ''}"><header><span class="pw">${who(p)}</span><span class="badge ${cls}" title="${p.hands} hands counted">${p.hands} hands · ${words}</span>` +
       `<label class="nick">Name / note <input data-nick="${p.n}" value="${text(p.nickname || '')}" placeholder="name" aria-label="Name or note for player ${p.n}"></label></header>` +
       `<table class="pstats"><thead><tr><th>Stat</th><th class="num">%</th><th class="num">count</th></tr></thead><tbody>` +

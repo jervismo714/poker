@@ -202,7 +202,7 @@ class Analyzer {
       const key = `${Math.round(s.x * 50)},${Math.round(s.y * 50)}`, tries = this.revealTries.n.get(key) || 0;
       if (tries >= REVEAL_TRIES) return;
       const shown = readReveal(img, s, taken);
-      if (shown === false) return; // no card faces yet (card backs): the try is not spent
+      if (shown === false) return; // nothing read at all (card backs, not turned yet): the try is not spent
       this.revealTries.n.set(key, tries + 1);
       if (shown) profiler.reveal(s.x, s.y, shown, boardCount);
     });

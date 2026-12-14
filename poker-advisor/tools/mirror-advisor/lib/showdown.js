@@ -8,7 +8,9 @@ const REACH_X = 0.5;   // strip sides: this much of the plate's width beyond eac
 const REACH_UP = 0.16; // strip top: this share of the image height above the plate
 const REACH_IN = 0.3;  // strip bottom: this share of the plate's height below its top
 
-const MIN_WHITE = 0.05; // face-up cards are white: at least this share of the strip (measured 0.087 to 0.21; folded seats and card backs 0.0 to 0.03)
+// Only a CPU saver, never a verdict: strips with less white than this are skipped unread. Face-up hands measure 0.087 to 0.21 (30% covered 0.16, 50% covered 0.13); card backs and
+// folded seats range from 0 up to 0.06 where board cards fall in the strip, so this cannot tell backs from cards, and a skipped frame is never counted as a failed read.
+const MIN_WHITE = 0.03;
 
 /** Share of near-white pixels in the strip (every other pixel, no copy): the cheap test that two card faces are there at all. */
 function whiteShare(img, box) {
@@ -43,7 +45,7 @@ function revealBox(img, seat) {
 }
 
 /**
- * `"AsKd"` for the two face-up cards above `seat`; `false` when no card faces are there to read (callers do not count that as a try); else null. `taken`: cards (`'As'`) already on the table
+ * `"AsKd"` for the two face-up cards above `seat`; `false` when no card is read at all (backs, folded, not turned yet: callers do not count that as a try); null when a card was read but the pair was not usable. `taken`: cards (`'As'`) already on the table
  * (the hero's hand and the board), which cannot also be in the opponent's hand.
  */
 function readReveal(img, seat, taken = []) {
@@ -55,7 +57,8 @@ function readReveal(img, seat, taken = []) {
   // A card unread at its top edge is read again a few pixels lower: the avatar's rim above the card is not its rank.
   const cards = Scanner.readCards(view, box.y0 / img.height, box.y1 / img.height, 2, 2)
     .map((c) => (c.rank && c.suit ? c : Scanner.readCard(view, {...c.box, y: c.box.y + Math.round(c.box.w * 0.06)})));
-  if (cards.length !== 2 || !cards.every((c) => c.rank && c.suit)) return null;
+  if (!cards.some((c) => c.rank && c.suit)) return false; // nothing read at all: card backs, a folded seat, or cards not turned yet
+  if (cards.length !== 2 || !cards.every((c) => c.rank && c.suit)) return null; // some card read but not both: a real failed try
   const names = cards.map((c) => c.rank + c.suit);
   if (names[0] === names[1] || names.some((n) => taken.includes(n))) return null;
   return names.join('');
