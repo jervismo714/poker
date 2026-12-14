@@ -1,8 +1,8 @@
 {
- "at": 1797193065,
- "code": "ea1abf0b43cb4613",
+ "at": 1797210683,
+ "code": "a7ef920453e9dec7",
  "deals": 999,
- "minutes": 10.4,
+ "minutes": 6.7,
  "opponents": "rules",
  "tables": {
   "3": {
@@ -35,6 +35,74 @@
     "pfr": 40.5,
     "river_bets": 49,
     "river_bluff": 36.7,
+    "sizing": {
+     "flop": {
+      "half": {
+       "bet_fold": 0.7,
+       "share": 98.6,
+       "showdowns": 38,
+       "uses": 142,
+       "wsd": 57.9
+      },
+      "raise-half": {
+       "bet_fold": 0.0,
+       "share": 1.4,
+       "showdowns": 1,
+       "uses": 2,
+       "wsd": 0.0
+      }
+     },
+     "river": {
+      "allin": {
+       "bet_fold": 0.0,
+       "bluff": 22.2,
+       "share": 18.4,
+       "showdowns": 7,
+       "uses": 9,
+       "wsd": 71.4
+      },
+      "half": {
+       "bet_fold": 14.3,
+       "bluff": 21.4,
+       "share": 28.6,
+       "showdowns": 7,
+       "uses": 14,
+       "wsd": 57.1
+      },
+      "pot": {
+       "bet_fold": 0.0,
+       "bluff": 59.1,
+       "share": 44.9,
+       "showdowns": 4,
+       "uses": 22,
+       "wsd": 0.0
+      },
+      "raise-half": {
+       "bet_fold": 0.0,
+       "bluff": 0.0,
+       "share": 8.2,
+       "showdowns": 4,
+       "uses": 4,
+       "wsd": 100.0
+      }
+     },
+     "turn": {
+      "half": {
+       "bet_fold": 1.2,
+       "share": 85.0,
+       "showdowns": 32,
+       "uses": 85,
+       "wsd": 53.1
+      },
+      "pot": {
+       "bet_fold": 0.0,
+       "share": 15.0,
+       "showdowns": 6,
+       "uses": 15,
+       "wsd": 83.3
+      }
+     }
+    },
     "threebet": 19.0,
     "vpip": 49.0,
     "won": 48.4,
@@ -70,6 +138,67 @@
     "pfr": 17.3,
     "river_bets": 26,
     "river_bluff": 7.7,
+    "sizing": {
+     "flop": {
+      "half": {
+       "bet_fold": 0.0,
+       "share": 100.0,
+       "showdowns": 21,
+       "uses": 61,
+       "wsd": 66.7
+      }
+     },
+     "river": {
+      "allin": {
+       "bet_fold": 0.0,
+       "bluff": 0.0,
+       "share": 7.7,
+       "showdowns": 2,
+       "uses": 2,
+       "wsd": 50.0
+      },
+      "half": {
+       "bet_fold": 10.0,
+       "bluff": 0.0,
+       "share": 38.5,
+       "showdowns": 5,
+       "uses": 10,
+       "wsd": 100.0
+      },
+      "pot": {
+       "bet_fold": 0.0,
+       "bluff": 16.7,
+       "share": 46.2,
+       "showdowns": 3,
+       "uses": 12,
+       "wsd": 33.3
+      },
+      "raise-half": {
+       "bet_fold": 0.0,
+       "bluff": 0.0,
+       "share": 7.7,
+       "showdowns": 2,
+       "uses": 2,
+       "wsd": 100.0
+      }
+     },
+     "turn": {
+      "half": {
+       "bet_fold": 2.9,
+       "share": 75.6,
+       "showdowns": 15,
+       "uses": 34,
+       "wsd": 60.0
+      },
+      "pot": {
+       "bet_fold": 0.0,
+       "share": 24.4,
+       "showdowns": 5,
+       "uses": 11,
+       "wsd": 60.0
+      }
+     }
+    },
     "threebet": 5.2,
     "vpip": 23.1,
     "won": 26.7,
@@ -105,6 +234,17 @@
     "pfr": 90.8,
     "river_bets": 0,
     "river_bluff": null,
+    "sizing": {
+     "flop": {
+      "half": {
+       "bet_fold": 1.9,
+       "share": 100.0,
+       "showdowns": 108,
+       "uses": 322,
+       "wsd": 57.4
+      }
+     }
+    },
     "threebet": 100.0,
     "vpip": 90.8,
     "won": 69.8,
@@ -140,6 +280,88 @@
     "pfr": 24.1,
     "river_bets": 38,
     "river_bluff": 0.0,
+    "sizing": {
+     "flop": {
+      "half": {
+       "bet_fold": 0.0,
+       "share": 70.7,
+       "showdowns": 14,
+       "uses": 29,
+       "wsd": 71.4
+      },
+      "pot": {
+       "bet_fold": 0.0,
+       "share": 29.3,
+       "showdowns": 2,
+       "uses": 12,
+       "wsd": 100.0
+      }
+     },
+     "river": {
+      "allin": {
+       "bet_fold": 0.0,
+       "bluff": 0.0,
+       "share": 10.5,
+       "showdowns": 3,
+       "uses": 4,
+       "wsd": 33.3
+      },
+      "half": {
+       "bet_fold": 0.0,
+       "bluff": 0.0,
+       "share": 28.9,
+       "showdowns": 6,
+       "uses": 11,
+       "wsd": 83.3
+      },
+      "pot": {
+       "bet_fold": 0.0,
+       "bluff": 0.0,
+       "share": 57.9,
+       "showdowns": 9,
+       "uses": 22,
+       "wsd": 77.8
+      },
+      "raise-half": {
+       "bet_fold": 0.0,
+       "bluff": 0.0,
+       "share": 2.6,
+       "showdowns": 1,
+       "uses": 1,
+       "wsd": 100.0
+      }
+     },
+     "turn": {
+      "allin": {
+       "bet_fold": 0.0,
+       "share": 1.9,
+       "showdowns": 0,
+       "uses": 1,
+       "wsd": null
+      },
+      "half": {
+       "bet_fold": 0.0,
+       "share": 60.4,
+       "showdowns": 15,
+       "uses": 32,
+       "wsd": 86.7
+      },
+      "pot": {
+       "bet_fold": 0.0,
+       "share": 35.8,
+       "showdowns": 4,
+       "uses": 19,
+       "wsd": 75.0
+      },
+      "raise-half": {
+       "bet_fold": 0.0,
+       "share": 1.9,
+       "showdowns": 1,
+       "uses": 1,
+       "wsd": 100.0
+      }
+     }
+    },
     "threebet": 7.0,
     "vpip": 35.9,
     "won": 36.0,
@@ -175,6 +397,65 @@
     "pfr": 2.0,
     "river_bets": 61,
     "river_bluff": 0.0,
+    "sizing": {
+     "flop": {
+      "half": {
+       "bet_fold": 0.0,
+       "share": 97.8,
+       "showdowns": 39,
+       "uses": 88,
+       "wsd": 74.4
+      },
+      "raise-half": {
+       "bet_fold": 0.0,
+       "share": 2.2,
+       "showdowns": 2,
+       "uses": 2,
+       "wsd": 100.0
+      }
+     },
+     "river": {
+      "half": {
+       "bet_fold": 0.0,
+       "bluff": 0.0,
+       "share": 88.5,
+       "showdowns": 25,
+       "uses": 54,
+       "wsd": 72.0
+      },
+      "raise-half": {
+       "bet_fold": 0.0,
+       "bluff": 0.0,
+       "share": 11.5,
+       "showdowns": 7,
+       "uses": 7,
+       "wsd": 71.4
+      }
+     },
+     "turn": {
+      "half": {
+       "bet_fold": 0.0,
+       "share": 94.2,
+       "showdowns": 45,
+       "uses": 81,
+       "wsd": 73.3
+      },
+      "raise-allin": {
+       "bet_fold": 0.0,
+       "share": 3.5,
+       "showdowns": 3,
+       "uses": 3,
+       "wsd": 100.0
+      },
+      "raise-half": {
+       "bet_fold": 0.0,
+       "share": 2.3,
+       "showdowns": 2,
+       "uses": 2,
+       "wsd": 100.0
+      }
+     }
+    },
     "threebet": 0.3,
     "vpip": 49.0,
     "won": 37.1,
@@ -210,6 +491,74 @@
     "pfr": 29.5,
     "river_bets": 45,
     "river_bluff": 31.1,
+    "sizing": {
+     "flop": {
+      "half": {
+       "bet_fold": 0.0,
+       "share": 99.1,
+       "showdowns": 31,
+       "uses": 110,
+       "wsd": 54.8
+      },
+      "raise-half": {
+       "bet_fold": 0.0,
+       "share": 0.9,
+       "showdowns": 1,
+       "uses": 1,
+       "wsd": 0.0
+      }
+     },
+     "river": {
+      "allin": {
+       "bet_fold": 0.0,
+       "bluff": 16.7,
+       "share": 13.3,
+       "showdowns": 5,
+       "uses": 6,
+       "wsd": 60.0
+      },
+      "half": {
+       "bet_fold": 8.3,
+       "bluff": 8.3,
+       "share": 26.7,
+       "showdowns": 7,
+       "uses": 12,
+       "wsd": 57.1
+      },
+      "pot": {
+       "bet_fold": 0.0,
+       "bluff": 50.0,
+       "share": 53.3,
+       "showdowns": 5,
+       "uses": 24,
+       "wsd": 40.0
+      },
+      "raise-half": {
+       "bet_fold": 0.0,
+       "bluff": 0.0,
+       "share": 6.7,
+       "showdowns": 3,
+       "uses": 3,
+       "wsd": 100.0
+      }
+     },
+     "turn": {
+      "half": {
+       "bet_fold": 1.7,
+       "share": 76.9,
+       "showdowns": 23,
+       "uses": 60,
+       "wsd": 43.5
+      },
+      "pot": {
+       "bet_fold": 0.0,
+       "share": 23.1,
+       "showdowns": 7,
+       "uses": 18,
+       "wsd": 71.4
+      }
+     }
+    },
     "threebet": 8.3,
     "vpip": 37.6,
     "won": 38.8,
@@ -277,6 +626,65 @@
     "pfr": 16.9,
     "river_bets": 11,
     "river_bluff": 36.4,
+    "sizing": {
+     "flop": {
+      "half": {
+       "bet_fold": 2.4,
+       "share": 100.0,
+       "showdowns": 10,
+       "uses": 41,
+       "wsd": 50.0
+      }
+     },
+     "river": {
+      "half": {
+       "bet_fold": 33.3,
+       "bluff": 0.0,
+       "share": 27.3,
+       "showdowns": 1,
+       "uses": 3,
+       "wsd": 100.0
+      },
+      "pot": {
+       "bet_fold": 0.0,
+       "bluff": 50.0,
+       "share": 72.7,
+       "showdowns": 2,
+       "uses": 8,
+       "wsd": 100.0
+      }
+     },
+     "turn": {
+      "allin": {
+       "bet_fold": 0.0,
+       "share": 3.3,
+       "showdowns": 1,
+       "uses": 1,
+       "wsd": 100.0
+      },
+      "half": {
+       "bet_fold": 0.0,
+       "share": 70.0,
+       "showdowns": 6,
+       "uses": 21,
+       "wsd": 33.3
+      },
+      "pot": {
+       "bet_fold": 0.0,
+       "share": 23.3,
+       "showdowns": 3,
+       "uses": 7,
+       "wsd": 100.0
+      },
+      "raise-half": {
+       "bet_fold": 0.0,
+       "share": 3.3,
+       "showdowns": 1,
+       "uses": 1,
+       "wsd": 0.0
+      }
+     }
+    },
     "threebet": 9.6,
     "vpip": 20.1,
     "won": 13.5,
@@ -342,6 +750,58 @@
     "pfr": 6.3,
     "river_bets": 4,
     "river_bluff": 25.0,
+    "sizing": {
+     "flop": {
+      "half": {
+       "bet_fold": 0.0,
+       "share": 100.0,
+       "showdowns": 3,
+       "uses": 12,
+       "wsd": 66.7
+      }
+     },
+     "river": {
+      "half": {
+       "bet_fold": 0.0,
+       "bluff": 0.0,
+       "share": 25.0,
+       "showdowns": 0,
+       "uses": 1,
+       "wsd": null
+      },
+      "pot": {
+       "bet_fold": 0.0,
+       "bluff": 33.3,
+       "share": 75.0,
+       "showdowns": 1,
+       "uses": 3,
+       "wsd": 100.0
+      }
+     },
+     "turn": {
+      "half": {
+       "bet_fold": 0.0,
+       "share": 53.8,
+       "showdowns": 3,
+       "uses": 7,
+       "wsd": 66.7
+      },
+      "pot": {
+       "bet_fold": 0.0,
+       "share": 38.5,
+       "showdowns": 1,
+       "uses": 5,
+       "wsd": 100.0
+      },
+      "raise-half": {
+       "bet_fold": 0.0,
+       "share": 7.7,
+       "showdowns": 1,
+       "uses": 1,
+       "wsd": 0.0
+      }
+     }
+    },
     "threebet": 2.5,
     "vpip": 8.0,
     "won": 6.2,
@@ -407,6 +867,17 @@
     "pfr": 96.6,
     "river_bets": 0,
     "river_bluff": null,
+    "sizing": {
+     "flop": {
+      "half": {
+       "bet_fold": 2.5,
+       "share": 100.0,
+       "showdowns": 124,
+       "uses": 279,
+       "wsd": 45.2
+      }
+     }
+    },
     "threebet": 100.0,
     "vpip": 96.6,
     "won": 57.4,
@@ -472,6 +943,96 @@
     "pfr": 10.6,
     "river_bets": 12,
     "river_bluff": 0.0,
+    "sizing": {
+     "flop": {
+      "half": {
+       "bet_fold": 0.0,
+       "share": 58.8,
+       "showdowns": 2,
+       "uses": 10,
+       "wsd": 100.0
+      },
+      "pot": {
+       "bet_fold": 0.0,
+       "share": 35.3,
+       "showdowns": 2,
+       "uses": 6,
+       "wsd": 100.0
+      },
+      "raise-half": {
+       "bet_fold": 0.0,
+       "share": 5.9,
+       "showdowns": 1,
+       "uses": 1,
+       "wsd": 100.0
+      }
+     },
+     "river": {
+      "allin": {
+       "bet_fold": 0.0,
+       "bluff": 0.0,
+       "share": 25.0,
+       "showdowns": 1,
+       "uses": 3,
+       "wsd": 100.0
+      },
+      "half": {
+       "bet_fold": 0.0,
+       "bluff": 0.0,
+       "share": 25.0,
+       "showdowns": 0,
+       "uses": 3,
+       "wsd": null
+      },
+      "pot": {
+       "bet_fold": 0.0,
+       "bluff": 0.0,
+       "share": 33.3,
+       "showdowns": 2,
+       "uses": 4,
+       "wsd": 100.0
+      },
+      "raise-allin": {
+       "bet_fold": 0.0,
+       "bluff": 0.0,
+       "share": 8.3,
+       "showdowns": 1,
+       "uses": 1,
+       "wsd": 0.0
+      },
+      "raise-half": {
+       "bet_fold": 0.0,
+       "bluff": 0.0,
+       "share": 8.3,
+       "showdowns": 1,
+       "uses": 1,
+       "wsd": 0.0
+      }
+     },
+     "turn": {
+      "half": {
+       "bet_fold": 0.0,
+       "share": 47.6,
+       "showdowns": 4,
+       "uses": 10,
+       "wsd": 75.0
+      },
+      "pot": {
+       "bet_fold": 0.0,
+       "share": 42.9,
+       "showdowns": 0,
+       "uses": 9,
+       "wsd": null
+      },
+      "raise-half": {
+       "bet_fold": 0.0,
+       "share": 9.5,
+       "showdowns": 2,
+       "uses": 2,
+       "wsd": 50.0
+      }
+     }
+    },
     "threebet": 2.7,
     "vpip": 16.7,
     "won": 10.5,
@@ -537,6 +1098,81 @@
     "pfr": 2.1,
     "river_bets": 46,
     "river_bluff": 0.0,
+    "sizing": {
+     "flop": {
+      "half": {
+       "bet_fold": 0.0,
+       "share": 94.0,
+       "showdowns": 25,
+       "uses": 47,
+       "wsd": 88.0
+      },
+      "raise-half": {
+       "bet_fold": 0.0,
+       "share": 6.0,
+       "showdowns": 3,
+       "uses": 3,
+       "wsd": 33.3
+      }
+     },
+     "river": {
+      "allin": {
+       "bet_fold": 0.0,
+       "bluff": 0.0,
+       "share": 4.3,
+       "showdowns": 2,
+       "uses": 2,
+       "wsd": 0.0
+      },
+      "half": {
+       "bet_fold": 0.0,
+       "bluff": 0.0,
+       "share": 89.1,
+       "showdowns": 23,
+       "uses": 41,
+       "wsd": 100.0
+      },
+      "raise-allin": {
+       "bet_fold": 0.0,
+       "bluff": 0.0,
+       "share": 4.3,
+       "showdowns": 2,
+       "uses": 2,
+       "wsd": 50.0
+      },
+      "raise-half": {
+       "bet_fold": 0.0,
+       "bluff": 0.0,
+       "share": 2.2,
+       "showdowns": 1,
+       "uses": 1,
+       "wsd": 0.0
+      }
+     },
+     "turn": {
+      "half": {
+       "bet_fold": 0.0,
+       "share": 93.3,
+       "showdowns": 33,
+       "uses": 56,
+       "wsd": 84.8
+      },
+      "raise-allin": {
+       "bet_fold": 0.0,
+       "share": 1.7,
+       "showdowns": 1,
+       "uses": 1,
+       "wsd": 0.0
+      },
+      "raise-half": {
+       "bet_fold": 0.0,
+       "share": 5.0,
+       "showdowns": 3,
+       "uses": 3,
+       "wsd": 66.7
+      }
+     }
+    },
     "threebet": 0.4,
     "vpip": 41.2,
     "won": 18.6,
@@ -602,6 +1238,79 @@
     "pfr": 11.6,
     "river_bets": 8,
     "river_bluff": 25.0,
+    "sizing": {
+     "flop": {
+      "half": {
+       "bet_fold": 3.7,
+       "share": 96.4,
+       "showdowns": 7,
+       "uses": 27,
+       "wsd": 42.9
+      },
+      "raise-half": {
+       "bet_fold": 0.0,
+       "share": 3.6,
+       "showdowns": 1,
+       "uses": 1,
+       "wsd": 0.0
+      }
+     },
+     "river": {
+      "half": {
+       "bet_fold": 0.0,
+       "bluff": 0.0,
+       "share": 12.5,
+       "showdowns": 0,
+       "uses": 1,
+       "wsd": null
+      },
+      "pot": {
+       "bet_fold": 0.0,
+       "bluff": 28.6,
+       "share": 87.5,
+       "showdowns": 2,
+       "uses": 7,
+       "wsd": 100.0
+      }
+     },
+     "turn": {
+      "allin": {
+       "bet_fold": 0.0,
+       "share": 3.3,
+       "showdowns": 1,
+       "uses": 1,
+       "wsd": 100.0
+      },
+      "half": {
+       "bet_fold": 0.0,
+       "share": 70.0,
+       "showdowns": 6,
+       "uses": 21,
+       "wsd": 33.3
+      },
+      "pot": {
+       "bet_fold": 0.0,
+       "share": 20.0,
+       "showdowns": 1,
+       "uses": 6,
+       "wsd": 100.0
+      },
+      "raise-allin": {
+       "bet_fold": 0.0,
+       "share": 3.3,
+       "showdowns": 1,
+       "uses": 1,
+       "wsd": 0.0
+      },
+      "raise-half": {
+       "bet_fold": 0.0,
+       "share": 3.3,
+       "showdowns": 1,
+       "uses": 1,
+       "wsd": 0.0
+      }
+     }
+    },
     "threebet": 5.6,
     "vpip": 14.5,
     "won": 10.2,
