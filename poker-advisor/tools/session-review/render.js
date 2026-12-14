@@ -40,6 +40,10 @@ function textSummary(review, file) {
   if (s.biggestLosses.length) lines.push(`Biggest losses: ${s.biggestLosses.map((r) => `#${r.n} ${plain(pairs(r.hole))} ${signed(r.net)} ${r.unit}`).join(', ')}`);
   if (s.showdownLosses.length) lines.push(`Lost at showdown: ${s.showdownLosses.map((r) => `#${r.n} ${plain(pairs(r.hole))} vs ${r.shown.map((o) => plain(pairs(o.cards))).join(' / ')}`).join(', ')}`);
   if (s.differs.length) lines.push(`Played differently from the advice: ${s.differs.length} hand(s)`);
+  const stale = review.hands.filter((r) => r.streets.some((x) => x.stale)).length;
+  if (stale) lines.push(`${stale} hand(s) have advice that was not updated for the bet you faced; it is not compared`);
+  const inferred = review.hands.filter((r) => r.streets.some((x) => x.inferred)).length;
+  if (inferred) lines.push(`${inferred} hand(s) have a call read from the chips that went in, not from chips seen in front of you`);
   if (s.incomplete) lines.push(`${s.incomplete} hand(s) have board cards that were never read (shown as ??)`);
   if (review.skipped) lines.push(`${review.skipped} line(s) in the log could not be read and were skipped`);
   if (review.chart) {
@@ -58,7 +62,7 @@ function resultHtml(r) {
 
 function handRow(r) {
   const tags = [r.incomplete && 'incomplete', r.differs && 'differs', r.net !== null && r.net < 0 && 'lost', r.showdown && 'showdown'].filter(Boolean);
-  const lines = r.streets.map((s) => `<div class="${s.differs ? 'diff' : ''}">${esc(s.street)}: you ${esc(s.did ? s.did.toLowerCase() : 'not seen')}${s.advised ? `, advice ${esc(s.headline || s.advised)}` : ''}</div>`).join('');
+  const lines = r.streets.map((s) => `<div class="${s.differs ? 'diff' : ''}">${esc(s.street)}: you ${esc(s.did ? s.did.toLowerCase() : 'not seen')}${s.inferred ? ' <span class="muted">(from the chips that went in)</span>' : ''}${s.advised ? `, advice ${esc(s.headline || s.advised)}` : ''}${s.stale ? ' <span class="muted">(advice not updated for the bet you faced, not compared)</span>' : ''}</div>`).join('');
   const bot = r.bot ? `<div class="${r.bot.differs ? 'diff' : ''}">bot (${esc(r.bot.spot)}): ${esc(r.bot.advice)}${r.bot.learned ? '' : ' <span class="muted">(base, not trained)</span>'}</div>` : '';
   const shown = r.shown.map((o) => `<div>Player ${esc(o.seat)} showed ${cardsHtml(pairs(o.cards))}</div>`).join('');
   const netCell = resultHtml(r) + (r.method && !r.estimated && !r.check ? `<div class="muted m">${esc(r.method)}</div>` : '');

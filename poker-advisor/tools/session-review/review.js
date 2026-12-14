@@ -102,8 +102,9 @@ function joinDeal(h, later) {
   h.joined = (h.joined || 0) + 1;
 }
 
+/** The kind of the hero's last action on a street ("BET, CALL" counts as the call). */
 const category = (action) => {
-  const a = String(action || '').toUpperCase();
+  const a = String(action || '').toUpperCase().split(',').pop().trim();
   if (a === 'FOLD') return 'fold';
   if (a === 'CHECK' || a === 'CALL') return 'passive';
   if (a === 'BET' || a === 'RAISE' || a === 'ALL-IN') return 'aggressive';
@@ -113,25 +114,74 @@ const category = (action) => {
 /** The blind the hero posted from their position (0 when not a blind or not known). */
 const blindOf = (pos) => ((pos === 'SB' || pos === 'SB/BTN') ? 0.5 : pos === 'BB' ? 1 : 0);
 
+/**
+ * The hero stayed in the hand after street `s`: a later street saw them fold, or no fold was seen and the board went on.
+ * A call that closes the betting is gathered into the pot at once, so its chips are often never seen in front of the hero.
+ */
+const stayed = (h, s) => h.allIn === null || h.allIn === undefined || h.allIn > s ?
+  (h.folded !== null && h.folded !== undefined ? h.folded > s : h.street > s) : false;
+
+/** The hero's chips on street `s`: the bet seen, or the bet they must have called to stay in. */
+function putOn(h, s) {
+  const st = h.streets[s];
+  const seen = st.bet || 0;
+  return stayed(h, s) && st.faced > seen ? st.faced : seen;
+}
+
+/** On the last street, a bet faced and no fold: a call when the stack dropped by exactly the chips this needs. */
+function calledLast(h, s) {
+  const st = h.streets[s];
+  if (s !== h.street || h.folded !== null || h.allIn === s || !(st.faced > (st.bet || 0))) return false;
+  if (h.startStack === null || h.startStack === undefined || h.lastStack === null || h.lastStack === undefined) return false;
+  let put = 0;
+  for (let k = 0; k < s; k++) put += putOn(h, k);
+  put += st.faced;
+  return Math.abs(h.startStack - h.lastStack - put) <= Math.max(0.25, 0.01 * h.startStack);
+}
+
 /** What the hero did on one street, from the chips seen in front of them; null when it cannot be told. */
 function heroAction(h, s) {
   const st = h.streets[s];
+  const out = (k) => k !== null && k !== undefined && k < s;
+  if (out(h.folded) || out(h.allIn)) return null; // nothing to do after folding or going all-in
   if (h.folded === s) return 'FOLD';
   if (h.allIn === s) return 'ALL-IN';
-  if (st.raised) return s > 0 && !st.faced ? 'BET' : 'RAISE';
+  if (st.raised) {
+    const own = s > 0 && !st.faced ? 'BET' : 'RAISE';
+    // Raised over after betting: the last decision on the street was the call (the advice kept is the one for it).
+    if (st.faced > (st.bet || 0) && (stayed(h, s) || calledLast(h, s))) return s > 0 ? 'BET, CALL' : 'RAISE, CALL';
+    return own;
+  }
   const base = s === 0 ? blindOf(h.position && h.position.name) : 0;
   if (st.bet > base) return 'CALL';
+  if (st.faced > (st.bet || 0) && (stayed(h, s) || calledLast(h, s))) return 'CALL'; // the call's chips went straight to the pot
   const moved = h.street > s || (h.folded === null && h.street === s && s === 3);
   if (moved && !st.faced) return 'CHECK';
   return null;
 }
 
+/** A call read from the hero staying in (or the stack), not from chips seen in front of them. */
+const inferredCall = (h, s) => heroAction(h, s) === 'CALL' && !(h.streets[s].bet > (s === 0 ? blindOf(h.position && h.position.name) : 0));
+
+/**
+ * Advice that cannot fit the bet the hero faced on that street: an open raise to less than the bet already in front of
+ * them, or a check while facing a bet. The advisor did not refresh it for the later decision, so it is not compared.
+ */
+function staleAdvice(st) {
+  const adv = st.advice;
+  if (!adv || !(st.faced > 0)) return false;
+  const a = String(adv.action || '').toUpperCase();
+  if (a === 'CHECK') return true;
+  const to = /raise to\s+([\d.]+)/i.exec(`${adv.best || ''} ${adv.headline || ''}`);
+  return a === 'RAISE' && !!to && +to[1] <= st.faced;
+}
+
 /** The next hand follows this one in the tracker's count; a hand dropped from the log (cards never read) breaks the chain. */
 const follows = (h, n) => !Number.isInteger(h.hand) || !Number.isInteger(n.hand) || n.hand === (h.handEnd ?? h.hand) + 1;
 
-/** Chips the hero put in over the hand's streets (blinds, calls, bets, raises), from the chips seen in front of them. */
+/** Chips the hero put in over the hand's streets (blinds, calls, bets, raises): the chips seen in front of them, or a call they must have made. */
 const investedOf = (h) => {
-  const bets = h.streets.slice(0, h.street + 1).map((s) => s.bet || 0);
+  const bets = h.streets.slice(0, h.street + 1).map((st, s) => (calledLast(h, s) ? st.faced : putOn(h, s)));
   bets[0] = Math.max(bets[0], h.position?.fromButton ? blindOf(h.position.name) : 0); // a blind folded before its chips were seen
   const sum = +bets.reduce((a, b) => a + b, 0).toFixed(2);
   return h.startStack === null || h.startStack === undefined ? sum : Math.min(h.startStack, sum);
@@ -199,8 +249,9 @@ function reviewHand(hands, i, log, chart = null) {
     const did = heroAction(h, s);
     const adv = h.streets[s].advice;
     if (!did && !adv) continue;
-    const differs = Boolean(did && adv && category(did) && category(adv.action) && category(did) !== category(adv.action));
-    streets.push({street: STREETS[s], did, advised: adv ? adv.action : null, headline: adv ? adv.headline : null, differs});
+    const stale = staleAdvice(h.streets[s]);
+    const differs = Boolean(!stale && did && adv && category(did) && category(adv.action) && category(did) !== category(adv.action));
+    streets.push({street: STREETS[s], did, inferred: inferredCall(h, s), advised: adv ? adv.action : null, headline: adv ? adv.headline : null, stale, differs});
   }
   const rows = oppHand(h, log);
   const hero = rows.find(p => p.k === 'hero');
@@ -508,4 +559,4 @@ function reviewSession(text, log, {chart = null} = {}) {
     chart: chart ? {label: chart.label || '', made: chart.made || '', players: chart.players} : null};
 }
 
-module.exports = {sameDeal, joinDeal, groupRows, cumulative, oppHand, summarizeOpponents, pair, hash, parseLog, reviewHand, reviewSession, summarize, heroAction, netOf, category, STREETS};
+module.exports = {sameDeal, joinDeal, groupRows, cumulative, oppHand, summarizeOpponents, pair, hash, parseLog, reviewHand, reviewSession, summarize, heroAction, staleAdvice, netOf, category, STREETS};
