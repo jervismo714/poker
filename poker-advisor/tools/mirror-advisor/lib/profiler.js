@@ -15,6 +15,21 @@ const streetOf = (boardCount) => STREETS[boardCount >= 5 ? 3 : boardCount >= 4 ?
 const emptySeat = (id, x, y, now) => ({id, x, y, nickname: null, sig: null, text: null, firstSeen: now, lastSeen: now, hands: 0, vpip: 0, pfr: 0,
   threeBetOpp: 0, threeBet: 0, cbetOpp: 0, cbet: 0, aggr: 0, calls: 0, shown: []});
 
+const FUZZY_MIN = 4; // a shorter popup name needs an exact match: two near-identical short names are common
+/** Name as compared: case, spaces and punctuation dropped, and the look-alikes O/0 and l/1/I folded (OCR confuses them). Letters of any script are kept. */
+const nameKey = (t) => String(t || '').toLowerCase().replace(/[^\p{L}\p{N}_]/gu, '').replace(/o/g, '0').replace(/[li]/g, '1');
+/** True when the text holds at least two letters (any script): a name, not OCR noise or a lone mark. */
+const plausibleName = (t) => /\p{L}.*\p{L}/su.test(String(t || ''));
+/** True when `a` and `b` differ by at most `max` single-character edits. */
+function editWithin(a, b, max) {
+  let row = Array.from({length: b.length + 1}, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    row = next;
+  }
+  return row[b.length] <= max;
+}
 const SEAT_FRESH_MS = 10 * 60 * 1000;
 
 class OpponentProfiler {
@@ -117,16 +132,25 @@ class OpponentProfiler {
     this.save();
   }
 
-  /** Lifetime figures the app's profile sheet shows for the player called `name`; true when exactly one recently seen seat has exactly that (normalised) name, else the reason it did not match. */
+  /** Lifetime figures the app's profile sheet shows for the player called `name`. True when exactly one recently seen seat has that name (exact, else one OCR slip away: see sameNameKey); otherwise the reason it did not match, and nothing is stored. */
   setPopup(name, figures) {
-    const key = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9_]/g, '');
-    const want = key(name);
+    const want = nameKey(name);
     const fresh = this.now() - SEAT_FRESH_MS; // seats left over from an earlier table do not count
-    const hits = want.length < 3 ? [] : this.seats.filter((s) => s.lastSeen >= fresh && [s.nickname, s.text].some((t) => key(t) === want));
+    const live = this.seats.filter((s) => s.lastSeen >= fresh);
+    const keys = (s) => [s.nickname, s.text].map(nameKey).filter(Boolean);
+    let hits = live.filter((s) => keys(s).includes(want));
+    if (!hits.length && want.length >= FUZZY_MIN) hits = live.filter((s) => keys(s).some((k) => k.length >= FUZZY_MIN && editWithin(k, want, want.length >= 8 ? 2 : 1)));
     if (hits.length !== 1) return want.length < 3 ? 'name too short' : hits.length ? 'ambiguous' : 'name not seen at a seat';
     hits[0].popup = {...figures, at: this.now()};
     this.save();
     return true;
+  }
+
+  /** Recently seen seats and how many of them have a name read as letters (the diagnostic's proof that names are being read at all). */
+  nameCount() {
+    const fresh = this.now() - SEAT_FRESH_MS;
+    const live = this.seats.filter((s) => s.lastSeen >= fresh);
+    return {seen: live.length, named: live.filter((s) => plausibleName(s.text)).length};
   }
 
   setNickname(x, y, name) {
@@ -341,4 +365,4 @@ function showdownSummary(shown) {
     hands: shown.slice(-5).map((s) => s.hand || s.cards), recent: shown.slice(-8).map(({hand, cards, line, pos, street}) => ({hand: hand || cards, line, pos, street}))} : null;
 }
 
-module.exports = {OpponentProfiler, SAME_SEAT, streetOf};
+module.exports = {OpponentProfiler, plausibleName, SAME_SEAT, streetOf};

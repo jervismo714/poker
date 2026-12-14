@@ -17,7 +17,7 @@ const panel = (w = 900, h = 1900) => {
   for (let i = 0; i < data.length; i += 4) { data[i] = 36; data[i + 1] = 39; data[i + 2] = 44; data[i + 3] = 255; }
   return {width: w, height: h, data};
 };
-const seat = (p, name) => { const s = p.seatAt(0.5, 0.2); s.text = name; s.lastSeen = p.now(); return s; };
+const seat = (p, name, y = 0.2) => { const s = p.seatAt(0.5, y); s.text = name; s.lastSeen = p.now(); return s; };
 
 test('parsePopup reads name and the four figures, and refuses anything incomplete', () => {
   assert.deepStrictEqual(parsePopup(SHEET), {name: 'Tester_one', hands: 496, vpip: 59.79, pfr: 30.1, win: 33.06});
@@ -141,9 +141,56 @@ test('an unparsed sheet is re-read while open; an unmatched name is retried and 
   a.sheetOcr.at = 0; a.watchSheet(panel()); await tick();
   assert.strictEqual(asked, 2);
   a.matchPopup();
-  assert.strictEqual(a.popupDiag.reason, 'waiting: name not seen at a seat');
+  assert.strictEqual(a.popupDiag.reason, 'waiting: name not seen at a seat (0 of 0 seats have a name)');
   const s = seat(profiler, 'Tester_one');
   a.matchPopup();
   assert.strictEqual(a.popupDiag.reason, 'matched a seat');
   assert.strictEqual(profiler.stats(s).vpip, 59.79);
+});
+
+test('a failed read after the title was confirmed keeps the table scan suspended until the sheet closes', async () => {
+  let n = 0;
+  const a = new Analyzer({}, {profiler: new OpponentProfiler(), ocrLines: async () => (++n === 1 ? SHEET : null)});
+  const tick = () => new Promise((r) => setImmediate(r));
+  a.watchSheet(panel()); await tick();
+  a.sheetOcr.done = false; a.sheetOcr.at = 0;
+  a.watchSheet(panel()); await tick();
+  assert.strictEqual(n, 2);
+  assert.ok(a.watchSheet(panel()));
+});
+
+test('tolerant popup match: one OCR slip still finds the single seat; ties and short names never do', () => {
+  const fig = {hands: 80, vpip: 30, pfr: 20, win: 10};
+  const p = new OpponentProfiler();
+  const s = seat(p, 'Tester_0ne'); // 0 read for o
+  assert.strictEqual(p.setPopup('tester_one', fig), true);
+  assert.strictEqual(p.stats(s).vpip, 30);
+  const q = new OpponentProfiler();
+  const a = seat(q, 'Alexander_k'), b = seat(q, 'Alexander_m', 0.6);
+  assert.strictEqual(q.setPopup('Alexander_x', fig), 'ambiguous');
+  assert.ok(!a.popup && !b.popup);
+  const r = new OpponentProfiler();
+  const t = seat(r, 'Tom');
+  assert.notStrictEqual(r.setPopup('Tim', fig), true); // 3 chars: exact only
+  assert.ok(!t.popup);
+  assert.strictEqual(r.nameCount().named, 1);
+});
+
+test('name OCR is retried until letters come back, and stops at its cap', async () => {
+  const profiler = new OpponentProfiler();
+  const s = seat(profiler, null);
+  profiler.setText = (id, sig, text) => { s.text = text; return true; }; // the fingerprint check is not under test
+  let asked = 0;
+  const a = new Analyzer({}, {profiler, ocr: async () => (++asked < 2 ? '?' : 'Tester_one')});
+  const tick = () => new Promise((r) => setImmediate(r));
+  const seen = [{x: s.x, y: s.y, name: {image: {}}}];
+  for (let i = 0; i < 8; i++) { a.readNames(seen); await tick(); for (const v of a.ocrAsked.values()) v.at = 0; }
+  assert.strictEqual(asked, 2); // second read gave letters: no more asks
+  assert.strictEqual(s.text, 'Tester_one');
+  const q = new OpponentProfiler();
+  const s2 = seat(q, null);
+  let n = 0;
+  const b = new Analyzer({}, {profiler: q, ocr: async () => { n++; return '?'; }});
+  for (let i = 0; i < 10; i++) { b.readNames([{x: s2.x, y: s2.y, name: {image: {}}}]); await tick(); for (const v of b.ocrAsked.values()) v.at = 0; }
+  assert.strictEqual(n, 4);
 });

@@ -16,11 +16,12 @@ const {readName} = require('./names.js');
 const {encodePng} = require('./pngenc.js');
 const {profileForSpot} = require('./villain.js');
 const {sheetOpen, parsePopup, isProfile} = require('./popup.js');
+const {plausibleName} = require('./profiler.js');
 const {botView} = require('./bot-panel.js');
 
 const WAITING = {status: 'waiting', message: 'Looking for the table…'};
 const REVEAL_TRIES = 30; // face-up reads tried per seat and hand (a pair of card faces that never reads is not retried for ever)
-const SHEET_TRIES = 3, SHEET_PARSE_TRIES = 40, SHEET_RETRY_MS = 1500, PENDING_MS = 60000; // profile-sheet OCR attempts per opening, spacing, and how long a read waits for its seat
+const SHEET_TRIES = 3, SHEET_PARSE_TRIES = 40, NAME_TRIES = 4, NAME_RETRY_MS = 3000, SHEET_RETRY_MS = 1500, PENDING_MS = 60000; // profile-sheet OCR attempts per opening, spacing, and how long a read waits for its seat
 const MIN_WIDTH = 850; // below this the scanner stops reading hole cards (SCANNER.md probes)
 const CHOICES = {position: POSITIONS, profile: PROFILES};
 
@@ -57,7 +58,7 @@ class Analyzer {
     this.profiler = profiler; // an OpponentProfiler, or null for no opponent tracking
     this.ocr = ocr;           // async (name picture) -> the name's letters or null; null = show the picture only
     this.onNames = onNames;   // called after OCR learned a name, so the overlay can be refreshed
-    this.ocrAsked = new Set(); // seat ids OCR was already asked about (once per player)
+    this.ocrAsked = new Map(); // seat id -> {n, at, busy}: name OCR is retried until letters come back, NAME_TRIES at most
     this.nameImages = new Map(); // seat id -> data URL of the name picture shown in the overlay
     this.settings = {iterations: 5000, position: 'BTN', profile: 'normal', ...settings};
     for (const key of Object.keys(CHOICES)) this.settings[key] = checkSetting(key, this.settings[key]);
@@ -106,8 +107,9 @@ class Analyzer {
     if (!st.done && !st.busy && st.tries < cap && Date.now() - st.at >= SHEET_RETRY_MS) {
       st.busy = true; st.tries++; st.at = Date.now();
       Promise.resolve(this.ocrLines(img)).then((lines) => {
-        st.confirmed = Boolean(lines && isProfile(lines));
-        if (!st.confirmed) return this.diag(lines ? 'no title' : 'OCR failed');
+        if (lines && isProfile(lines)) st.confirmed = true; // stays true until the sheet closes: one failed read must not let the scan read the covered table
+        else if (!st.confirmed) return this.diag(lines ? 'no title' : 'OCR failed');
+        else return undefined;
         if (lines.some((l) => /總金額/.test(l.text))) { st.done = true; return this.diag('own sheet skipped'); }
         const shown = parsePopup(lines);
         if (!shown) return this.diag('parse failed');
@@ -135,7 +137,7 @@ class Analyzer {
     if (Date.now() > p.until) { this.pendingPopup = null; return this.diag('gave up: name never matched', p.shown); }
     const miss = this.profiler.setPopup(p.shown.name, p.shown);
     if (miss === true) { this.pendingPopup = null; this.diag('matched a seat', p.shown); }
-    else this.diag(`waiting: ${miss}`, p.shown);
+    else { const {seen, named} = this.profiler.nameCount(); this.diag(`waiting: ${miss} (${named} of ${seen} seats have a name)`, p.shown); }
   }
 
   /** Reads one frame; returns the new summary when the advice changed, else null. */
@@ -225,17 +227,20 @@ class Analyzer {
     });
   }
 
-  /** Asks OCR for the letters of every newly seen player's name (once each, in the background). */
+  /** Asks OCR for the letters of every seat whose name has not read as a plausible name yet (NAME_TRIES tries, NAME_RETRY_MS apart, in the background). */
   readNames(seats) {
     if (!this.ocr) return;
     for (const s of seats) {
       const seat = s.name && this.profiler.find(s.x, s.y);
-      if (!seat || seat.text || this.ocrAsked.has(seat.id)) continue;
-      this.ocrAsked.add(seat.id);
+      if (!seat || plausibleName(seat.text)) continue;
+      const ask = this.ocrAsked.get(seat.id) || {n: 0, at: 0, busy: false};
+      if (ask.busy || ask.n >= NAME_TRIES || Date.now() - ask.at < NAME_RETRY_MS) continue;
+      Object.assign(ask, {n: ask.n + 1, at: Date.now(), busy: true});
+      this.ocrAsked.set(seat.id, ask);
       const {id, sig} = seat;
       Promise.resolve(this.ocr(s.name.image)).then((text) => {
         if (text && this.profiler.setText(id, sig, text) && this.onNames) this.onNames();
-      }).catch(() => {});
+      }).catch(() => {}).finally(() => { ask.busy = false; });
     }
   }
 
