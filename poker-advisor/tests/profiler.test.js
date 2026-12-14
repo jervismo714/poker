@@ -10,7 +10,8 @@ const {ActionTracker} = require('../src/actions.js');
 const {OpponentProfiler} = require('../tools/mirror-advisor/lib/profiler.js');
 const {ProfileStore} = require('../tools/mirror-advisor/lib/profile-store.js');
 const {villainProfile, profileForSpot} = require('../tools/mirror-advisor/lib/villain.js');
-const {readReveal} = require('../tools/mirror-advisor/lib/showdown.js');
+const {readReveal, revealBox} = require('../tools/mirror-advisor/lib/showdown.js');
+const {HandRecorder} = require('../tools/mirror-advisor/lib/recorder.js');
 const {Analyzer} = require('../tools/mirror-advisor/lib/analyzer.js');
 const C = require('../src/core.js');
 
@@ -188,7 +189,79 @@ test('showdown: two face-up cards above an opponent are read; the hero\'s own ca
   const frameWith = withReveal(TABLE, {x: Math.round(opp.plate.x0), y: Math.round(opp.plate.y0 - 0.1 * TABLE.height)});
   assert.strictEqual(readReveal(frameWith, opp, []), heroCards.join(''), 'cards read from above the plate');
   assert.strictEqual(readReveal(frameWith, opp, [heroCards[0]]), null, 'a card that is already on the table cannot be theirs');
-  assert.strictEqual(readReveal(TABLE, opp, []), null, 'no cards turned over: nothing read');
+  assert.strictEqual(readReveal(TABLE, opp, []), false, 'no cards turned over: nothing read, and not a failed try');
+  for (const cover of [0, 0.3, 0.5]) { // a hand part hidden by the avatar and flag still passes the cheap pre-check
+    const part = withReveal(TABLE, {x: Math.round(opp.plate.x0), y: Math.round(opp.plate.y0 - 0.1 * TABLE.height)});
+    const c = scan(TABLE).hole, h = Math.round(c[0].box.w * 1.4 * cover), x0 = Math.round(opp.plate.x0), y0 = Math.round(opp.plate.y0 - 0.1 * TABLE.height) + Math.round(c[0].box.w * 1.4) - h;
+    for (let y = y0; y < y0 + h; y++) for (let x = x0 + Math.round(c[0].box.w * 0.9); x < x0 + c[1].box.x - c[0].box.x + c[1].box.w; x++) part.data.set([20, 30, 40, 255], (y * part.width + x) * 4); // the lower part of the cards, away from their corners
+    const got = readReveal(part, opp, []);
+    if (cover === 0) assert.strictEqual(got, heroCards.join(''));
+    else assert.notStrictEqual(got, false, `cover ${cover}: face-up cards are never skipped by the pre-check`);
+  }
+});
+
+test('showdown: a dark sliver of avatar rim above a card does not hide its rank', () => {
+  const opp = Seats.readSeats(TABLE, scan(TABLE)).find((s) => !s.hero);
+  const at = {x: Math.round(opp.plate.x0), y: Math.round(opp.plate.y0 - 0.1 * TABLE.height)};
+  const frame = withReveal(TABLE, at);
+  const paint = (x0, x1, y0, y1, v) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) frame.data.set([v, v, v, 255], (y * frame.width + x) * 4); };
+  const lift = Math.round(scan(TABLE).hole[0].box.w * 0.05); // the card reader's crop starts this far above the card
+  paint(at.x + 28, at.x + 46, at.y - lift - 1, at.y, 170); // light rim, not ink and not card-white
+  paint(at.x + 33, at.x + 41, at.y - lift + 1, at.y - lift + 3, 60); // its dark core: a loose "glyph" inside the crop, above the card
+  assert.strictEqual(readReveal(frame, opp, []), scan(TABLE).hole.map((c) => c.rank + c.suit).join(''));
+});
+
+test('showdown: card backs, a folded or mucked seat and the coloured equity text never read as cards (real reader, no stub)', () => {
+  const opponents = (img) => Seats.readSeats(img, scan(img)).filter((s) => !s.hero);
+  const names = ['mirror-clubgg-8-opponent-names.png', 'mirror-clubgg-KsTc-2d5h5c-flop.png', 'table-5c2s-Qc7c4sKd.png', 'table-qd6c-3c5sAs3s.png'];
+  let backs = 0;
+  for (const f of names) {
+    const img = decodePng(path.join(__dirname, 'fixtures', f));
+    for (const s of opponents(img)) { backs += s.hasCards ? 1 : 0; assert.strictEqual(readReveal(img, s, []), false, `${f}: nothing face up: false, not a failed try`); }
+  }
+  assert.ok(backs > 0, 'the fixtures include seats still on card backs');
+  // The equity percent under a revealed hand (red and green digits on the dark plate) is not a card, even with a rim sliver beside it.
+  const opp = opponents(TABLE)[0], box = revealBox(TABLE, opp);
+  const text = new Uint8ClampedArray(TABLE.data);
+  const ink = [[255, 60, 60], [100, 255, 80]];
+  for (let k = 0; k < 6; k++) for (let y = box.y1 - 40; y < box.y1 - 12; y++) for (let x = box.x0 + 60 + k * 22; x < box.x0 + 74 + k * 22; x++) text.set([...ink[k % 2], 255], (y * TABLE.width + x) * 4);
+  assert.strictEqual(readReveal({...TABLE, data: text}, opp, []), false);
+  const rim = new Uint8ClampedArray(TABLE.data); // an avatar-rim sliver with no card under it is not a card either
+  for (let y = box.y0 + 20; y < box.y0 + 23; y++) for (let x = box.x0 + 60; x < box.x0 + 70; x++) rim.set([60, 60, 60, 255], (y * TABLE.width + x) * 4);
+  assert.strictEqual(readReveal({...TABLE, data: rim}, opp, []), false);
+});
+
+/** Real seats of the committed table frame, all-in; the first opponent is the one that will show. */
+function showdownTable() {
+  const seats = Seats.readSeats(TABLE, scan(TABLE));
+  const board = ['2c', '3c', '4d', '5h', '6s'].map((n) => ({rank: n[0], suit: n[1]}));
+  const actions = seats.map((s) => (s.hero ? null : {action: 'allin', certainty: 'read', amount: 5}));
+  const opp = seats.find((s) => !s.hero);
+  const frameWith = withReveal(TABLE, {x: Math.round(opp.plate.x0), y: Math.round(opp.plate.y0 - 0.1 * TABLE.height)});
+  return {seats, board, actions, opp, frameWith, cards: scan(TABLE).hole.map((c) => c.rank + c.suit).join('')};
+}
+
+test('analyzer: a card-back seat over 40 all-in frames spends no tries, so a late reveal is still read', () => {
+  const {seats, board, actions, opp, frameWith, cards} = showdownTable();
+  const p = new OpponentProfiler(), a = new Analyzer({}, {profiler: p});
+  for (let i = 0; i < 40; i++) a.track(TABLE, seats, actions, {hole: [], board});
+  assert.ok([...a.revealTries.n.values()].every((n) => n === 0), 'nothing read, nothing spent');
+  for (let i = 0; i < 2; i++) a.track(frameWith, seats, actions, {hole: [], board}); // the same reading twice confirms it
+  assert.strictEqual(p.cur.seats.get(p.find(opp.x, opp.y).id).shown, cards);
+});
+
+test('recorder: card backs over 40 all-in frames do not use up the tries of a player who shows late', (t) => {
+  const {seats, board, actions, opp, frameWith, cards} = showdownTable();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rec-'));
+  t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
+  let line;
+  const rec = new HandRecorder({write: (l) => { line = JSON.parse(l); }, dir, now: () => 10});
+  const feed = (img) => rec.frame({tracker: {hands: 1}, profiler: {find: () => null}, read: {seats: seats.map((s) => ({...s, hasCards: true})), actions, folded: false,
+    amounts: {hero: {value: 99, unit: 'BB'}}, cards: {hole: [{rank: 'A', suit: 's'}, {rank: 'K', suit: 'd'}], board}}}, img);
+  for (let i = 0; i < 40; i++) feed(TABLE);
+  for (let i = 0; i < 3; i++) feed(frameWith);
+  rec.flush(true);
+  assert.deepStrictEqual(line.shown.map((r) => r.cards), [cards]);
 });
 
 test('a reveal counts only when the same cards are read twice, and lands in the showdown notes', () => {

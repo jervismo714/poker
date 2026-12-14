@@ -18,9 +18,9 @@ const tmp = t => {
 };
 
 // Clockwise from the button: hero, SB, BB, CO (first to act).
-function record(frames, {button = 0, dir, complete = true, text = 'anonymous-test', reveal = 'QhQd'} = {}) {
+function record(frames, {button = 0, dir, complete = true, text = 'anonymous-test', reveal = 'QhQd', readReveal = (img, s) => (s.hasCards ? null : reveal)} = {}) {
   let result;
-  const rec = new HandRecorder({write: line => { result = JSON.parse(line); }, now: () => 10, dir, readReveal: () => reveal});
+  const rec = new HandRecorder({write: line => { result = JSON.parse(line); }, now: () => 10, dir, readReveal});
   for (const [bets, board = '', folded = []] of frames) {
     const seats = [[.5,.9], [.15,.45], [.5,.1], [.85,.45]].map(([x,y], i) => ({
       x, y, hero: !i, bet: bets[i], plate: {}, dealer: i === button,
@@ -132,6 +132,12 @@ test('showdown needs repeat confirmation, matching identity and non-conflicting 
   h.opp[2].named = false;
   h.shown[0] = {k: h.opp[2].k, cards: 'QhQd'};
   assert.equal(players(h)[2].shown, null);
+});
+
+test('face-up cards are read even while the seat still looks like it holds card backs', t => {
+  const full = [[0,0,0,0], '2c3c4d5h6s'];
+  const h = record([deal, full, full], {dir: tmp(t), readReveal: (img, s) => (s.x > 0.8 ? 'QhQd' : null)});
+  assert.equal(players(h)[2].cls, 'QQ');
 });
 
 test('old and partial logs review without inventing identities or counting fix lines as hands', () => {
