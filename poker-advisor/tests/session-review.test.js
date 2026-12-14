@@ -262,7 +262,8 @@ function assertInterrupted(lines) {
   assert.strictEqual(before.endChecked, undefined);
   assert.deepStrictEqual([before.startStack, before.endStack, before.endUncertain, after.startUncertain], [100, null, true, true]);
   const review = reviewSession(lines.join('\n'));
-  assert.deepStrictEqual(review.hands.map(h => [h.method, h.net]), [['needs-check', null], ['needs-check', null]]);
+  // The two parts may be one deal (same cards seconds apart) joined into one hand: either way nothing is settled.
+  assert.ok(review.hands.length >= 1 && review.hands.every(h => h.method === 'needs-check' && h.net === null));
   assert.deepStrictEqual([review.summary.counted, review.summary.net], [0, null]);
 }
 
@@ -613,4 +614,27 @@ test('a fold that faced nothing and put nothing in, with unusable stacks, is not
   const checked = hand({folded: 0, street: 3, endUncertain: true, position: {name: 'BB', fromButton: true}}); // checked down, then won
   const r = reviewSession(JSON.stringify(checked)).hands[0];
   assert.deepStrictEqual([r.net, r.method, r.check], [null, 'needs-check', true]);
+});
+
+test('a deal the recorder split in two is joined into one hand, and a new deal with other cards is not', () => {
+  const b = (s) => s.split(' ').map((card) => ({card}));
+  const first = hand({hole: {card: 'Jc5c', n: 10, of: 10}, t0: 0, t1: 5000, street: 0, startStack: 179.6, lastStack: 177.1, inv: 2.5,
+    position: {name: 'BB', fromButton: true}});
+  const rest = hand({hole: {card: 'Jc5c', n: 23, of: 23}, t0: 7000, t1: 18000, street: 2, board: b('2d 8s 3s Tc'), boardSeen: 4,
+    startStack: null, lastStack: 177.1, fromDeal: false, folded: 2, position: null,
+    streets: [0, 1, 2, 3].map((i) => ({bet: 0, raised: false, faced: i === 2 ? 3 : 0, advice: null}))});
+  const next = hand({hole: {card: '9h9d', n: 5, of: 5}, t0: 20000, t1: 30000, startStack: 177.1});
+  const {hands} = parseLog([first, rest, next].map((h) => JSON.stringify(h)).join('\n'));
+  assert.strictEqual(hands.length, 2);
+  assert.deepStrictEqual([hands[0].street, hands[0].folded, hands[0].board.filter(Boolean).length, hands[0].joined], [2, 2, 4, 1]);
+  const out = reviewSession([first, rest, next].map((h) => JSON.stringify(h)).join('\n'));
+  assert.strictEqual(out.joined, 1);
+  assert.strictEqual(out.hands[0].net, -2.5);
+  assert.strictEqual(out.hands[0].position, 'BB');
+  assert.match(textSummary(out), /1 part\(s\) of hands the recorder split in two were joined/);
+  // the same cards much later, or a board read differently, stay separate hands
+  const later = {...rest, uid: 'x1', t0: 5000 + 91 * 1000, t1: 5000 + 100 * 1000};
+  const otherBoard = {...rest, uid: 'x2', board: b('As Ks Qs')};
+  assert.strictEqual(parseLog([first, later].map((h) => JSON.stringify(h)).join('\n')).hands.length, 2);
+  assert.strictEqual(parseLog([{...first, board: b('2d 8c 3s'), street: 1}, otherBoard].map((h) => JSON.stringify(h)).join('\n')).hands.length, 2);
 });

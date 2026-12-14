@@ -42,6 +42,7 @@ function textSummary(review, file) {
   if (s.differs.length) lines.push(`Played differently from the advice: ${s.differs.length} hand(s)`);
   if (s.incomplete) lines.push(`${s.incomplete} hand(s) have board cards that were never read (shown as ??)`);
   if (review.skipped) lines.push(`${review.skipped} line(s) in the log could not be read and were skipped`);
+  if (review.joined) lines.push(`${review.joined} part(s) of hands the recorder split in two were joined to their hand`);
   return lines.join('\n');
 }
 

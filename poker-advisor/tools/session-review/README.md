@@ -22,6 +22,7 @@ It prints a short summary in the terminal and writes `session-....html` next to 
 ## What it cannot tell (shown as such, never guessed)
 
 - A board card the reader never read shows as `??` and the hand is marked incomplete.
+- A deal the recorder split in two (a capture break mid-hand) shows as one hand: a later record with the same two hole cards, within 90 seconds, a higher tracker count, no board card read differently, and either not started from a deal or sharing a board card, adds its streets, board cards and final stack to the first part. The terminal summary counts the parts joined. Opponents' actions after the split are not joined.
 - The result is your next hand's starting stack minus this hand's. It is left out (n/a) when your stack was not read, when the stack jumps by more than the pot (a rebuy or top-up), or across a pause of more than 5 minutes. The last hand uses the last stack seen in it (marked `*`).
 - What you did is worked out from the chips seen in front of you, so a quick call can be missed ("not seen").
 - On a chips table without the overlay's "1 BB =" setting, results are in chips and bb/100 is not shown.
