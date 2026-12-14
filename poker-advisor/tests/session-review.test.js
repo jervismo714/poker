@@ -589,12 +589,15 @@ test('the rendered observed row carries this player\'s own counts, hands and sam
 });
 
 test('a fold is minus the chips put in even when the stack reads are unusable; reached is where the hero stopped', () => {
-  const folded = hand({folded: 0, inv: 3, street: 3, boardSeen: 5, board: ['2d', '9h', '5c', 'Ts', '3s'].map(card => ({card})), startUncertain: true, endUncertain: true});
+  const faced = [0, 1, 2, 3].map(i => ({bet: i ? 0 : 3, raised: false, faced: i ? 0 : 9, advice: null}));
+  const folded = hand({folded: 0, streets: faced, street: 3, boardSeen: 5, board: ['2d', '9h', '5c', 'Ts', '3s'].map(card => ({card})), startUncertain: true, endUncertain: true});
   const r = reviewSession(JSON.stringify(folded)).hands[0];
   assert.deepStrictEqual([r.net, r.method, r.reached], [-3, 'action-based', 'preflop']);
-  const blind = hand({folded: 0, position: {name: 'BB', fromButton: true}, endUncertain: true});
-  assert.strictEqual(reviewSession(JSON.stringify(blind)).hands[0].net, -1, 'a blind folded before its chips were seen');
-  const unknown = hand({folded: 0, position: null, endUncertain: true});
+  const streets = [0, 1, 2, 3].map(i => ({bet: 0, raised: false, faced: i ? 0 : 3, advice: null}));
+  const blind = hand({folded: 0, streets, position: {name: 'BB', fromButton: true}, endUncertain: true});
+  const b = reviewSession(JSON.stringify(blind)).hands[0];
+  assert.deepStrictEqual([b.net, b.estimated], [-1, true], 'a blind folded before its chips were seen is flagged: antes and straddles unknown');
+  const unknown = hand({folded: 0, streets, position: null, endUncertain: true});
   assert.strictEqual(reviewSession(JSON.stringify(unknown)).hands[0].net, null, 'no chips seen and no position: not guessed');
 });
 
@@ -604,4 +607,10 @@ test('a fold with chips in front on a later street was not a fold, and a legacy 
   const out = reviewSession([played, ghost].map(h => JSON.stringify(h)).join('\n'));
   assert.strictEqual(out.hands.length, 1);
   assert.strictEqual(out.hands[0].folded, null);
+});
+
+test('a fold that faced nothing and put nothing in, with unusable stacks, is not booked as a loss', () => {
+  const checked = hand({folded: 0, street: 3, endUncertain: true, position: {name: 'BB', fromButton: true}}); // checked down, then won
+  const r = reviewSession(JSON.stringify(checked)).hands[0];
+  assert.deepStrictEqual([r.net, r.method, r.check], [null, 'needs-check', true]);
 });

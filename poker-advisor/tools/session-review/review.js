@@ -110,7 +110,11 @@ function netOf(hands, i) {
     const invested = investedOf(h);
     const grew = has(h.endStack) && has(h.startStack) && h.endStack - h.startStack > -invested + 0.01; // a "fold" that won chips was misread
     if (!invested && !h.position?.fromButton) return {net: null, why: 'folded without chips seen and position unknown', method: null};
-    if (!grew) return {net: invested ? -invested : 0, estimated: false, why: 'folded: minus the chips put in', method: 'action-based'};
+    // A real fold faced a bet or had chips in front; a "fold" that did neither may be a hand checked down and won.
+    const fs = h.streets[h.folded], real = fs.faced > 0 || fs.bet > 0;
+    // Chips never seen in front (inferred blind, or none): antes and straddles may be missing, so the figure is flagged estimated.
+    const seen = h.streets.slice(0, h.street + 1).some((x) => x.bet > 0);
+    if (!grew && real) return {net: invested ? -invested : 0, estimated: !seen, why: seen ? 'folded: minus the chips put in' : 'folded: the blind, no chips seen (antes or straddles not counted)', method: 'action-based'};
   }
   if (h.startUncertain || h.endUncertain || conflict || skippedDeal)
     return {net: null, why: 'stack at the deal did not settle consistently', method: 'needs-check', check: true};
