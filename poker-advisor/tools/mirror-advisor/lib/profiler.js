@@ -267,7 +267,7 @@ class OpponentProfiler {
   /** Percent stats for one remembered seat; `reliable` once it has `minHands` hands. */
   stats(seat) {
     // the sheet's lifetime figures lapse with the seat memory, and never outrank a local count that has outgrown them
-    const pop = seat.popup && this.now() - seat.popup.at < this.ttlMs && seat.hands <= seat.popup.hands ? seat.popup : null;
+    const pop = seat.popup && this.now() - seat.popup.at < this.ttlMs && seat.hands <= seat.popup.hands && seat.popup.hands >= this.minHands ? seat.popup : null; // a 3-hand popup is as thin as a local sample: low confidence
     const pct = (n, d) => (d ? Math.round((100 * n) / d) : null);
     return {
       id: seat.id, nickname: seat.nickname, name: seat.nickname || seat.text || null, text: seat.text, named: Boolean(seat.sig), hands: seat.hands, reliable: seat.hands >= this.minHands || Boolean(seat.override) || Boolean(pop), app: Boolean(pop),
