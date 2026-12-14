@@ -20,7 +20,7 @@ const {botView} = require('./bot-panel.js');
 
 const WAITING = {status: 'waiting', message: 'Looking for the table…'};
 const REVEAL_TRIES = 30; // face-up reads tried per seat and hand (a pair of card faces that never reads is not retried for ever)
-const SHEET_TRIES = 3, SHEET_RETRY_MS = 1500, PENDING_MS = 60000; // profile-sheet OCR attempts per opening, spacing, and how long a read waits for its seat
+const SHEET_TRIES = 3, SHEET_PARSE_TRIES = 40, SHEET_RETRY_MS = 1500, PENDING_MS = 60000; // profile-sheet OCR attempts per opening, spacing, and how long a read waits for its seat
 const MIN_WIDTH = 850; // below this the scanner stops reading hole cards (SCANNER.md probes)
 const CHOICES = {position: POSITIONS, profile: PROFILES};
 
@@ -50,7 +50,7 @@ class Analyzer {
   /** `settings`: {position, profile, players, iterations}; position and profile can change live via `configure`. */
   constructor(settings = {}, {profiler = null, ocr = null, ocrLines = null, onNames = null, bot = null} = {}) {
     this.ocrLines = ocrLines; // async (frame) -> [{text, x, y}] or null: reads the app's player-profile sheet
-    this.sheetOcr = {busy: false, tries: 0, at: 0, confirmed: false}; // reading state of the profile sheet, reset when it closes
+    this.sheetOcr = {busy: false, tries: 0, at: 0, confirmed: false, done: false}; // reading state of the profile sheet, reset when it closes
     this.revealTries = {hand: null, n: new Map()}; // showdown reads spent per seat in this hand
     this.pendingPopup = null; // {shown, until}: figures read from the sheet, waiting for their seat's name
     this.bot = bot;           // {blueprint, abstraction, ...} from lib/bot.js, or null: no trained-bot side panel
@@ -100,25 +100,42 @@ class Analyzer {
    */
   watchSheet(img) {
     const open = sheetOpen(img);
-    if (!open) { this.sheetOcr = {busy: false, tries: 0, at: 0, confirmed: false}; return false; }
+    if (!open) { this.sheetOcr = {busy: false, tries: 0, at: 0, confirmed: false, done: false}; return false; }
     const st = this.sheetOcr;
-    if (!st.confirmed && !st.busy && st.tries < SHEET_TRIES && Date.now() - st.at >= SHEET_RETRY_MS) {
+    const cap = st.confirmed ? SHEET_PARSE_TRIES : SHEET_TRIES; // a confirmed title with unreadable figures is retried for the whole opening
+    if (!st.done && !st.busy && st.tries < cap && Date.now() - st.at >= SHEET_RETRY_MS) {
       st.busy = true; st.tries++; st.at = Date.now();
       Promise.resolve(this.ocrLines(img)).then((lines) => {
         st.confirmed = Boolean(lines && isProfile(lines));
-        const shown = st.confirmed && parsePopup(lines);
-        if (shown) this.pendingPopup = {shown, until: Date.now() + PENDING_MS};
-      }).catch(() => {}).finally(() => { st.busy = false; });
+        if (!st.confirmed) return this.diag(lines ? 'no title' : 'OCR failed');
+        if (lines.some((l) => /總金額/.test(l.text))) { st.done = true; return this.diag('own sheet skipped'); }
+        const shown = parsePopup(lines);
+        if (!shown) return this.diag('parse failed');
+        st.done = true;
+        this.pendingPopup = {shown, until: Date.now() + PENDING_MS};
+        this.diag('read', shown);
+      }).catch(() => this.diag('OCR failed')).finally(() => { st.busy = false; });
     }
     return st.confirmed;
   }
 
-  /** Keeps trying to give a read sheet to its seat (the seat's name may be read a moment later). */
+  /** Last popup read, for the Advisor UI's one-line diagnostic: what was read and why it did or did not reach a seat. */
+  diag(reason, shown = this.popupDiag && this.popupDiag.shown) {
+    const d = this.popupDiag;
+    if (d && d.reason === reason && d.shown === shown) return;
+    this.popupDiag = {at: Date.now(), reason, shown: shown || null};
+    if (this.onNames) this.onNames();
+  }
+
+  /** Keeps trying to give a read sheet to its seat; the wait restarts while the sheet is open (the table scan, which reads names, is off then) and runs on after it closes. */
   matchPopup() {
     const p = this.pendingPopup;
     if (!p) return;
-    if (Date.now() > p.until) { this.pendingPopup = null; return; }
-    if (this.profiler.setPopup(p.shown.name, p.shown)) { this.pendingPopup = null; if (this.onNames) this.onNames(); }
+    if (this.sheetOcr.confirmed) p.until = Date.now() + PENDING_MS;
+    if (Date.now() > p.until) { this.pendingPopup = null; return this.diag('gave up: name never matched', p.shown); }
+    const miss = this.profiler.setPopup(p.shown.name, p.shown);
+    if (miss === true) { this.pendingPopup = null; this.diag('matched a seat', p.shown); }
+    else this.diag(`waiting: ${miss}`, p.shown);
   }
 
   /** Reads one frame; returns the new summary when the advice changed, else null. */

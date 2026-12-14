@@ -57,25 +57,25 @@ test('popup figures fill the matching seat; typed edits still win; unknown or am
   assert.deepStrictEqual([p.stats(s).vpip, p.stats(s).pfr, p.stats(s).reliable, p.stats(s).edited], [59.79, 30.1, true, false]);
   p.setOverride(0.5, 0.2, {vpip: 20});
   assert.deepStrictEqual([p.stats(s).vpip, p.stats(s).pfr], [20, 30.1]);
-  assert.ok(!p.setPopup('Someone_else', {vpip: 1, pfr: 1}));
+  assert.notStrictEqual(p.setPopup('Someone_else', {vpip: 1, pfr: 1}), true);
   const twin = p.seatAt(0.8, 0.8); twin.text = 'Tester_one';
-  assert.ok(!p.setPopup('Tester_one', {vpip: 5, pfr: 5}));
+  assert.notStrictEqual(p.setPopup('Tester_one', {vpip: 5, pfr: 5}), true);
 });
 
-test('a 3-hand popup (50%/50%/66.66%) is low confidence: not reliable, not app-sourced', () => {
+test('a 3-hand popup (50%/50%/66.66%) is shown but low confidence: app-sourced, not reliable', () => {
   const p = new OpponentProfiler();
   const s = seat(p, 'Tester_one');
   assert.ok(p.setPopup('Tester_one', {hands: 3, vpip: 50, pfr: 50, win: 66.66}));
-  assert.deepStrictEqual([p.stats(s).reliable, p.stats(s).app], [false, false]);
+  assert.deepStrictEqual([p.stats(s).reliable, p.stats(s).app, p.stats(s).vpip], [false, true, 50]);
 });
 
 test('a short seat name never matches a longer popup name; seats from earlier tables are ignored', () => {
   let t = 1e9;
   const p = new OpponentProfiler({now: () => t});
   seat(p, 'Tim');
-  assert.ok(!p.setPopup('Timothy', {vpip: 5, pfr: 5, hands: 9}));
+  assert.notStrictEqual(p.setPopup('Timothy', {vpip: 5, pfr: 5, hands: 9}), true);
   t += 11 * 60 * 1000;
-  assert.ok(!p.setPopup('Tim', {vpip: 5, pfr: 5, hands: 9}));
+  assert.notStrictEqual(p.setPopup('Tim', {vpip: 5, pfr: 5, hands: 9}), true);
 });
 
 test('popup figures lapse with time and when local hands outgrow them', () => {
@@ -128,5 +128,22 @@ test('analyzer: another grey dialog neither suspends the scan nor re-runs OCR in
   b.matchPopup();
   const s = seat(profiler, 'Tester_one');
   b.matchPopup();
+  assert.strictEqual(profiler.stats(s).vpip, 59.79);
+});
+
+test('an unparsed sheet is re-read while open; an unmatched name is retried and reported until it is seen', async () => {
+  const profiler = new OpponentProfiler();
+  let asked = 0;
+  const a = new Analyzer({}, {profiler, ocrLines: async () => (++asked < 2 ? [L('當前牌桌狀態', 0.5, 0.6)] : SHEET)});
+  const tick = () => new Promise((r) => setImmediate(r));
+  a.watchSheet(panel()); await tick();
+  assert.strictEqual(a.popupDiag.reason, 'parse failed');
+  a.sheetOcr.at = 0; a.watchSheet(panel()); await tick();
+  assert.strictEqual(asked, 2);
+  a.matchPopup();
+  assert.strictEqual(a.popupDiag.reason, 'waiting: name not seen at a seat');
+  const s = seat(profiler, 'Tester_one');
+  a.matchPopup();
+  assert.strictEqual(a.popupDiag.reason, 'matched a seat');
   assert.strictEqual(profiler.stats(s).vpip, 59.79);
 });

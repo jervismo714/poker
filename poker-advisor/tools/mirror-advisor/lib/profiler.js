@@ -117,13 +117,13 @@ class OpponentProfiler {
     this.save();
   }
 
-  /** Lifetime figures the app's profile sheet shows for the player called `name`; true when exactly one recently seen seat has exactly that (normalised) name. */
+  /** Lifetime figures the app's profile sheet shows for the player called `name`; true when exactly one recently seen seat has exactly that (normalised) name, else the reason it did not match. */
   setPopup(name, figures) {
     const key = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9_]/g, '');
     const want = key(name);
     const fresh = this.now() - SEAT_FRESH_MS; // seats left over from an earlier table do not count
     const hits = want.length < 3 ? [] : this.seats.filter((s) => s.lastSeen >= fresh && [s.nickname, s.text].some((t) => key(t) === want));
-    if (hits.length !== 1) return false;
+    if (hits.length !== 1) return want.length < 3 ? 'name too short' : hits.length ? 'ambiguous' : 'name not seen at a seat';
     hits[0].popup = {...figures, at: this.now()};
     this.save();
     return true;
@@ -269,10 +269,11 @@ class OpponentProfiler {
   /** Percent stats for one remembered seat; `reliable` once it has `minHands` hands. */
   stats(seat) {
     // the sheet's lifetime figures lapse with the seat memory, and never outrank a local count that has outgrown them
-    const pop = seat.popup && this.now() - seat.popup.at < this.ttlMs && seat.hands <= seat.popup.hands && seat.popup.hands >= this.minHands ? seat.popup : null; // a 3-hand popup is as thin as a local sample: low confidence
+    const pop = seat.popup && this.now() - seat.popup.at < this.ttlMs && seat.hands <= seat.popup.hands ? seat.popup : null;
+    const sure = Boolean(pop) && pop.hands >= this.minHands; // a 3-hand popup is shown, but as thin as a local sample: not reliable
     const pct = (n, d) => (d ? Math.round((100 * n) / d) : null);
     return {
-      id: seat.id, nickname: seat.nickname, name: seat.nickname || seat.text || null, text: seat.text, named: Boolean(seat.sig), hands: seat.hands, reliable: seat.hands >= this.minHands || Boolean(seat.override) || Boolean(pop), app: Boolean(pop),
+      id: seat.id, nickname: seat.nickname, name: seat.nickname || seat.text || null, text: seat.text, named: Boolean(seat.sig), hands: seat.hands, reliable: seat.hands >= this.minHands || Boolean(seat.override) || sure, app: Boolean(pop),
       vpip: seat.override?.vpip ?? pop?.vpip ?? pct(seat.vpip, seat.hands), pfr: seat.override?.pfr ?? pop?.pfr ?? pct(seat.pfr, seat.hands), edited: Boolean(seat.override), threeBet: pct(seat.threeBet, seat.threeBetOpp),
       cbet: pct(seat.cbet, seat.cbetOpp), af: seat.calls ? +(seat.aggr / seat.calls).toFixed(1) : seat.aggr ? null : 0,
       raw: {vpip: seat.vpip, pfr: seat.pfr, threeBet: seat.threeBet, threeBetOpp: seat.threeBetOpp, aggr: seat.aggr, calls: seat.calls},

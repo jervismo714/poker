@@ -214,6 +214,7 @@
 <div id="opps" data-views="opps"></div>
 <small id="assume" data-views="opps"></small>
 <h3 class="sect" data-views="opps">Counted habits at this table</h3>
+<p id="popupDiag" class="dim" data-views="opps"></p>
 <div id="profiling" data-views="opps"></div>
 <ul id="problems" data-views="live"></ul>
 <div id="frozen" data-views="live"></div>
@@ -358,8 +359,9 @@ $('banner').onclick = (e) => {
   if (e.target.closest('#bannerToggle')) { bannerOpen = !bannerOpen; applyBanner(); }
 };
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bannerOpen) { bannerOpen = false; applyBanner(); const t = $('bannerToggle'); if (t) t.focus(); } });
-function render({state: s, settings, frameAt: f, now}) {
+function render({state: s, settings, frameAt: f, now, popup}) {
   frameAt = f; skew = now ? Date.now() - now : 0;
+  $('popupDiag').textContent = popup ? `Profile popup read ${new Date(popup.at - skew).toLocaleTimeString()}: ${popup.shown ? `${popup.shown.name} \u00b7 ${popup.shown.hands} hands, VPIP ${popup.shown.vpip}, PFR ${popup.shown.pfr} \u00b7 ` : ''}${popup.reason}` : 'Profile popup: none read yet';
   renderBanner(s);
   $('problems').innerHTML = (s.problems || []).map((p) => `<li>${text(p)}</li>`).join('');
   $('sbPos').textContent = 'Seat: ' + (s.status === 'ready' && s.position && s.position.fromButton ? s.position.name : settings.position || 'BTN');
