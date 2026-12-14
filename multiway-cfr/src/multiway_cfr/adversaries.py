@@ -65,9 +65,10 @@ class Attacker:
         _, off = self.nodes.locate(group, bucket, n)
         regret, strat_sum = self.nodes.regret, self.nodes.strat
         positive = [max(r, 0.0) for r in regret[off:off + n]]
-        pref = self.preference
-        if pref is not None and n > 1 and actions[0] == FOLD and pref.applies(state.history):
-            positive[1] *= pref.degree  # Preference-CFR: calling gets more weight than its regret alone gives
+        if self.preference is not None and n > 1:
+            favoured = self._favour(state, actions)
+            if favoured is not None:  # Preference-CFR: that action gets more weight than its regret alone gives
+                positive[favoured[0]] *= favoured[1]
         total = sum(positive)
         strategy = [r / total for r in positive] if total > 0.0 else [1.0 / n] * n
         children = [state.apply(a) for a in actions]
@@ -85,6 +86,13 @@ class Attacker:
         for i, u in utils.items():
             regret[off + i] = max(regret[off + i] + u - value, 0.0)
         return value
+
+    def _favour(self, state: State, actions: list[str]) -> tuple[int, float] | None:
+        """``(action index, weight)`` the preference favours here, or ``None``: calling a postflop bet it covers."""
+        pref = self.preference
+        if actions[0] == FOLD and pref.applies(state.history):
+            return 1, pref.degree
+        return None
 
     def strategy(self) -> dict[str, list[float]]:
         """Greedy play: the action with the largest regret at each infoset (uniform where none is positive).

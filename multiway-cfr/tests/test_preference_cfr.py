@@ -54,3 +54,37 @@ def test_training_with_a_preference_still_runs_and_resumes(tmp_path):
     again = Exploiter(DEFAULT_CONFIG, calling_station, calling_station, 0, 0.0, seed=2)
     again.load(path)
     assert again.iteration == 100 and again.preference is None
+
+
+def test_tag_preflop_slack_plays_the_tags_action_unless_another_leads_by_more():
+    me = Exploiter(DEFAULT_CONFIG, calling_station, calling_station, 0, 0.0)
+    close = _row(me, [0.0, 300.0, 0.0, 0.0], 100, "ff")      # limping leads folding by 3 chips per visit
+    far = _row(me, [0.0, 90_000.0, 0.0, 0.0], 100, "fff")   # by 900 chips (9 bb) per visit
+    me.tag_rows = {close: 0, far: 0}                          # the TAG folds both
+    me.preference = Preference(tag_slack=1.0)                 # up to 1 bb per visit
+    play = me.strategy()
+    assert play[close] == [1.0, 0.0, 0.0, 0.0]
+    assert play[far] == [0.0, 1.0, 0.0, 0.0]
+    me.preference = Preference(tag_degree=400.0)              # weighs the fold's regret up: 0 stays 0
+    assert me.strategy()[close] == [0.0, 1.0, 0.0, 0.0]
+
+
+def test_training_with_the_tag_preference_remembers_the_tags_actions_and_resumes(tmp_path):
+    me = Exploiter(DEFAULT_CONFIG, calling_station, calling_station, 0, 0.0, seed=2)
+    me.preference = Preference(tag_degree=2.0, tag_slack=0.5)
+    me.train(60)
+    assert me.tag_rows and all(key.count("/") == 0 for key in me.tag_rows)  # preflop rows only
+    path = tmp_path / "seat0.pkl"
+    me.save(path)
+    again = Exploiter(DEFAULT_CONFIG, calling_station, calling_station, 0, 0.0, seed=2)
+    again.load(path)
+    assert again.tag_rows == me.tag_rows
+
+
+def test_tag_preference_is_a_run_setting_only_when_on():
+    call_only = exploit._preference_setting(Preference(3.0, 0.1, "h"))
+    assert call_only == {"degree": 3.0, "slack": 0.1, "sizes": "h"}
+    both = exploit._preference_setting(Preference(3.0, 0.1, "h", 2.0, 1.0))
+    assert both["tag_degree"] == 2.0 and both["tag_slack"] == 1.0
+    args = argparse.Namespace(prefer_tag_preflop=2.0, tag_preflop_slack=1.0)
+    assert exploit.preference_of(args) == Preference(1.0, 0.0, "h", 2.0, 1.0)
