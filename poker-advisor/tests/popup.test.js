@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const path = require('path');
 const {decodePng} = require('./png.js');
-const {sheetOpen, parsePopup} = require('../tools/mirror-advisor/lib/popup.js');
+const {sheetOpen, parsePopup, isProfile} = require('../tools/mirror-advisor/lib/popup.js');
 const {OpponentProfiler} = require('../tools/mirror-advisor/lib/profiler.js');
 const {villainProfile} = require('../tools/mirror-advisor/lib/villain.js');
 const {Analyzer} = require('../tools/mirror-advisor/lib/analyzer.js');
@@ -20,10 +20,31 @@ const panel = (w = 900, h = 1900) => {
 const seat = (p, name) => { const s = p.seatAt(0.5, 0.2); s.text = name; s.lastSeen = p.now(); return s; };
 
 test('parsePopup reads name and the four figures, and refuses anything incomplete', () => {
-  assert.deepStrictEqual(parsePopup(SHEET), {name: 'Tester_one', hands: 496, vpip: 59.79, pfr: 30.1, win: 33.06});
+  assert.deepStrictEqual(parsePopup(SHEET), {name: 'Tester_one', hands: 496, vpip: 59.79, pfr: 30.1, win: 33.06, cbet: null, threeBet: null, wt: null, wsd: null, table: null});
   assert.strictEqual(parsePopup(SHEET.filter((l) => l.text !== '30.1%')), null);
   assert.strictEqual(parsePopup(SHEET.filter((l) => l.text !== 'PFR')), null);
   assert.strictEqual(parsePopup(SHEET.map((l) => (l.text === '59.79%' ? L('159.79%', l.x, l.y) : l))), null);
+});
+
+// The app's two-section sheet (made-up player): 總金額 on top, 當前牌桌狀態 below, each with a second row of C-Bet / 3-bet / WT / WSD.
+const section = (head, y0, [h, v, p, w, c, t, wt, wsd]) => [L(head, 0.04, y0), L('牌局', 0.18, y0 - 0.06), L('VPIP', 0.40, y0 - 0.06), L('PFR', 0.60, y0 - 0.06), L('贏', 0.82, y0 - 0.06),
+  L(h, 0.18, y0 - 0.09), L(v, 0.40, y0 - 0.09), L(p, 0.60, y0 - 0.09), L(w, 0.82, y0 - 0.09),
+  L('C-Bet', 0.18, y0 - 0.12), L('3個下注', 0.40, y0 - 0.12), L('WT', 0.60, y0 - 0.12), L('WSD', 0.82, y0 - 0.12),
+  L(c, 0.18, y0 - 0.15), L(t, 0.40, y0 - 0.15), L(wt, 0.60, y0 - 0.15), L(wsd, 0.82, y0 - 0.15)];
+const TWO = [L('Tester_two', 0.25, 0.7), ...section('總金額', 0.6, ['300', '31.5%', '20.25%', '17%', '14%', '2.5%', '16%', '38%']),
+  ...section('當前牌桌狀態', 0.3, ['90', '30%', '21%', '19.5%', '20%', '3.5%', '14%', '50%'])];
+
+test('parsePopup reads both sections: lifetime figures are the main ones, the current table is kept as secondary', () => {
+  const p = parsePopup(TWO);
+  assert.deepStrictEqual([p.name, p.hands, p.vpip, p.pfr, p.win, p.cbet, p.threeBet, p.wt, p.wsd], ['Tester_two', 300, 31.5, 20.25, 17, 14, 2.5, 16, 38]);
+  assert.deepStrictEqual(p.table, {hands: 90, vpip: 30, pfr: 21, win: 19.5, cbet: 20, threeBet: 3.5, wt: 14, wsd: 50});
+  assert.ok(isProfile(TWO.filter((l) => l.text !== '當前牌桌狀態')));
+  const onlyTotal = parsePopup(TWO.filter((l) => l.y > 0.4));
+  assert.deepStrictEqual([onlyTotal.hands, onlyTotal.table], [300, null]);
+  const onlyTable = parsePopup(TWO.filter((l) => l.y < 0.5 && l.text !== 'Tester_two').concat(L('Tester_two', 0.25, 0.4)));
+  assert.deepStrictEqual([onlyTable.hands, onlyTable.vpip], [90, 30]);
+  const broken = parsePopup(TWO.map((l) => (l.text === '31.5%' ? L('931.5%', l.x, l.y) : l)));
+  assert.deepStrictEqual([broken.hands, broken.vpip, broken.table], [90, 30, null]); // the damaged section is dropped, never guessed
 });
 
 test('parsePopup: PFR above VPIP, thousands separator, comma decimals, OCR letter-for-digit', () => {
@@ -38,6 +59,9 @@ test('parsePopup: PFR above VPIP, thousands separator, comma decimals, OCR lette
 
 test('sheetOpen: the flat panel yes, a real table frame no', () => {
   assert.ok(sheetOpen(panel()));
+  const busy = panel(); // a tall sheet has figures on the bottom rows: only the side margins count
+  for (let y = Math.floor(0.86 * busy.height); y < busy.height; y++) for (let x = 100; x < 800; x++) busy.data.set([230, 230, 230, 255], (y * busy.width + x) * 4);
+  assert.ok(sheetOpen(busy));
   assert.ok(!sheetOpen(decodePng(path.join(__dirname, 'fixtures', 'mirror-clubgg-8-opponent-names.png'))));
 });
 
