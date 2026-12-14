@@ -21,9 +21,11 @@ function parseLog(text) {
       if (h.uid && seen.has(h.uid)) continue;
       if (h.uid) seen.add(h.uid);
       h.board = h.board.slice(0, 5).map(b => /^[2-9TJQKA][cdhs]$/.test(b?.card) ? b : null);
-      // Logs written before the recorder dropped ghosts: the same two cards on the next tracker hand is one deal read twice.
+      // One deal the recorder split in two (a capture break mid-hand): the later part joins the earlier one.
       const last = hands.at(-1);
-      if (last && last.hole.card === h.hole.card && h.hand === last.hand + 1 && (h.startStack ?? null) === null) h.ghost = true;
+      if (last && !last.ghost && sameDeal(last, h)) { joinDeal(last, h); continue; }
+      // Logs written before the recorder dropped ghosts: the same two cards on the next tracker hand is one deal read twice.
+      if (last && last.hole.card === h.hole.card && h.hand === (last.handEnd ?? last.hand) + 1 && (h.startStack ?? null) === null) h.ghost = true;
       // A hero with chips in front on a later street had not folded (a fold read while the cards were unread).
       if (Number.isInteger(h.folded) && h.streets.slice(h.folded + 1).some(s => s?.bet > 0)) h.folded = null;
       h.shown = Array.isArray(h.shown) ? h.shown.filter(s => pair(s?.cards)) : [];
@@ -54,6 +56,52 @@ function parseLog(text) {
   return {hands, fixes, skipped};
 }
 
+const SPLIT_MS = 90 * 1000; // a split deal's parts are seconds apart; the same two cards again is 1 deal in 1,326
+
+/**
+ * `later` is the rest of deal `h`: the same two hole cards within SPLIT_MS, no board card read differently, and either
+ * the recorder did not see it start from a deal (`fromDeal: false`) or it shows a board card `h` showed too.
+ */
+function sameDeal(h, later) {
+  if (h.hole.card !== later.hole.card || !Number.isFinite(h.t1) || !Number.isFinite(later.t0)) return false;
+  if (later.t0 - h.t1 > SPLIT_MS || later.t0 < h.t0) return false;
+  if (Number.isInteger(h.hand) && Number.isInteger(later.hand) && later.hand <= (h.handEnd ?? h.hand)) return false; // a split moves the count on
+  let shared = 0;
+  for (let k = 0; k < 5; k++) {
+    const a = h.board[k]?.card, b = later.board[k]?.card;
+    if (a && b && a !== b) return false;
+    if (a && b) shared++;
+  }
+  return later.fromDeal === false || shared > 0;
+}
+
+/** Adds the later part of a split deal to its first part: the streets, board cards and stacks the first part missed. */
+function joinDeal(h, later) {
+  const has = (v) => v !== null && v !== undefined;
+  const reached = h.street;
+  for (let k = 0; k < 5; k++) if (!h.board[k] && later.board[k]) h.board[k] = later.board[k];
+  h.boardSeen = Math.max(h.boardSeen || 0, later.boardSeen || 0, h.board.filter(Boolean).length);
+  if (later.street > reached) {
+    for (let s = reached + 1; s <= later.street; s++) h.streets[s] = later.streets[s];
+    h.street = later.street;
+  }
+  // A fold seen in the later part counts only from the street the first part reached (earlier, it was a misread).
+  if (!has(h.folded) && Number.isInteger(later.folded) && later.folded >= reached) h.folded = later.folded;
+  if (!has(h.allIn) && has(later.allIn)) h.allIn = later.allIn;
+  if (!has(h.endStack) && has(later.endStack)) {
+    h.endStack = later.endStack;
+    h.endUncertain = later.endUncertain;
+    h.endChecked = later.endChecked;
+  }
+  if (has(later.lastStack)) h.lastStack = later.lastStack;
+  if (later.pot > (h.pot || 0)) h.pot = later.pot;
+  for (const sh of later.shown) if (!h.shown.some((x) => x.k === sh.k)) h.shown.push(sh);
+  h.t1 = Math.max(h.t1, later.t1);
+  h.frames = (h.frames || 0) + (later.frames || 0);
+  if (Number.isInteger(later.hand)) h.handEnd = later.hand; // the tracker's count goes on from the later part
+  h.joined = (h.joined || 0) + 1;
+}
+
 const category = (action) => {
   const a = String(action || '').toUpperCase();
   if (a === 'FOLD') return 'fold';
@@ -79,7 +127,7 @@ function heroAction(h, s) {
 }
 
 /** The next hand follows this one in the tracker's count; a hand dropped from the log (cards never read) breaks the chain. */
-const follows = (h, n) => !Number.isInteger(h.hand) || !Number.isInteger(n.hand) || n.hand === h.hand + 1;
+const follows = (h, n) => !Number.isInteger(h.hand) || !Number.isInteger(n.hand) || n.hand === (h.handEnd ?? h.hand) + 1;
 
 /** Chips the hero put in over the hand's streets (blinds, calls, bets, raises), from the chips seen in front of them. */
 const investedOf = (h) => {
@@ -450,7 +498,8 @@ function reviewSession(text, log) {
   const {hands, skipped} = parseLog(text);
   const reviewed = hands.map((_, i) => reviewHand(hands, i, log)).filter((_, i) => !hands[i].ghost);
   const opponentRows = reviewed.flatMap(h => h.opponents);
-  return {opponentRows, opponents: summarizeOpponents(opponentRows), hands: reviewed, summary: summarize(reviewed), skipped};
+  const joined = hands.reduce((n, h) => n + (h.ghost ? 0 : h.joined || 0), 0);
+  return {opponentRows, opponents: summarizeOpponents(opponentRows), hands: reviewed, summary: summarize(reviewed), skipped, joined};
 }
 
-module.exports = {groupRows, cumulative, oppHand, summarizeOpponents, pair, hash, parseLog, reviewHand, reviewSession, summarize, heroAction, netOf, category, STREETS};
+module.exports = {sameDeal, joinDeal, groupRows, cumulative, oppHand, summarizeOpponents, pair, hash, parseLog, reviewHand, reviewSession, summarize, heroAction, netOf, category, STREETS};
