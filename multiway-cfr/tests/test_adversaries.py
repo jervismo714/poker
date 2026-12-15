@@ -140,3 +140,24 @@ def test_all_in_settlement_keeps_folded_cards_out_of_the_deck():
     old = evaluate.final_utilities(state, random.Random(0), 32, legacy_settle=True)[0] / bb
     assert abs(fixed - truth) < 1e-9
     assert abs(old - truth) > 25  # the old settlement handed the folded spades back to the deck
+
+
+def test_exact_river_settles_a_turn_all_in_exactly_for_any_seed():
+    state = _six_max_turn_allin()
+    dead = set(state.deal.board[:4]) | {c for hole in state.deal.hole for c in hole}
+    rivers = [c for c in range(52) if c not in dead]
+    assert len(rivers) == 36  # more than 32 runouts: the old path samples
+    share = 0.0
+    for r in rivers:
+        mine, theirs = (evaluate.evaluate(state.deal.hole[p] + state.deal.board[:4] + (r,)) for p in (0, 2))
+        share += 1.0 if mine > theirs else 0.5 if mine == theirs else 0.0
+    truth = share / len(rivers) * state.pot - state.invested[0]
+    sampled, exact = set(), set()
+    for seed in range(5):
+        me = adversaries.Attacker(state.cfg, calling_station, seed=seed)
+        me.runouts = 32
+        sampled.add(round(me._terminal(state, 0), 9))
+        me.exact_river = True
+        exact.add(round(me._terminal(state, 0), 9))
+    assert len(sampled) > 1  # the old path depends on the seed
+    assert exact == {round(truth, 9)}

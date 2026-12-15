@@ -77,6 +77,7 @@ seconds / peak MB columns. Also training speed with the RealPool fix (one seat, 
 ```sh
 PYTHONPATH=src python3 scripts/speed_bench.py --minutes 5 --coarse-spots --runouts 32 --real-legacy-sizes
 PYTHONPATH=src python3 scripts/speed_bench.py --minutes 5 --coarse-spots --runouts 32
+PYTHONPATH=src python3 scripts/speed_bench.py --minutes 5 --coarse-spots --runouts 32 --exact-river
 ```
 
 Do not change anything on the VM, do not resume promotion, do not publish results anywhere but this report.

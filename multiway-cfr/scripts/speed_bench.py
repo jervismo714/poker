@@ -39,6 +39,7 @@ def main() -> None:
     parser.add_argument("--dcfr", action="store_true")
     parser.add_argument("--coarse-spots", action="store_true", help="key rows as exploit --coarse-spots does")
     parser.add_argument("--runouts", type=int, default=0, help="as exploit --runouts")
+    parser.add_argument("--exact-river", action="store_true", help="as exploit --exact-river")
     parser.add_argument("--real-legacy-sizes", action="store_true",
                         help="the real-table opponent with its old bet sizing, as the VM's 6人-R3/R4 runs train")
     args = parser.parse_args()
@@ -61,6 +62,7 @@ def main() -> None:
         from multiway_cfr import coarse
         me.spot_keys = coarse.KIND
     me.runouts = args.runouts
+    me.exact_river = args.exact_river
     start = last = time.time()
     count = 0
     dcfr_ms = []
