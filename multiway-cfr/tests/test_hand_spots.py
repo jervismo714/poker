@@ -72,3 +72,35 @@ def test_a_new_choice_must_lead_the_old_one_by_the_margin():
     assert trainer.confident(50, 0.01)[name] == [1.0, 0.0, 0.0]
     assert trainer.confident(50, 0.001)[name] == [0.0, 1.0, 0.0]
     assert name not in trainer.confident(101, 0.0)
+
+
+def _pot_size_share(pool: RealPool, deals: int) -> dict[str, float]:
+    """Share of RealPool's own first bets on a street that are pot sized, by how strong its hand is."""
+    import random
+    from collections import Counter
+
+    from multiway_cfr.blackrain import strength
+    from multiway_cfr.game import Deal, State
+
+    counts = Counter()
+    rng = random.Random(3)
+    for _ in range(deals):
+        state = State(Deal.random(rng, 6), CFG)
+        while not state.is_terminal():
+            player = state.to_move
+            action = pool.choose(state, player)
+            if state.street > 0 and action in ("h", "p") and state.top == state.bets[player]:
+                label = strength(state.deal.hole[player], state.deal.board[: 2 + state.street])
+                group = "bluff" if label in ("air", "high", "gutshot", "weak") else "value" if label in (
+                    "monster", "flush", "top", "tptk") else "other"
+                counts[group, action] += 1
+            state = state.apply(action)
+    return {g: counts[g, "p"] / max(1, counts[g, "p"] + counts[g, "h"]) for g in ("bluff", "value")}
+
+
+def test_real_pool_bet_size_does_not_give_its_hand_away():
+    legacy = _pot_size_share(RealPool(seed=800, legacy_sizes=True), 1500)
+    assert legacy["bluff"] > 0.85 and legacy["value"] < 0.65  # the old tell: bluffs pot sized, value half pot
+    fair = _pot_size_share(RealPool(seed=800), 3000)
+    assert abs(fair["bluff"] - fair["value"]) < 0.12
+    assert all(0.3 < share < 0.58 for share in fair.values())  # pot_share 0.4 either way

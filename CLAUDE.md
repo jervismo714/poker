@@ -145,6 +145,10 @@ hand buckets, full retrain) was not chosen. All new flags are off by default, so
 - All-in settlement (`evaluate.final_utilities`, PR from 15 Dec review): every dealt hole card is dead, folded ones
   too. Before that fix, folded cards went back into the deck (one 6-max turn all-in: −31.6 bb scored vs −61.0 bb
   true). `legacy_settle=True` reproduces old scores; scores logged before the VM pulled the fix used the old rule.
+- RealPool sizes (15 Dec review): the pot-or-half roll reused the bet decision's random number, so bluffs were ~90%
+  pot sized and value hands ~48% (a tell). `RealPool(legacy_sizes=True)` keeps that; the default is now fair.
+  `exploit.REAL_LEGACY_SIZES = True` keeps the VM's training and `real` score on the old version until Jervis says
+  otherwise (that change starts a new run).
 
 ## Where things stand (15 Dec, ~12:00 Paris)
 
