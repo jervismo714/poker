@@ -56,7 +56,7 @@ PR (and `handoff.md` when the history matters). CI (`claude-md-check`) warns whe
 - VM changes are done by a Claude Code session on Jervis's Mac following a `docs/vm-rollout-*.md` file
   (`STATUS: READY` at the top). Write one per change: steps, success checks, rollback.
 - Rollback units: `~/poker-exploit6.service.bak` (pre-R3), `.bak-r3` (pre-replay-hands), `.bak-speed` (pre-table/DCFR),
-  `.bak-r4` (pre-R4, written by the R4 rollout); the unit runs CPython (PyPy was tried, ~19% faster, not used).
+  `.bak-r4` (pre-R4, written by the R4 rollout), `.bak-hold` (before `--promote-hold`); the unit runs CPython (PyPy was tried, ~19% faster, not used).
   Back to 9 seats: `sudo systemctl disable --now poker-exploit6 && sudo systemctl enable --now poker-exploit9`.
 - Healthy: `systemctl is-active`, `seat N: … traversals` log lines, fresh `seat*.ckpt`. A `SystemExit: 0` traceback
   after a restart is the old process leaving, not a crash.
@@ -99,6 +99,11 @@ hand buckets, full retrain) was not chosen. All new flags are off by default, so
   ~12%, runouts ~10%, engine ~15%. More speed needs a table for the TAG bot or a compiled engine (not started).
 - Test on the VM: `bash multiway-cfr/scripts/r4-test.sh` (unit stopped): R3 and R4 keys side by side, rates and
   visits per row.
+
+- `--promote-hold` (15 Dec, `docs/vm-rollout-promote-hold.md`): scores and promotion tests run as usual but
+  `field.pkl`/`league/` are never written; a passing score is marked `would_promote`. Not a run setting. Jervis paused
+  promotion after 6人-R4-v1 was promoted on the training mix with rules + EV +19 (base +72.9) and real +156 (RealPool's
+  bet-size tell and the mix rule are known bugs, 15 Dec review). Resuming promotion needs his yes.
 
 ## Training speed (15 Dec)
 
