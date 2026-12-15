@@ -37,6 +37,7 @@ class Attacker:
         self.iteration = 0
         self.prune_prob = prune_prob  # Pluribus-style: skip zero-regret actions on this share of visits (0 = never)
         self.preference = None  # an exploit.Preference: weights calling a bet when the strategy is worked out
+        self.discounts = 0  # Discounted CFR steps applied so far (``discount``)
 
     def decay(self, factor: float) -> None:
         """Multiply every regret and strategy sum by ``factor`` (below 1), so newer traversals count for more.
@@ -46,6 +47,24 @@ class Attacker:
         for buf in (self.nodes.regret, self.nodes.strat):
             for i in range(len(buf)):
                 buf[i] *= factor
+
+    def discount(self, alpha: float = 1.5, gamma: float = 2.0) -> tuple[float, float]:
+        """One Discounted CFR step (Brown and Sandholm 2019) over everything learned so far: positive regrets times
+        ``t^alpha / (t^alpha + 1)`` and strategy sums times ``(t / (t + 1))^gamma``, ``t`` counting the steps.
+
+        Regrets here are never negative (CFR+ floors them at 0), so the third DCFR factor has nothing to act on. The
+        trainer takes one step per save, not per traversal, so early saves (factors 0.5, 0.74, 0.84 ...) forget much
+        and later ones little. Returns the two factors."""
+        self.discounts += 1
+        t = self.discounts
+        keep_regret = t ** alpha / (t ** alpha + 1.0)
+        keep_strat = (t / (t + 1.0)) ** gamma
+        regret, strat = self.nodes.regret, self.nodes.strat
+        for i in range(len(regret)):
+            regret[i] *= keep_regret
+        for i in range(len(strat)):
+            strat[i] *= keep_strat
+        return keep_regret, keep_strat
 
     def train(self, iterations: int) -> None:
         for _ in range(iterations):

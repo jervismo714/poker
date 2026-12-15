@@ -26,9 +26,11 @@ PR (and `handoff.md` when the history matters). CI (`claude-md-check`) warns whe
 
 - `multiway-cfr/` Python 3.10+: engine `game.py`, abstraction, MCCFR `train.py`, **exploit trainer `exploit.py`**
   (the main line), opponents `styles.py` (TAG/LAG/nit/station, `CounterTag`, `AggroStation`, `Shover`, `RealPool`),
-  `blackrain.py` (TAG regular), `rules_bot.py` (rules + EV via node), `session_bot.py` (replay recorded hands on the
+  `blackrain.py` (TAG regular), `rules_bot.py` (rules + EV via node), `rules_table.py` (training-only lookup of
+  rules + EV answers), `sequential.py` (early stop for scores), `session_bot.py` (replay recorded hands on the
   6-max bot), `hand_spots.py`, `review_chart.py`, `runs.py` (labels `6人-R3-v2` = table-run-version).
-  Scripts: `scripts/exploit_unit.py` (make systemd units), `scripts/monitor.py` (dashboard),
+  Scripts: `scripts/exploit_unit.py` (make systemd units; `--python`, `--env`), `scripts/monitor.py` (dashboard),
+  `scripts/speed_bench.py` + `scripts/speed-test.sh` (training speed test), `scripts/pypy-setup.sh` (PyPy, no sudo),
   `scripts/session-bot.sh` and `scripts/hand-train.sh` (Mac wrappers). Tests: `cd multiway-cfr && python -m pytest`.
 - `poker-advisor/` JS advisor (rules + EV, trained bot); `tools/session-review/` exports recorded hands
   (`export-hands.js`). Tests: `node --test tests/*.test.js`.
@@ -61,6 +63,32 @@ PR (and `handoff.md` when the history matters). CI (`claude-md-check`) warns whe
 - R3-v2 vs R1-v4: rules +54 (flat), real tables +98, aggro −169 (was −442), TAG +220 (was +357, expected), VPIP
   91% → 55%; BTN and CO were still loose before their turn. Next knob if they stay loose: larger
   `--tag-preflop-slack` (VM change, ask first).
+
+## Training speed (15 Dec)
+
+- The rules + EV bot (node worker, Monte Carlo equity) takes ~93% of training time at rules share 0.2: one 6-max seat
+  does ~22 traversals/s with it, ~330/s without (x86 here; the VM is slower). 10-min local test: real bot 23.7/s,
+  table 113.9/s (4.8x, table answered 63% of rules decisions), table + DCFR 114.4/s (DCFR step 50 ms). Scoring is ~90% the rules + EV score.
+- `--rules-table` (training only): answers rules spots from `rules-table-<seat>.json.gz` in the workdir once a key has
+  8 answers, 90% the same (`--rules-table-min`, `--rules-table-share`); learns as it trains, loads other seats'
+  files (and `rules-table-prewarm.json.gz`) as a base. Preflop key = advisor input with the hand class (held-out test: answers 82%, agrees 100%);
+  postflop key = EHS twentieths, draw, opponents, price, bet size, SPR tier (answers 56%, agrees 89.6%; the real bot agrees with
+  itself 95% on a new random draw). Check: `python -m multiway_cfr.rules_table check --workdir ~/exploit6`.
+  Pre-fill: `... rules_table build --workdir DIR --seat N --minutes M`, then `merge --workdir DIR --out FILE`; the
+  pre-filled table is `multiway-cfr/data/rules-table-prewarm.json.gz` (17 min x 3 seats, 29k keys; generated rules
+  answers only, safe to commit). Scoring always uses the real bot.
+- PyPy: `scripts/pypy-setup.sh` installs it to `~/pypy`; the unit then runs `--python ~/pypy/bin/pypy3` with
+  `--env PYTHONPATH=<repo>/multiway-cfr/src`. Checkpoints are the same pickles, so rollback is the old unit.
+- `--dcfr`: Discounted CFR step at each save (alpha 1.5, gamma 2; step count saved in the checkpoint). Off in the
+  code; Jervis asked for it on in poker-exploit6 (15 Dec).
+- Rollout of table + DCFR + PyPy on the VM: `docs/vm-rollout-speedups.md` (for the Claude Code session on Jervis's
+  Mac: pull, 10-minute test, switch, success checks, rollback `~/poker-exploit6.service.bak-speed`).
+- `--sequential 250`: each duplicate score stops early once clear (O'Brien-Fleming, look every 250 deals): side scores
+  vs 0, the rules + EV score vs the field's own score. `<name>_hands` < `<name>_planned` when it stopped. A run
+  setting. Saves ~8% of scoring on R3 numbers (side scores stop at 250-500 deals; the main score is close to the
+  field so it plays in full). Replay and the field's own score always play in full.
+- None of `--rules-table`, `--dcfr`, PyPy is a run setting. `scripts/speed-test.sh` on the VM stops poker-exploit6
+  for ~10 min, compares CPython/PyPy × real/table, and starts the unit again.
 
 ## Reading scores
 
