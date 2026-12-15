@@ -242,8 +242,10 @@ def street_events(hand: dict, street: int) -> list[dict]:
     return events
 
 
-def replay(hand: dict, cfg: Config, rng: random.Random) -> list[Turn]:
-    """The player's turns on the hand replayed in the 6-seat game, with the action each really took."""
+def replay(hand: dict, cfg: Config, rng: random.Random, log: list | None = None) -> list[Turn]:
+    """The player's turns on the hand replayed in the 6-seat game, with the action each really took. ``log``, when
+    given, gets every other seat's decision as ``(state, seat, action, seen)``; ``seen`` is False where the recorder
+    saw no chips move and the action was filled in."""
     to_engine = engine_seats(hand)
     seats = hand["seats"]
     by_engine = {e: seats[i] for i, e in to_engine.items()}
@@ -297,6 +299,8 @@ def replay(hand: dict, cfg: Config, rng: random.Random) -> list[Turn]:
                 to_call=(state.top - state.bets[seat]) / bb, pot=state.pot / bb,
                 opponents=max(1, min(3, len(state.active()) - 1)), faced=state.top / bb,
                 stack=max(0.0, start - invested), targets={label: t / bb for label, t in state.raise_targets()}))
+        elif log is not None and len(actions) > 1:
+            log.append((state, seat, action, ev is not None))
         state = state.apply(action)
     return turns
 

@@ -74,6 +74,7 @@ class RulesTable:
         self.base: dict[str, Counter] = {}  # what other seats' tables were told (read only, not saved again)
         self.sure: dict[str, dict] = {}  # keys the table answers, with the answer
         self.table_hits = self.asked = 0
+        self.learn = True  # False: a frozen copy, so one scored bot never inherits another's answers
 
     def signature(self) -> dict:
         return {"table": TABLE_VERSION, "rules": VERSION, "iterations": self.rules.worker_iterations}
@@ -100,8 +101,9 @@ class RulesTable:
             return resolve(state, answer)
         self.asked += 1
         answer = self.rules.headline(state, player)
-        self.cells.setdefault(key, Counter())[_answer(answer)] += 1
-        self._refresh(key)
+        if self.learn:
+            self.cells.setdefault(key, Counter())[_answer(answer)] += 1
+            self._refresh(key)
         return resolve(state, answer)
 
     def hit_rate(self) -> float:

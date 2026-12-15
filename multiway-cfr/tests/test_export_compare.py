@@ -2,6 +2,8 @@
 
 from dataclasses import replace
 
+import pytest
+
 from multiway_cfr import exploit
 from multiway_cfr import export_compare as ec
 from multiway_cfr.blackrain import BlackRainTag
@@ -81,7 +83,15 @@ def test_command_line_scores_from_copies_and_resumes(tmp_path, capsys):
             "--jobs", "2"]
     ec.main(args)
     assert sorted(p.name for p in (tmp_path / "o").glob("*.json")) == [
-        "R4-A-real-legacy.json", "R4-A-tag.json", "R4-C-real-legacy.json", "R4-C-tag.json"]
+        "R4-A-real-legacy.json", "R4-A-tag.json", "R4-C-real-legacy.json", "R4-C-tag.json", "manifest.json"]
     assert {p.name: p.read_bytes() for p in workdir.iterdir()} == before  # the copy is only read
     ec.main(args)
     assert "0 of 4 jobs to run" in capsys.readouterr().out
+    with pytest.raises(SystemExit, match="seed_offset"):  # another bundle never resumes into the same directory
+        ec.main(args + ["--seed-offset", "9"])
+    short = tmp_path / "o" / "R4-A-tag.json"
+    short.write_text(short.read_text().replace('"variant": "A"', '"variant": "C"'))
+    with pytest.raises(SystemExit, match="not the result"):
+        ec.main(args)
+    with pytest.raises(ValueError):
+        ec.paired([1.0, 2.0], [1.0])

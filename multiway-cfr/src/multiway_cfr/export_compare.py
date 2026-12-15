@@ -26,7 +26,8 @@ Variants (``--variants``, default all):
 
 Opponents (``--opponents``): ``rules`` (rules + EV, the bot's duplicate gain over it, as the VM's headline score),
 ``real`` (RealPool, fair sizes), ``real-legacy`` (RealPool as the VM trains and scores against it), ``tag``,
-``aggro``. Every variant plays the same deals with the same seeds, and each bot's random draws are re-seeded per deal
+``aggro``, ``pool``, ``lag``, ``counter``, ``shover`` (the VM's other scripted scores), ``league`` (the VM's field
+seats: champion, W, B), ``raiser`` (a scripted high-frequency raiser), ``d`` (a table of variant D). Every variant plays the same deals with the same seeds, and each bot's random draws are re-seeded per deal
 and seat, so where two variants play a deal alike they score it alike: differences are paired per deal.
 
 ``--old-scorer`` repeats every pair with the pre-15-Dec all-in settlement (``legacy_settle``), so the effect of that
@@ -34,13 +35,15 @@ bug on each score can be read off; the VM's old ``real`` score is ``real-legacy`
 ``--seed-offset`` moves every opponent to fresh deals (the final check on unseen deals).
 
 Writes ``<out>/<layer>-<variant>-<opponent>[-old].json`` (per-deal luck-adjusted gains, time, peak memory) and
-``<out>/<layer>-<variant>-stats.json``, skipping files already there (a stopped run resumes), then
+``<out>/<layer>-<variant>-stats.json``, skipping files already there (a stopped run resumes; ``manifest.json``
+holds the run to one code / config / seed bundle and every skipped file is checked), then
 ``<out>/report.md``: bb/100 with 95% CI, paired 95% CI against A and against C, VPIP / PFR / 3-bet.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import multiprocessing
@@ -53,14 +56,15 @@ import zlib
 from dataclasses import replace
 from pathlib import Path
 
-from . import exploit, playstats
+from . import abstraction, exploit, playstats, safe_pickle
 from .blackrain import BlackRainTag
 from .bots import Policy
-from .exploit import Exploiter, Overlay, Preference, checkpoint_path, fallback, load_field
-from .game import Config
+from .exploit import Exploiter, League, Overlay, Preference, checkpoint_path, fallback, load_field
+from .game import CALL, FOLD, Config
 from .hybrid import Hybrid, gains_adjusted, load
-from .rules_bot import DEFAULT_ITERATIONS
-from .styles import AggroStation, RealPool
+from .rules_bot import DEFAULT_ITERATIONS, WORKER
+from .rules_table import RulesTable
+from .styles import AggroStation, CounterTag, LooseAggressive, Population, RealPool, Shover
 
 VARIANTS = {
     "A": "bare base (no learned rows)",
@@ -75,10 +79,15 @@ VARIANTS = {
     "H": "row margin on preference rows too",
     "X3": "fix 3: margin exemption only for preferences that are on",
     "X4": "fix 4: rows of an exact tie left to the base",
+    "W": "first field of the run (league/v0.pkl)",
 }
-OPPONENTS = ("rules", "real", "real-legacy", "tag", "aggro")
+OPPONENTS = ("rules", "real", "real-legacy", "tag", "aggro", "pool", "lag", "counter", "shover", "league", "raiser", "d")
 SEEDS = {"rules": exploit.SCORE_SEED, "tag": exploit.SCORE_SEED + 1, "aggro": exploit.SCORE_SEED + 4,
-         "real": exploit.SCORE_SEED + 6, "real-legacy": exploit.SCORE_SEED + 6}  # the VM's own score deals
+         "real": exploit.SCORE_SEED + 6, "real-legacy": exploit.SCORE_SEED + 6,
+         # the VM's own score deals: counter shares tag's and lag shares aggro's, so those pairs are not independent
+         "counter": exploit.SCORE_SEED + 1, "pool": exploit.SCORE_SEED + 2, "lag": exploit.SCORE_SEED + 4,
+         "shover": exploit.SCORE_SEED + 5, "league": exploit.SCORE_SEED + 7, "raiser": exploit.SCORE_SEED + 8,
+         "d": exploit.SCORE_SEED + 9}
 Z95 = 1.96
 
 
@@ -166,6 +175,15 @@ def variant_rows(workdir: Path, cfg: Config, champion: dict, opts: dict, wanted:
         del me
     if "A0" in wanted:
         out["A0"] = dict(champion)
+    if "W" in wanted:
+        path = workdir / exploit.LEAGUE_DIR / "v0.pkl"
+        if not path.exists():
+            print(f"{workdir}: no league/v0.pkl, variant W skipped", flush=True)
+        else:
+            state = safe_pickle.loads(path.read_bytes())
+            if state.get("abstraction") != abstraction.signature() or state.get("version") != 0:
+                raise SystemExit(f"{path} is not a version 0 field of this abstraction")
+            out["W"] = state["strategy"]
     if "B" in wanted:
         field = load_field(workdir)
         if field is None:
@@ -191,6 +209,34 @@ class Reseeded:
         return self.policy(state, player)
 
 
+class PerCall:
+    """Like ``Reseeded`` for a policy that sits in several seats at once: its draws are seeded by every decision."""
+
+    def __init__(self, policy: Policy, rngs: list[random.Random], seed: int) -> None:
+        self.policy, self.rngs, self.seed = policy, rngs, seed
+
+    def __call__(self, state, player: int) -> str:
+        base = zlib.crc32(f"{self.seed}|{state.deal.hole}|{state.deal.board}|{player}|{state.history}".encode())
+        for i, rng in enumerate(self.rngs):
+            rng.seed(base + i)
+        return self.policy(state, player)
+
+
+def raiser(share: float = 0.5, seed: int = 7) -> Policy:
+    """A scripted high-frequency raiser (stress test): the smallest raise on ``share`` of its turns, picked by the
+    spot, else what the BlackRain TAG would do."""
+    tag = BlackRainTag(seed=seed).choose
+
+    def choose(state, player: int) -> str:
+        raises = [a for a in state.legal_actions() if a not in (FOLD, CALL)]
+        key = f"{seed}|{player}|{state.deal.hole[player]}|{state.history}".encode()
+        if raises and zlib.crc32(key) % 1000 < share * 1000:
+            return raises[0]
+        return tag(state, player)
+
+    return choose
+
+
 def make_bot(rows: dict, champion: dict, cfg3: Config, rules: Policy | None, base: str, seed: int) -> Reseeded:
     hybrid = Hybrid(champion, cfg3, fallback(rules, base))
     overlay = Overlay(rows, hybrid.choose)
@@ -208,7 +254,27 @@ def opponent(name: str, rules_policy: Policy | None) -> Policy:
         return BlackRainTag(seed=7).choose
     if name == "aggro":
         return AggroStation(seed=7).choose
+    if name == "pool":
+        return Population(seed=11).choose
+    if name == "lag":
+        return LooseAggressive(seed=7).choose
+    if name == "counter":
+        return CounterTag(seed=7).choose
+    if name == "shover":
+        return Shover(seed=7).choose
+    if name == "raiser":
+        return raiser()
     raise SystemExit(f"unknown opponent {name!r}; use {', '.join(OPPONENTS)}")
+
+
+def field_opponent(name: str, rules: Policy | None, base: str) -> Policy:
+    """``league``: the VM's field seats (champion hybrid, W, B); ``d``: a table of variant D."""
+    s = _SHARED
+    members = []
+    for i, rows in enumerate([{}, *s["league"]] if name == "league" else [s["d_rows"]]):
+        bot = make_bot(rows, s["champion"], s["cfg3"], rules, base, 0)
+        members.append(PerCall(bot.policy, bot.rngs, 900 + i))
+    return League(members, seed=7).choose if len(members) > 1 else members[0]
 
 
 def peak_mb() -> float:
@@ -233,6 +299,15 @@ def _run(job: tuple) -> tuple[str, float]:
     base, luck = s["base"][layer], s["luck"][layer]
     needs_rules = base == "rules" or opp == "rules" or kind == "stats"
     rules = _rules(s["rules_iterations"]) if needs_rules else None
+    table = None
+    if s.get("rules_table") and rules is not None:  # frozen: a miss goes to the real bot and teaches nothing
+        real = _SHARED["rules"].__self__
+        table = RulesTable(real)
+        table.learn = False
+        table.load(s["rules_table"], [])
+        if not table.sure:
+            raise SystemExit(f"{s['rules_table']}: nothing loaded (another rules version or number of draws?)")
+        rules = table.choose
     rows = s["rows"][layer][variant]
     bot = make_bot(rows, s["champion"], s["cfg3"], rules, base, 77)
     start = time.time()
@@ -241,10 +316,13 @@ def _run(job: tuple) -> tuple[str, float]:
         result = {k: v for k, v in result.items() if k != "sizing"}
     else:
         seed = SEEDS[opp] + s["seed_offset"]
-        raw, adjusted = gains_adjusted(bot, opponent(opp, rules), s["cfg"], s["deals"][opp], seed,
+        villain = field_opponent(opp, rules, base) if opp in ("league", "d") else opponent(opp, rules)
+        raw, adjusted = gains_adjusted(bot, villain, s["cfg"], s["deals"][opp], seed,
                                        exploit.SCORE_EQUITY, luck, legacy_settle=old)
         result = {"raw": [round(x, 4) for x in raw], "adjusted": [round(x, 4) for x in adjusted], "seed": seed,
                   "luck": luck, "base": base, "old_scorer": old}
+    if table is not None:
+        result["table_hit_rate"] = round(table.hit_rate(), 4)
     result.update({"layer": layer, "variant": variant, "opponent": opp, "rows": len(rows),
                    "seconds": round(time.time() - start, 1), "peak_mb": round(peak_mb(), 1)})
     tmp = Path(str(path) + ".tmp")
@@ -263,8 +341,58 @@ def mean_ci(values: list[float]) -> tuple[float, float]:
 
 def paired(a: list[float], b: list[float]) -> tuple[float, float]:
     """``a`` minus ``b`` per deal: bb/100 and its 95% half-width (the deals must be the same ones)."""
-    n = min(len(a), len(b))
-    return mean_ci([x - y for x, y in zip(a[:n], b[:n])])
+    if len(a) != len(b):
+        raise ValueError(f"not the same deals: {len(a)} and {len(b)} of them")
+    return mean_ci([x - y for x, y in zip(a, b)])
+
+
+def _sha(*paths: Path) -> str:
+    h = hashlib.sha256()
+    for path in paths:
+        h.update(path.name.encode())
+        h.update(path.read_bytes())
+    return h.hexdigest()[:16]
+
+
+def manifest(args, layers: dict, units: dict, deals: dict) -> dict:
+    """Everything a result file depends on besides its own name (15 Dec review: a resumed directory used to keep
+    results of other code, configs or seeds)."""
+    code = sorted(Path(__file__).parent.glob("*.py")) + sorted((WORKER.resolve().parents[1] / "src").glob("*.js"))
+    out = {"code": _sha(*code, WORKER), "champion": _sha(args.champion), "seed_offset": args.seed_offset,
+           "deals": deals, "stats_deals": args.stats_deals, "rules_iterations": args.rules_iterations,
+           "rules_table": _sha(args.rules_table) if args.rules_table else None}
+    for name, folder in layers.items():
+        folder = Path(folder).expanduser()
+        files = sorted(folder.glob("seat*.ckpt")) + sorted(folder.glob("field.pkl")) + sorted(folder.glob("league/v*.pkl"))
+        out[name] = {"files": _sha(*files), "unit": _sha(Path(units.get(name, units.get("*"))).expanduser())}
+    return out
+
+
+def same_bundle(out: Path, now: dict) -> None:
+    """Keep one code / config / seed bundle per result directory."""
+    path = out / "manifest.json"
+    if not path.exists():
+        if any(out.glob("*.json")):
+            raise SystemExit(f"{out} has results and no manifest.json: use a new directory")
+        path.write_text(json.dumps(now, indent=1, sort_keys=True))
+        return
+    before = json.loads(path.read_text())
+    if changed := sorted(k for k in set(before) | set(now) if k != "deals" and before.get(k) != now.get(k)):
+        raise SystemExit(f"{out} was made with another {', '.join(changed)}: use a new directory")
+    if before["deals"] != now["deals"]:
+        raise SystemExit(f"{out} was made with other deal counts: use a new directory")
+
+
+def check_result(path: Path, job: tuple, deals: dict, seed_offset: int) -> None:
+    """A file a resumed run would skip must be a whole result of that very job."""
+    kind, layer, variant, opp = job[0], job[1], job[2], job[3]
+    r = json.loads(path.read_text())
+    ok = (r.get("layer"), r.get("variant")) == (layer, variant)
+    if kind == "score":
+        ok = ok and r.get("opponent") == opp and r.get("seed") == SEEDS[opp] + seed_offset \
+            and len(r.get("adjusted", ())) == deals[opp] == len(r.get("raw", ()))
+    if not ok:
+        raise SystemExit(f"{path} is not the result its name says: use a new directory")
 
 
 def _ci(pair: tuple[float, float]) -> str:
@@ -334,6 +462,8 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--rules-iterations", type=int, default=DEFAULT_ITERATIONS,
                         help="rules + EV equity draws (the VM scores with the default, not the training value)")
     parser.add_argument("--report-only", action="store_true")
+    parser.add_argument("--rules-table", type=Path,
+                        help="answer rules + EV from this frozen table where it is sure (needs --rules-iterations 300)")
     args = parser.parse_args(argv)
 
     layers = dict(item.split("=", 1) for item in args.layer)
@@ -356,10 +486,12 @@ def main(argv: list[str] | None = None) -> None:
     opts = {name: unit_options(Path(units.get(name, units.get("*"))).expanduser().read_text()) for name in layers}
     champion, cfg3 = load(args.champion, args.trust_unsigned)
     cfg = replace(cfg3, players=6)
-    deals = {k: int(v) for k, v in (item.split("=") for item in args.deals.split(","))}
+    deals = {o: 1000 for o in ("pool", "lag", "counter", "shover", "league", "raiser", "d")}
+    deals.update({k: int(v) for k, v in (item.split("=") for item in args.deals.split(","))})
     if missing := [o for o in opponents if o not in deals]:
         parser.error(f"--deals has no count for {missing}")
-    _SHARED.update(champion=champion, cfg3=cfg3, cfg=cfg, rules_iterations=args.rules_iterations, deals=deals,
+    same_bundle(args.out, manifest(args, layers, units, deals))
+    _SHARED.update(rules_table=args.rules_table, champion=champion, cfg3=cfg3, cfg=cfg, rules_iterations=args.rules_iterations, deals=deals,
                    stats_deals=args.stats_deals, seed_offset=args.seed_offset, rows={},
                    base={n: str(o.get("base", exploit.BASE)) for n, o in opts.items()},
                    luck={n: int(o.get("luck_samples", 0)) for n, o in opts.items()})
@@ -368,7 +500,15 @@ def main(argv: list[str] | None = None) -> None:
         print(f"{layer} unit: base {_SHARED['base'][layer]}, luck {_SHARED['luck'][layer]}, min visits "
               f"{o.get('min_visits', exploit.MIN_VISITS)}, margin {o.get('row_margin', 0)}, preference {preference_from(o)}",
               flush=True)
-        _SHARED["rows"][layer] = variant_rows(Path(folder).expanduser(), cfg, champion, o, variants)
+        extra = (["W", "B"] if "league" in opponents else []) + (["D"] if "d" in opponents else [])
+        rows = variant_rows(Path(folder).expanduser(), cfg, champion, o, variants + [v for v in extra if v not in variants])
+        if "league" in opponents:
+            _SHARED["league"] = [rows["W"], rows["B"]]  # one layer at a time with these opponents
+        if "d" in opponents:
+            _SHARED["d_rows"] = rows["D"]
+        if len(layers) > 1 and ("league" in opponents or "d" in opponents):
+            parser.error("the league and d opponents take one --layer")
+        _SHARED["rows"][layer] = {v: rows[v] for v in variants if v in rows}
         print(f"{layer}: " + ", ".join(f"{v} {len(r)} rows" for v, r in _SHARED["rows"][layer].items()), flush=True)
     jobs = []
     for layer in layers:
@@ -380,6 +520,9 @@ def main(argv: list[str] | None = None) -> None:
             if args.stats_deals > 0:
                 jobs.append(("stats", layer, v, "rules", False, args.out / f"{layer}-{v}-stats.json"))
     todo = [j for j in jobs if not j[-1].exists()]
+    for j in jobs:
+        if j[-1].exists():
+            check_result(j[-1], j, deals, args.seed_offset)
     print(f"{len(todo)} of {len(jobs)} jobs to run on {args.jobs} processes", flush=True)
     with multiprocessing.get_context("fork").Pool(args.jobs) as pool:
         for name, seconds in pool.imap_unordered(_run, todo):

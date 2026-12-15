@@ -34,3 +34,10 @@ def test_recorder_keeps_only_its_seat():
     rec(state, (seat + 1) % 6)
     assert len(rec.moves) == 1 and rec.moves[0][0] == 0 and rec.moves[0][3] == "call"
     assert leaks.action_name(state, FOLD) == "fold"
+
+
+def test_a_bot_compared_with_itself_never_disagrees():
+    champion_cfg3 = DEFAULT_CONFIG
+    cfg = replace(DEFAULT_CONFIG, players=6)
+    out = leaks.compare({}, {}, champion_cfg3, cfg, 4, 1, luck=0, iterations=50, base="tag")
+    assert out["gap"] == 0.0 and [g["key"] for g in out["street"]] == ["same play"]
