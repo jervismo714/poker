@@ -158,6 +158,9 @@ hand buckets, full retrain) was not chosen. All new flags are off by default, so
   the VM's checkpoints; runbook `docs/mac-export-compare.md`. Variants A bare base, A0 champion rows only, B field,
   C current export, D TAG slack off, E TAG preference off, P plain greedy, F preflop only, G postflop only, H margin
   on preference rows, X3 fix 3 (`learned(strict_exempt=True)`, margin exemption only for preferences that are on), X4 fix 4 (`learned(drop_ties=True)`, exact ties left to the base); opponents rules, real, real-legacy, tag, aggro; `--old-scorer`, `--seed-offset` for unseen deals.
+- `blackrain.MONSTER_ON_BOARD` (fix 8 of the 15 Dec review, off): on a river board with a straight or better, a hand
+  whose hole cards beat the board's five reads `monster` (AsKd on 2s4s5s8s9s read `high`). It changes the TAG base,
+  RealPool and the bots built on them, so turning it on is a VM decision for Jervis.
 
 ## Where things stand (15 Dec, ~12:00 Paris)
 
