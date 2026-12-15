@@ -234,3 +234,50 @@ def test_real_table_and_replay_scores_are_headline_with_a_totals_note(monitor):
     chart = monitor.run_chart([row, score(6, 10.0, 2, real_mean=90.0, real_se=14.0, replay_mean=-120.0, replay_se=60.0)])
     assert "對真實牌枱對手" in chart and "重播你嘅真實手牌" in chart and "對 TAG 機械人" not in chart
     assert "重播" not in monitor.score_boxes(score(1, 5.0, 1))
+
+
+def six_runs():
+    """6人-R1 (hourly) then 6人-R2 (new settings, starts lower): the reset dip must not read as a drop."""
+    r3 = {"players": 6, "base": "tag", "rules_share": 0.2}
+    r4 = dict(r3, spot_keys="coarse", runouts=32, row_margin=0.2, promote_on="mix")
+    old = [score(i + 1, 20.0 - i, i, series="exploit6", settings=r3) for i in range(14)]
+    new = [score(i + 1, -60.0 + 10 * i, 16 + 2 * i, series="exploit6", settings=r4) for i in range(2)]
+    return old + new
+
+
+def test_a_new_run_is_charted_after_the_old_one_faded_with_a_start_line(monitor):
+    hist = six_runs()
+    start = 1.8e9 + 14.2 * 3600  # trainer restarted after R3's last score, before R4's first
+    doc = {"now_running": [{"service": "exploit", "phase": "Training the 6-player bot against the rules + EV bot",
+                            "started_at": start}]}
+    data = {"others": {"exploit6-history.json": hist}, "entries": [], "doc": doc}
+    page = monitor.static_page(data, 1.8e9 + 19 * 3600)
+    assert data["starts_out"] == {"6人-R2": round(start)}
+    card = page.split('id="run-6"')[1].split('<p class="meta">最後評分')[0]
+    assert "6人-R2-v2" in card and '<g class="prev">' in card and 'class="runmark"' in card
+    assert "6人-R1 → 6人-R2" in card and "6人-R2 開始" in card and "淡色 = 上一輪 6人-R1" in card
+    assert "唔代表退步" in card and monitor.zh_when(round(start)).split(" · ")[0] in card
+    # the R3 and R4 lines are drawn apart: no polyline point lies on both sides of the start line
+    assert card.count("<polyline") >= 2
+    # a start kept from an earlier build wins, and a start outside the gap between the runs is ignored
+    kept = monitor.run_starts(monitor.collect_runs([("exploit6-history.json", hist)]), doc, {"6人-R2": 123.0})
+    assert kept == {"6人-R2": 123.0}
+    late = {"now_running": [{"service": "exploit", "phase": "6-player", "started_at": 1.8e9 + 30 * 3600}]}
+    assert monitor.run_starts(monitor.collect_runs([("exploit6-history.json", hist)]), late, {}) == {}
+
+
+def test_a_single_run_keeps_its_version_axis(monitor):
+    chart = monitor.run_chart([score(1, 5.0, 1, label="6人-R2-v1"), score(2, 6.0, 3, label="6人-R2-v2")])
+    assert "runmark" not in chart and 'class="prev"' not in chart and ">v1<" in chart and ">v2<" in chart
+
+
+def test_run_starts_are_kept_between_builds(monitor, tmp_path, monkeypatch):
+    hist = six_runs()
+    doc = {"now_running": [{"service": "exploit", "phase": "6-player", "started_at": 1.8e9 + 15 * 3600}]}
+    monkeypatch.setattr(monitor, "fetch_static", lambda: {"others": {"exploit6-history.json": hist}, "entries": [], "doc": doc})
+    starts = tmp_path / "run-starts.json"
+    monitor.render_static(tmp_path / "index.html", starts_file=starts)
+    assert '"6人-R2": 1800054000' in starts.read_text()
+    doc["now_running"][0]["started_at"] = 1.8e9 + 40 * 3600  # restarted later in R4: the first start stays
+    monitor.render_static(tmp_path / "index.html", starts_file=starts)
+    assert '"6人-R2": 1800054000' in starts.read_text()

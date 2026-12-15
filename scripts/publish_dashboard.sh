@@ -31,9 +31,9 @@ mkdir -p dashboard /tmp/dashboard-site
 
 if python3 multiway-cfr/scripts/monitor.py --static /tmp/dashboard-site/index.html \
      --entries /tmp/dashboard-site/ledger.json --stats /tmp/dashboard-site/stats.json \
-     --bot-stats dashboard/bot-stats.json 2>/tmp/dashboard-site/err.txt; then
+     --bot-stats dashboard/bot-stats.json --run-starts dashboard/run-starts.json 2>/tmp/dashboard-site/err.txt; then
   built=$(cat dashboard/built-at.txt 2>/dev/null); age=$(( $(now) - ${built:-0} ))
-  code=$(cat multiway-cfr/scripts/monitor.py dashboard/bot-stats.json 2>/dev/null | sha256sum | cut -c1-16)
+  code=$(cat multiway-cfr/scripts/monitor.py dashboard/bot-stats.json dashboard/run-starts.json 2>/dev/null | sha256sum | cut -c1-16)
   if ! cmp -s /tmp/dashboard-site/ledger.json dashboard/ledger.json || [ "$age" -ge 3600 ] \
      || [ "$code" != "$(cat dashboard/built-from.txt 2>/dev/null)" ]; then
     cp /tmp/dashboard-site/index.html /tmp/dashboard-site/ledger.json dashboard/
