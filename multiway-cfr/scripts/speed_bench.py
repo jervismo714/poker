@@ -14,6 +14,7 @@ prints one line every minute and a summary; ``--dcfr`` also applies a Discounted
 from __future__ import annotations
 
 import argparse
+import resource
 import sys
 import time
 from dataclasses import replace
@@ -42,7 +43,15 @@ def main() -> None:
     parser.add_argument("--exact-river", action="store_true", help="as exploit --exact-river")
     parser.add_argument("--real-legacy-sizes", action="store_true",
                         help="the real-table opponent with its old bet sizing, as the VM's 6人-R3/R4 runs train")
+    parser.add_argument("--monster-on-board", action="store_true", help="blackrain.MONSTER_ON_BOARD on (fix 8)")
+    parser.add_argument("--new-lineups", action="store_true", help="styles.LEGACY_LINEUPS off (fix 7)")
     args = parser.parse_args()
+    if args.monster_on_board:
+        from multiway_cfr import blackrain
+        blackrain.MONSTER_ON_BOARD = True
+    if args.new_lineups:
+        from multiway_cfr import styles
+        styles.LEGACY_LINEUPS = False
     cfg = replace(DEFAULT_CONFIG, players=6)
     rules = RulesBot(args.rules_iterations)
     table = None
@@ -88,6 +97,8 @@ def main() -> None:
           f"{rules.misses:,} rules calls, {len(me.nodes):,} spots"
           + (f", table answered {table.hit_rate():.0%} of rules decisions ({len(table.sure):,} sure keys)" if table else "")
           + (f", DCFR step {sum(dcfr_ms) / len(dcfr_ms):.0f} ms" if dcfr_ms else ""))
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    print(f"peak memory {peak / (1 << 20) if sys.platform == 'darwin' else peak / 1024:.0f} MB (this process)")
     visits = sum(me.visits.values())
     if visits:  # how much each row learns from: more visits per spot = less noise per row
         ready = sum(v for v in me.visits.values() if v >= 30)

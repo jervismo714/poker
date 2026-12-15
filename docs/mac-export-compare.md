@@ -51,8 +51,9 @@ PYTHONPATH=src caffeinate -i python3 -m multiway_cfr.export_compare --layer R4=$
   --variants A,A0,B,C,D,E --opponents rules,real,real-legacy --old-scorer --jobs 4 2>&1 | tee -a $D/run.log
 ```
 
-Add `--trust-unsigned` only if the unit's ExecStart has it. Stage 2, everything (same `--out`: finished jobs are
-skipped, so a stopped run resumes):
+Add `--trust-unsigned` only if the unit's ExecStart has it. Before stage 2, `git pull` in the repo: variants X3 (fix 3)
+and X4 (fix 4) came after stage 1 started. Stage 2, everything (same `--out`: finished jobs are skipped, so a stopped
+run resumes):
 
 ```sh
 PYTHONPATH=src caffeinate -i python3 -m multiway_cfr.export_compare --layer R4=$D/r4 --layer R3=$D/r3 \
@@ -72,12 +73,15 @@ Watch memory with `top -o mem` during the first minutes; if the Mac swaps, stop 
 ## 3. Report back
 
 `$D/results/report.md` (and `results-unseen/report.md`), `$D/vm-info.txt`, the row counts printed at the start, and the
-seconds / peak MB columns. Also training speed with the RealPool fix (one seat, 5 minutes each, as the VM trains):
+seconds / peak MB columns. Also training speed and memory per training fix (one seat, 5 minutes each, as the VM trains;
+first line = the VM today, then RealPool fix, exact river, monster read, new lineups):
 
 ```sh
 PYTHONPATH=src python3 scripts/speed_bench.py --minutes 5 --coarse-spots --runouts 32 --real-legacy-sizes
 PYTHONPATH=src python3 scripts/speed_bench.py --minutes 5 --coarse-spots --runouts 32
 PYTHONPATH=src python3 scripts/speed_bench.py --minutes 5 --coarse-spots --runouts 32 --exact-river
+PYTHONPATH=src python3 scripts/speed_bench.py --minutes 5 --coarse-spots --runouts 32 --monster-on-board
+PYTHONPATH=src python3 scripts/speed_bench.py --minutes 5 --coarse-spots --runouts 32 --new-lineups
 ```
 
 Do not change anything on the VM, do not resume promotion, do not publish results anywhere but this report.
