@@ -1,6 +1,6 @@
 # Project handoff
 
-Read this first if you are picking the project up cold (a person or a fresh Claude session). It is a snapshot from 2026-12-12 (evening, Paris time); check `git log` and open PRs for anything newer. Per-task handoffs are a different thing: those use `docs/HANDOFF.template.md`.
+Agents: read the short map in `CLAUDE.md` first; this file is the longer history. Read this if you are picking the project up cold (a person or a fresh Claude session). It is a snapshot from 2026-12-15 (early morning, Paris time) for the training side, and from 2026-12-12 for the advisor sections; check `git log` and open PRs for anything newer. Per-task handoffs are a different thing: those use `docs/HANDOFF.template.md`.
 
 ## Goal
 
@@ -14,7 +14,7 @@ Owner: Jervis (`jervismo714`), sole active author. A friend is invited as a coll
 |---|---|---|
 | `kuhn-cfr/` | Vanilla CFR on Kuhn poker, exact exploitability, browser demo | Done |
 | `holdem-cfr/` | Heads-up NLHE external-sampling MCCFR, Slumbot client | v1 -119 bb/100, v2 -62 bb/100 vs Slumbot. Remaining leaks: weak postflop jams, loose calls of shoves |
-| `multiway-cfr/` | MCCFR bot (trainer, bots, evaluation, checkpoint merge) and the exploit trainer that trains it against rule opponents at 3 and 9 seats | Training on the VM, see "Training state" below |
+| `multiway-cfr/` | MCCFR bot (trainer, bots, evaluation, checkpoint merge) and the exploit trainer that trains it against rule opponents (main line now: 6 seats) | Training on the VM, see "Training state" below |
 | `poker-advisor/` | Full-table advisor (up to ~10 seats): preflop charts, Monte Carlo equity vs ranges, pot odds, the trained 3-handed bot, screenshot scanner, and a Mac "mirror" helper that reads a mirrored phone screen | Usable and actively developed |
 | `dashboard/` | Static training/strength dashboard, rebuilt by CI | Live |
 
@@ -28,15 +28,17 @@ Each folder has its own `README.md` and `AGENTS.md`/`CLAUDE.md`; read the neares
 - **Advisor:** https://jervismo714.github.io/poker/poker-advisor/ (GitHub Pages serves `poker-advisor/dist/index.html`).
 - **Blueprint sync.** `advisor-blueprint.yml` exports the shared pool to `poker-advisor/dist/blueprint.mwb.gz` every 2 h, and only commits when the pool grew 10%. GitHub's cron is unreliable on this repo, so schedules slip. The proper fix is a cron on the training VM that triggers the workflow (`workflow_dispatch`).
 - **Mac helper.** The mirror advisor runs on Jervis's Mac and needs Screen Recording permission. Launcher: `bash poker-advisor/tools/mirror-advisor/launcher/install.sh --app` (drops an app on the Desktop). Manual run: `npm run mirror-advisor -- --open` from `poker-advisor/`; it serves a page on `127.0.0.1:8765`.
-- **VM services (2026-12-12).** The repo is checked out at `/home/ubuntu/poker-exploit9`; units are generated with `multiway-cfr/scripts/exploit_unit.py` (never hand-edit them).
-  - `poker-exploit9`: 9 seats, trains seats 0, 1, 2, 8; workdir `~/exploit9`, log `~/exploit9.log`.
-  - `poker-exploit3`: 3 seats; workdir `~/exploit3`, log `~/exploit3.log`.
-  - Both now run with `--luck-samples 200 --league 4` (#111). They do **not** yet run with `--score-deals 10000 --pool-deals 10000` (needed for replace-rules criterion 1).
-  - `poker-dashboard.timer` runs `~/poker-publish/scripts/publish_dashboard.sh` every 10 min (pulls main).
+- **VM services (2026-12-15).** The repo is checked out at `/home/ubuntu/poker-exploit9` (the name is historical; every trainer runs from it). Units are generated with `multiway-cfr/scripts/exploit_unit.py` (never hand-edit them); `systemctl cat poker-exploit6` shows the live flags. VM clock is UTC; 2 cores, keep it at 2.
+  - `poker-exploit6` (**the only trainer running**): 6 seats, warm-started from the 9-seat checkpoint (#152) into workdir `~/exploit6`, log `~/exploit6.log`, history `exploit6-history.json`. Champion/base file `~/exploit9/champion.pkl`. Trains seats in turns, one hour each: `--seat-groups 0,5/1,2/3,4` (BTN+CO, SB+BB, UTG+HJ). Scored every hour.
+  - `poker-exploit9` (9 seats): stopped and disabled on 14 Dec when 6-max started; workdir `~/exploit9` and its champion kept. `poker-exploit3` (3 seats): stopped on 13 Dec on purpose ("no use"). Don't run two trainers at once on 2 cores.
+  - `poker-dashboard.timer` runs `~/poker-publish/scripts/publish_dashboard.sh` every 10 min (pulls main, so a `monitor.py` change goes live with no VM step).
   - `poker-stats` (shared self-play pool, `3人-共用-v34`) has stopped updating; the cotrain pool is no longer the main line of work.
   - `~/strategy-v12.pkl` is a saved copy of `9人-R1-v12`. Never overwrite or re-copy it.
   - The VM says "System restart required"; Jervis was told not to reboot it for now.
-- **Restart log, 2026-12-12.** Jervis pulled main for the first time today at ~21:47 Paris (a46db20) and both trainers crash-looped: the 3bb open (#124) changed how many actions some spots have, and resumed checkpoints refused them. #126 fixed resume. Both were then restarted on ca86e15 (~22:12 Paris) and again on a02ef69 at ~22:27 Paris. **Progress after that restart is not yet confirmed**: a check 14 min after the earlier start still showed only old error lines. Proof of progress: every `~/exploit*/seat*.ckpt` newer than the restart, `seat N: … traversals` lines in the logs (one per seat every 10 min), `NRestarts=0`, and Python processes using CPU. VM clock is UTC.
+  - **Uploads.** The VM has no GitHub token. Anything a VM command must upload to the `cotrain-data` release (histories, `bot-chart-6max.json`) gets Jervis's Mac token piped over the ssh session's stdin for that one command; never store a token on the VM or in the repo, never ask for one in chat.
+  - **Rollback files on the VM:** `~/poker-exploit6.service.bak` (the unit before R3, 14 Dec) and `~/poker-exploit6.service.bak-r3` (R3 before `--replay-hands`). Restore with `sudo cp <file> /etc/systemd/system/poker-exploit6.service && sudo systemctl daemon-reload && sudo systemctl restart poker-exploit6`. Back to 9 seats: `sudo systemctl disable --now poker-exploit6 && sudo systemctl enable --now poker-exploit9`.
+  - Proof a restart worked: `systemctl is-active poker-exploit6`, `seat N: … traversals` lines in the log, new `~/exploit6/seat*.ckpt` files, Python using CPU. A `SystemExit: 0` traceback right after a restart is the old process leaving on SIGTERM, not a crash.
+- Jervis runs VM changes himself from the Mac (key `~/.ssh/oracle_poker`, user `ubuntu`). A thread writes the command with a check and a rollback; it does not change the VM unasked.
 - The Mac is not needed for training any more (its 10 h run finished).
 - Slumbot (slumbot.com) is unreachable from cloud sandboxes; run Slumbot benchmarks locally.
 
@@ -61,6 +63,7 @@ Blueprints and checkpoints carry an abstraction fingerprint (`abstraction.signat
 - Jervis talks to a **coordinator** Claude, which starts task **threads** for coding, training and reviews.
 - Jervis writes in Cantonese; reply to him in English.
 - Everything goes through PRs against `main`; never force-push.
+- Every PR that changes behaviour, settings, scripts or VM commands updates `CLAUDE.md` in the same PR (CI `claude-md-check` warns when it doesn't).
 - **Auto-merge to `main` once checks pass and required review is done**, unless it is a major decision (ask Jervis then). Retraining from scratch still needs his approval.
 - Never connect any bot to real-money sites.
 - No Slumbot account; Slumbot is heads-up 200bb and not a fit for the multiway bot.
@@ -76,6 +79,25 @@ Blueprints and checkpoints carry an abstraction fingerprint (`abstraction.signat
 - Mirror helper (`tools/mirror-advisor/`): lists windows, captures the mirrored phone, runs the same scanner, pushes advice to a local page and a Mac overlay. It also tracks live opponent actions and reads the dealer button.
 - **Hybrid main panel (#101):** the left panel is the hybrid (trained bot, with the rules+EV model as fallback where the bot is outside its abstraction or unsure); the right panel is plain rules+EV. Same on the web page and the mirror.
 - Opponent ranges are rule-of-thumb; the trained bot covers 3-handed 100 bb only, so at bigger tables the hybrid falls back to rules+EV (9-max hybrid and scorer: #102).
+
+## Training-side PRs merged 2026-12-13 to 2026-12-15
+
+Screen Advisor / mirror-advisor PRs from these days are not listed here.
+
+- #130 blind re-raise branch replay, score audit, a TAG that fights back (`styles.CounterTag`).
+- #131, #137, #160 dashboard: rules + EV as the headline, scripted bots as reference, new look, 7-seat table dropped, 6-max added.
+- #141 LAG and the fight-back TAG as practice opponents (`--lag-share`, `--counter-share`).
+- #142 train seats in turns (`--seat-groups`, rotation saved in `rotation.json`) and the `#n` visit-count fix.
+- #144 aggro-station test opponent (`--aggro-share`, `--aggro-deals`) and bet-size tells on the dashboard.
+- #146 Pluribus-style pruning (`--prune 0.95`) and regret decay (`--regret-decay`); both resume from the same checkpoints.
+- #148 Preference-CFR call preference (`--prefer-call`, `--call-slack`, `--prefer-call-sizes`).
+- #152 warm start from a bigger table's exploit training (`multiway-cfr/docs/warm-start.md`).
+- #154 all-in shover test opponent (`--shover-share`, `--shover-deals`).
+- #161 `review_chart`: the 6-max bot's preflop chart, labelled from the history, uploaded as `bot-chart-6max.json`.
+- #162 `session_bot`: replay recorded hands through the 6-max bot on every street (after play only); Mac wrapper `multiway-cfr/scripts/session-bot.sh`.
+- #163 `styles.RealPool` (an opponent built from the pooled stats of Jervis's recorded tables) and `hand_spots` (train on recorded spots; Mac wrapper `scripts/hand-train.sh`). First result on 297 hands: no gain, so it is a check, not a lever.
+- #164 real-table opponent in training and scoring (`--real-share`, `--real-deals`, `real_mean`), Preference-CFR toward the BlackRain TAG's preflop action (`--prefer-tag-preflop`, `--tag-preflop-slack`), promotion guard (`--promote-guard aggro,real`; only acts with `--promote`).
+- #165 fixed benchmark on Jervis's own hands: `--replay-hands FILE` replays one hand file on every scored version and keeps totals only (`replay_mean` = bot minus Jervis, luck taken out, bb/100; advisor the same; preflop not-fold %; agreement %; `replay_set` digest). Dashboard shows `real_` and `replay_` as headline boxes and chart lines.
 
 ## PRs merged on 2026-12-12
 
@@ -102,7 +124,15 @@ Blueprints and checkpoints carry an abstraction fingerprint (`abstraction.signat
 
 Tried and left: **#114** river-only search (off by default) is still open and unmerged: +34.4 vs itself but -13.0 vs rules+EV and -9.6 vs TAG at 9 seats. Flop tables and distillation are expected to hit the same problem and are paused.
 
-## Training state (2026-12-12)
+## Training state (2026-12-15)
+
+- **Main line: 6 seats** (Jervis mostly plays 6-7 handed). Runs so far: `6人-R1` (v1-v5, warm start from 9 seats), `6人-R2` (v1-v2, aggro station added), `6人-R3` (from 14 Dec 21:01 UTC, current).
+- **R3 settings** (from the history's `settings`): base TAG; shares rules 0.2, real-table opponent 0.3, TAG 0.1, aggro 0.1, pool 0.05, LAG 0.05, counter 0.05, shover 0.05; `--promote --league 4 --luck-samples 200`; score deals 2500 (rules, TAG), 1000 (pool, real, aggro, shover); `--prefer-tag-preflop 2 --tag-preflop-slack 1 --promote-guard aggro,real`; seat groups `0,5/1,2/3,4`. `--replay-hands /home/ubuntu/hands-bench.json` was handed to Jervis on 15 Dec; check `systemctl cat` whether it is on. It is not a run setting, so it keeps the R3 label.
+- **Latest scores** (duplicate bb/100, luck-adjusted; R1-v4 → R3-v2): rules +59 → +54 (±10, no change), real-table opponent +97/+98 (new in R3), aggro station −442 → −169, shover −77 → −47, TAG +357 → +220, LAG +370 → +254. VPIP at the stats table 91% → 55%: SB and BB tightened in R3-v1, UTG and HJ in R3-v2; BTN (96%) and CO (99%) were next in turn. The TAG/LAG drop is expected: the loose bot farmed scripts that over-fold, which loses at real tables.
+- **How to read a run:** `exploit6-history.json` in the `cotrain-data` release (REST: list release assets, download by asset id). Each entry has `label`, `mean`/`se` (rules), `<opp>_mean`/`<opp>_se`, `stats` (VPIP, PFR, `by_position`, …), `own_share`, `settings`, `promoted`. On the VM: `grep SCORE ~/exploit6.log | tail`.
+- **Known leak:** too loose before the flop (it wins vs over-folding scripts and loses vs real tables). The TAG preflop preference is the current fix; if BTN/CO stay loose after their turn, the next knob is a larger `--tag-preflop-slack` (a VM change, on Jervis's word).
+
+## Training state (2026-12-12, history)
 
 - Scores are duplicate bb/100 (AI seat vs rules+EV in the same seat), latest version of each run:
   - **9人-R2-v3**: vs rules+EV +42.9 ± 7.0, vs TAG +26.8 ± 2.2, vs mixed pool +73.9. (R1 ended at v13: +19.2 ± 5.2, TAG -0.2.)
@@ -118,7 +148,7 @@ Tried and left: **#114** river-only search (off by default) is still open and un
 ## Open gaps
 
 - **Open PRs:** #114 river search (left open, see above); older: #87 cotrain warm-start wiring (touches the cotrain workflow near #106, may need a small conflict fix), #85 hybrid reporting, #76 LCFR + pruning (draft, measured worse), #54 edge-improvement research, #50 advisor street-aware value thresholds.
-- Confirm R3 training progresses on the VM (see the restart log) before trusting new dashboard numbers.
+- Plan items not started: range narrowing for rules + EV; a 1/3-pot bet and dropping the small 3-bet (both need a retrain from scratch, which needs Jervis's yes).
 - Jervis's earlier next step: simplify the codebase and cut useless lines (not started; do it as a reviewed PR).
 
 - **Chips-mode ClubGG tables are not converted to BB.** The overlay asks the user to switch the table to BB display. Probably the biggest cause of blank advice.
@@ -134,6 +164,6 @@ Tried and left: **#114** river-only search (off by default) is still open and un
 ## Where to look next
 
 1. `README.md`, then the README of the folder you touch.
-2. `multiway-cfr/docs/` (`run-names.md`, `dashboard.md`, `replace-rules-ev.md`, `luck-and-league.md`, `blackrain-tag.md`) for the exploit trainer, and `COLLABORATE.md` for the old shared pool.
+2. `multiway-cfr/docs/` (`6max-plan.md`, `warm-start.md`, `run-names.md`, `dashboard.md`, `replace-rules-ev.md`, `luck-and-league.md`, `blackrain-tag.md`, `blind-branch.md`) and the module docstrings of `exploit.py`, `styles.py`, `session_bot.py`, `hand_spots.py` for the exploit trainer; `COLLABORATE.md` for the old shared pool.
 3. `poker-advisor/SCANNER.md` for scanner fixtures and thresholds.
 4. Open PRs and `git log --oneline | head -30` for what is in flight.
