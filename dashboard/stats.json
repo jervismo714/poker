@@ -1,44 +1,14 @@
 {
  "host": {
-  "at": 1797347700.0718596,
+  "at": 1797349249.1328738,
   "cores": 2,
-  "cpu_percent": 99.5,
+  "cpu_percent": 100.0,
   "memory_total_gb": 11.65,
-  "memory_used_gb": 3.02,
+  "memory_used_gb": 3.17,
   "swap_used_gb": 0.05,
-  "uptime_seconds": 569906
+  "uptime_seconds": 571455
  },
  "host_history": [
-  {
-   "at": 1797259132.9028802,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 2.36,
-   "swap_used_gb": 0.05
-  },
-  {
-   "at": 1797259442.7818756,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 2.46,
-   "swap_used_gb": 0.05
-  },
-  {
-   "at": 1797259752.2368782,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 2.54,
-   "swap_used_gb": 0.05
-  },
-  {
-   "at": 1797260061.4888713,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 2.64,
-   "swap_used_gb": 0.05
-  },
-  {
-   "at": 1797260370.2348669,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 2.77,
-   "swap_used_gb": 0.05
-  },
   {
    "at": 1797260679.4068573,
    "cpu_percent": 100.0,
@@ -1736,6 +1706,36 @@
    "cpu_percent": 99.5,
    "memory_used_gb": 3.02,
    "swap_used_gb": 0.05
+  },
+  {
+   "at": 1797348010.6218596,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 3.05,
+   "swap_used_gb": 0.05
+  },
+  {
+   "at": 1797348320.8198516,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 3.11,
+   "swap_used_gb": 0.05
+  },
+  {
+   "at": 1797348630.9628477,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 3.13,
+   "swap_used_gb": 0.05
+  },
+  {
+   "at": 1797348939.473095,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 3.18,
+   "swap_used_gb": 0.05
+  },
+  {
+   "at": 1797349249.1328738,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 3.17,
+   "swap_used_gb": 0.05
   }
  ],
  "now_running": [
@@ -1756,7 +1756,7 @@
    "phase": "Training the 6-player bot against the rules + EV bot, scored every hour",
    "service": "exploit",
    "started_at": 1797346283.3560452,
-   "updated_at": 1797347665.0196142
+   "updated_at": 1797349226.9496043
   },
   {
    "cores": 2,
@@ -2269,5 +2269,5 @@
   ],
   "version": 34
  },
- "updated": "2026-12-15T15:15:00+00:00"
+ "updated": "2026-12-15T15:40:49+00:00"
 }
