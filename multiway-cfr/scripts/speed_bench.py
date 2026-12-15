@@ -7,7 +7,8 @@
 The opponents are the 6人-R3 shares (rules 0.2, real-table 0.3, TAG 0.1, aggro 0.1, pool/LAG/counter/shover 0.05),
 with the BlackRain TAG standing in for the promoted field, so it runs anywhere without a champion file. It writes
 nothing but the table file (``--table``, kept between runs so a second run starts from what the first learned) and
-prints one line every minute and a summary; ``--dcfr`` also applies a Discounted CFR step every minute and times it.
+prints one line every minute and a summary; ``--dcfr`` also applies a Discounted CFR step every minute and times it;
+``--coarse-spots`` and ``--runouts N`` train as ``exploit`` does with them (the summary gives visits per spot).
 """
 
 from __future__ import annotations
@@ -36,6 +37,8 @@ def main() -> None:
     parser.add_argument("--seat", type=int, default=0)
     parser.add_argument("--rules-iterations", type=int, default=300)
     parser.add_argument("--dcfr", action="store_true")
+    parser.add_argument("--coarse-spots", action="store_true", help="key rows as exploit --coarse-spots does")
+    parser.add_argument("--runouts", type=int, default=0, help="as exploit --runouts")
     args = parser.parse_args()
     cfg = replace(DEFAULT_CONFIG, players=6)
     rules = RulesBot(args.rules_iterations)
@@ -51,6 +54,10 @@ def main() -> None:
                    counter=CounterTag(seed=500 + s).choose, counter_share=0.05,
                    aggro=AggroStation(seed=600 + s).choose, aggro_share=0.1, shover=Shover(seed=700 + s).choose,
                    shover_share=0.05, real=RealPool(seed=800 + s).choose, real_share=0.3)
+    if args.coarse_spots:
+        from multiway_cfr import coarse
+        me.spot_keys = coarse.KIND
+    me.runouts = args.runouts
     start = last = time.time()
     count = 0
     dcfr_ms = []
@@ -76,6 +83,11 @@ def main() -> None:
           f"{rules.misses:,} rules calls, {len(me.nodes):,} spots"
           + (f", table answered {table.hit_rate():.0%} of rules decisions ({len(table.sure):,} sure keys)" if table else "")
           + (f", DCFR step {sum(dcfr_ms) / len(dcfr_ms):.0f} ms" if dcfr_ms else ""))
+    visits = sum(me.visits.values())
+    if visits:  # how much each row learns from: more visits per spot = less noise per row
+        ready = sum(v for v in me.visits.values() if v >= 30)
+        print(f"rows ({'coarse' if args.coarse_spots else 'exact'} keys): {visits / max(len(me.visits), 1):.1f} visits per "
+              f"spot, {ready / visits:.0%} of visits in spots seen 30+ times")
 
 
 if __name__ == "__main__":

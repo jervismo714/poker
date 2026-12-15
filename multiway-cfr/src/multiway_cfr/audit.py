@@ -30,6 +30,7 @@ from collections import defaultdict
 from dataclasses import replace
 from pathlib import Path
 
+from . import coarse
 from .agent import StrategyAgent
 from .blackrain import BlackRainTag
 from .bots import Policy
@@ -80,9 +81,10 @@ class Owned:
         actions = state.legal_actions()
         if len(actions) == 1:
             return actions[0]
-        if state.infoset(player) in self.learned.strategy:  # Overlay: learned rows first
+        row = coarse.row_for(self.learned.strategy, state, player, len(actions))
+        if row is not None:  # Overlay: learned rows first (exact or coarse key)
             self.owners.append("learned")
-            return self.learned.choose(state, player)
+            return self.learned.rng.choices(actions, weights=row)[0]
         before, self._handed = self.base.fallbacks, False
         action = self.hybrid.choose(state, player) if self.hybrid else self.base.choose(state, player)
         self.owners.append("fallback" if self._handed else "no_row" if self.base.fallbacks > before else "champion")

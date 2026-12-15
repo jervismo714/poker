@@ -40,6 +40,7 @@ from collections import Counter
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from . import coarse
 from . import abstraction, playstats, safe_pickle
 from .agent import lookup
 from .blackrain import BlackRainTag
@@ -144,7 +145,7 @@ class SpotTrainer(Exploiter):
 
     def _seed(self, state: State, seat: int) -> None:
         n = len(state.legal_actions())
-        row = lookup(self.old, state.infoset(seat), n)
+        row = coarse.row_for(self.old, state, seat, n)
         if row is None:
             return
         group, bucket = state.infoset_parts(seat)

@@ -29,9 +29,10 @@ PR (and `handoff.md` when the history matters). CI (`claude-md-check`) warns whe
   `blackrain.py` (TAG regular), `rules_bot.py` (rules + EV via node), `rules_table.py` (training-only lookup of
   rules + EV answers), `sequential.py` (early stop for scores), `session_bot.py` (replay recorded hands on the
   6-max bot), `leaks.py` (trained bot minus untrained base vs rules + EV, split by seat/street/spot),
-  `hand_spots.py`, `review_chart.py`, `runs.py` (labels `6人-R3-v2` = table-run-version).
+  `hand_spots.py`, `review_chart.py`, `runs.py` (labels `6人-R3-v2` = table-run-version), `coarse.py`
+  (`--coarse-spots` keys; every reader of learned rows goes through `coarse.row_for`).
   Scripts: `scripts/exploit_unit.py` (make systemd units; `--python`, `--env`), `scripts/monitor.py` (dashboard),
-  `scripts/speed_bench.py` + `scripts/speed-test.sh` (training speed test), `scripts/pypy-setup.sh` (PyPy, no sudo),
+  `scripts/speed_bench.py` + `scripts/speed-test.sh` (training speed test), `scripts/r4-test.sh` (R3 vs R4 keys on the VM), `scripts/pypy-setup.sh` (PyPy, no sudo),
   `scripts/session-bot.sh`, `scripts/hand-train.sh` and `scripts/leak-compare.sh` (Mac wrappers). Tests: `cd multiway-cfr && python -m pytest`.
 - `poker-advisor/` JS advisor (rules + EV, trained bot); `tools/session-review/` exports recorded hands
   (`export-hands.js`). Tests: `node --test tests/*.test.js`.
@@ -50,7 +51,10 @@ PR (and `handoff.md` when the history matters). CI (`claude-md-check`) warns whe
   `poker-dashboard.timer` rebuilds the dashboard every 10 min from main.
 - Change a unit: `python3 multiway-cfr/scripts/exploit_unit.py /etc/systemd/system/poker-exploit6.service --opt name=value > /tmp/u`,
   back up the old unit, `sudo cp`, `daemon-reload`, `restart`. Live flags: `systemctl cat poker-exploit6`.
-- Rollback units: `~/poker-exploit6.service.bak` (pre-R3), `~/poker-exploit6.service.bak-r3` (pre-replay-hands).
+- VM changes are done by a Claude Code session on Jervis's Mac following a `docs/vm-rollout-*.md` file
+  (`STATUS: READY` at the top). Write one per change: steps, success checks, rollback.
+- Rollback units: `~/poker-exploit6.service.bak` (pre-R3), `.bak-r3` (pre-replay-hands), `.bak-speed` (pre-table/DCFR),
+  `.bak-r4` (pre-R4, written by the R4 rollout); the unit runs CPython (PyPy was tried, ~19% faster, not used).
   Back to 9 seats: `sudo systemctl disable --now poker-exploit6 && sudo systemctl enable --now poker-exploit9`.
 - Healthy: `systemctl is-active`, `seat N: … traversals` log lines, fresh `seat*.ckpt`. A `SystemExit: 0` traceback
   after a restart is the old process leaving, not a crash.
@@ -64,6 +68,35 @@ PR (and `handoff.md` when the history matters). CI (`claude-md-check`) warns whe
 - R3-v2 vs R1-v4: rules +54 (flat), real tables +98, aggro −169 (was −442), TAG +220 (was +357, expected), VPIP
   91% → 55%; BTN and CO were still loose before their turn. Next knob if they stay loose: larger
   `--tag-preflop-slack` (VM change, ask first).
+
+## Next round: 6人-R4 (built 15 Dec, rollout `docs/vm-rollout-r4.md`)
+
+Jervis chose audit items 1-4 (15 Dec) and approved restarting the 6-max learned rows from zero. Item 5 (sharper
+hand buckets, full retrain) was not chosen. All new flags are off by default, so R3 units run unchanged.
+- `--coarse-spots` (item 1, a run setting): preflop rows stay exact; a postflop row is keyed by each finished street's
+  raise count (max 3) and last raiser (hero/other/none), players in hand, place among live players, pot class
+  (6/12/25/50/100 bb before the street), legal actions, and the current street's actions exactly. ~5x the visits per
+  row on the same traversals (12-min test: 24 vs 4.9 visits per row; 83% vs 42% of visits in rows seen 30+ times).
+  Checkpoints store their keys (`"spots"`); a seat refuses a checkpoint keyed the other way. Readers
+  (`Overlay`, session_bot, review_chart, audit, branch, hand_spots) look up exact then coarse (`coarse.row_for`).
+- `--runouts N` (item 3b, a run setting): a hand that ends all-in before the river is scored as the average over the
+  remaining board (exact when one card is left and the deck is small, else N random boards). R4 uses 32.
+- `--min-visits` (default 30) and `--row-margin` (item 3a, run settings when not default): a learned row is used only
+  with that many visits and when its best action leads the second by that share of the best regret. R4 uses
+  30 and 0.2. 4 seeds x 12 min, same seat and opponents: R3 rows pick the same action in 70% of rows across seeds,
+  with 42% of visits in usable rows; R4 (coarse + runouts 32 + margin 0.2) 84%, with 78% (margin 0: 77%, 85%).
+  The same test ran 140k traversals vs 115k on the old code.
+- `--promote-on mix` (item 2, a run setting): promote when the bot beats the field on the training mix (the same
+  shares the seats train on, rules + EV included) by 2 standard errors, plus `--promote-guard`. The field's side scores
+  are cached in `field-sides.json`. The SCORE line adds `training mix X ± se (field Y)`.
+- Item 4: memos in `abstraction.ehs` and `blackrain` (`street_raisers`, `strength`), coarse keys read from the live
+  state (earlier streets cached). 4-min side-by-side, one seat, table mode, x86: old 63.1/s, memos 81.6/s (+29%,
+  same answers), full R4 (coarse + runouts 32) 73.1/s (runouts cost ~10%) with 6.9 vs 2.3 visits per row and 44% vs
+  11% of visits in rows seen 30+ times. R4 scores every 120 min (`--score-minutes 120`; a score takes ~25 min on the
+  VM), ~10% more training CPU. Time left (profile): rules + EV via the table and node worker ~40%, TAG bot ~17%, EHS
+  ~12%, runouts ~10%, engine ~15%. More speed needs a table for the TAG bot or a compiled engine (not started).
+- Test on the VM: `bash multiway-cfr/scripts/r4-test.sh` (unit stopped): R3 and R4 keys side by side, rates and
+  visits per row.
 
 ## Training speed (15 Dec)
 
@@ -102,6 +135,14 @@ PR (and `handoff.md` when the history matters). CI (`claude-md-check`) warns whe
 - `field_mean` (+72.9 in 6人-R3) is the untrained base (champion hybrid + TAG fallback) under the same rules + EV
   score; the bot is promoted only when clearly above it. R3-v3..v10 sit at +22..+29, so nothing has been promoted.
   Where the gap comes from: `sh multiway-cfr/scripts/leak-compare.sh ubuntu@HOST` on the Mac (read only).
+
+## Where things stand (15 Dec, ~12:00 Paris)
+
+- VM: `poker-exploit6` on 6人-R3 with `--rules-table --dcfr` (CPython), 126-201 traversals/s per seat. Latest R3-v14:
+  rules −6, TAG +69, LAG +90, station +43, all-in −52, real +80, replay −21, VPIP 22; nothing promoted.
+- R4 code merged; `docs/vm-rollout-r4.md` is READY and not yet run (needs the Mac Claude Code session). Until it runs,
+  the VM is R3. After it runs, the R3 workdir backup is `~/exploit6-bak-r3-<date>` and the old rows `~/exploit6-r3-layer`.
+- Waiting on Jervis: output of `leak-compare.sh` (Mac); a plan to train against folds to half-pot (plan only).
 
 ## Open
 
