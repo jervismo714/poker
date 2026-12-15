@@ -131,8 +131,24 @@ def open_range(players: int, seat: int) -> frozenset[str]:
 
 
 # -- replaying the history ----------------------------------------------------------------------------------
+_RAISERS: dict[tuple, tuple] = {}
+_STRENGTH: dict[tuple, str] = {}
+_MEMO_LIMIT = 300_000
+
+
 def street_raisers(state: State) -> list[list[int]]:
-    """For each street so far, the seats that bet or raised on it, in order."""
+    """For each street so far, the seats that bet or raised on it, in order (remembered per history: the betting
+    never depends on the cards)."""
+    key = (state.cfg, state.history)
+    found = _RAISERS.get(key)
+    if found is None:
+        if len(_RAISERS) >= _MEMO_LIMIT:
+            _RAISERS.clear()
+        found = _RAISERS[key] = tuple(tuple(street) for street in _street_raisers(state))
+    return [list(street) for street in found]
+
+
+def _street_raisers(state: State) -> list[list[int]]:
     replay = State(state.deal, state.cfg)
     out: list[list[int]] = [[]]
     for action in state.history:
@@ -194,6 +210,17 @@ def _draw(hole: tuple[int, int], board: tuple[int, ...]) -> str | None:
 
 
 def strength(hole: tuple[int, int], board: tuple[int, ...]) -> str:
+    """``_strength``, remembered per hand and board."""
+    key = (hole, board)
+    found = _STRENGTH.get(key)
+    if found is None:
+        if len(_STRENGTH) >= _MEMO_LIMIT:
+            _STRENGTH.clear()
+        found = _STRENGTH[key] = _strength(hole, board)
+    return found
+
+
+def _strength(hole: tuple[int, int], board: tuple[int, ...]) -> str:
     """``monster`` (two pair or better that uses the hole cards), ``tptk``, ``top``, ``middle``, ``weak``,
     ``flush`` / ``oesd`` / ``gutshot`` (draws), ``high`` (ace, king or queen high) or ``air``."""
     made = evaluate(hole + board) >> 20

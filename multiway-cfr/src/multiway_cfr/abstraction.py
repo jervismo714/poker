@@ -48,11 +48,27 @@ def _decks() -> list[list[int]]:
 _DECKS = _decks()
 
 
+_EHS_MEMO: dict[tuple, float] = {}
+_EHS_MEMO_LIMIT = 300_000
+
+
 def ehs(hole: tuple[int, int], board: tuple[int, ...]) -> float:
     """Monte Carlo share of (opponent hand, runout) samples the hand beats.
 
-    Samples come from fixed pre-shuffled decks, so a hand always gets the same value.
+    Samples come from fixed pre-shuffled decks, so a hand always gets the same value; the answer is remembered
+    (training asks for the same hand and board again in every branch of a traversal: the bucket and the rules
+    table's key both need it).
     """
+    key = (hole, board)
+    value = _EHS_MEMO.get(key)
+    if value is None:
+        if len(_EHS_MEMO) >= _EHS_MEMO_LIMIT:
+            _EHS_MEMO.clear()
+        value = _EHS_MEMO[key] = _ehs(hole, board)
+    return value
+
+
+def _ehs(hole: tuple[int, int], board: tuple[int, ...]) -> float:
     n = len(board)
     need = 5 - n
     used = set(hole) | set(board)

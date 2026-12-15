@@ -18,6 +18,7 @@ from .agent import StrategyAgent, hand_equity, pot_odds_action
 from .bots import Policy
 from .evaluate import final_utilities, summarise
 from .translation import translate_size
+from .cards import evaluate
 from .game import ALL_IN, CALL, FOLD, Config, Deal, State, initial_state
 from .table import NodeTable
 
@@ -38,6 +39,8 @@ class Attacker:
         self.prune_prob = prune_prob  # Pluribus-style: skip zero-regret actions on this share of visits (0 = never)
         self.preference = None  # an exploit.Preference: weights calling a bet when the strategy is worked out
         self.discounts = 0  # Discounted CFR steps applied so far (``discount``)
+        self.runouts = 0  # all-in before the river: average the result over this many boards (0 = the deal's board)
+        self._runout_rng = random.Random(seed + 7919)
 
     def decay(self, factor: float) -> None:
         """Multiply every regret and strategy sum by ``factor`` (below 1), so newer traversals count for more.
@@ -72,15 +75,45 @@ class Attacker:
             seat = self.iteration % self.cfg.players
             self._traverse(initial_state(self.rng, self.cfg), seat, 1.0)
 
+    def _terminal(self, state: State, seat: int) -> float:
+        """The seat's result at the end of the hand. With ``runouts``, a hand that ends all in before the river is
+        worth its expected result over the cards still to come (every card when few are left, else ``runouts``
+        random boards), not the one board the deal holds: no decision is left, so this is an unbiased, lower-variance
+        estimate (a zero-variance chance baseline in the sense of VR-MCCFR)."""
+        contenders = state.active()
+        if self.runouts <= 0 or len(contenders) < 2 or state.street >= 3:
+            return state.utility(seat)
+        if seat not in contenders:
+            return -float(state.invested[seat])
+        shown = state.deal.board[: (2 + state.street) if state.street else 0]
+        need = 5 - len(shown)
+        dead = set(shown)
+        for hole in state.deal.hole:
+            dead.update(hole)
+        deck = [c for c in range(52) if c not in dead]
+        if need == 1 and len(deck) <= self.runouts:
+            boards = [shown + (c,) for c in deck]
+        else:
+            rng = self._runout_rng
+            boards = [shown + tuple(rng.sample(deck, need)) for _ in range(self.runouts)]
+        holes, pot, mine = state.deal.hole, float(state.pot), float(state.invested[seat])
+        total = 0.0
+        for board in boards:
+            scores = {p: evaluate(holes[p] + board) for p in contenders}
+            best = max(scores.values())
+            if scores[seat] == best:
+                total += pot / sum(1 for v in scores.values() if v == best)
+        return total / len(boards) - mine
+
     def _traverse(self, state: State, seat: int, reach: float) -> float:
         if state.is_terminal():
-            return state.utility(seat)
+            return self._terminal(state, seat)
         player = state.to_move
         if player != seat:
             return self._traverse(state.apply(self.target(state, player)), seat, reach)
         actions = state.legal_actions()
         n = len(actions)
-        group, bucket = state.infoset_parts(player)
+        group, bucket = self._parts(state, player)
         _, off = self.nodes.locate(group, bucket, n)
         regret, strat_sum = self.nodes.regret, self.nodes.strat
         positive = [max(r, 0.0) for r in regret[off:off + n]]
@@ -105,6 +138,10 @@ class Attacker:
         for i, u in utils.items():
             regret[off + i] = max(regret[off + i] + u - value, 0.0)
         return value
+
+    def _parts(self, state: State, player: int) -> tuple[str, int]:
+        """The table row's group and bucket for this spot (the exact infoset; ``Exploiter`` can coarsen it)."""
+        return state.infoset_parts(player)
 
     def _favour(self, state: State, actions: list[str]) -> tuple[int, float] | None:
         """``(action index, weight)`` the preference favours here, or ``None``: calling a postflop bet it covers."""

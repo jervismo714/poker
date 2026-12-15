@@ -25,6 +25,7 @@ import time
 from dataclasses import replace
 from pathlib import Path
 
+from . import coarse
 from . import abstraction, exploit, runs, safe_pickle
 from .agent import lookup
 from .blackrain import BlackRainTag
@@ -104,7 +105,7 @@ def chart(learned: dict, champion: dict, cfg3: Config, cfg: Config) -> dict:
             actions = state.legal_actions()
             if spot["actions"] is None:
                 spot["actions"], spot["names"] = actions, action_names(state)
-            row = lookup(learned, state.infoset(seat), len(actions))
+            row = coarse.row_for(learned, state, seat, len(actions))
             if row is not None:
                 total = sum(row) or 1.0
                 spot["hands"][label] = {"p": [round(x / total, 3) for x in row], "src": "learned"}

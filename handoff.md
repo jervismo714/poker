@@ -1,6 +1,6 @@
 # Project handoff
 
-Agents: read the short map in `CLAUDE.md` first; this file is the longer history. Read this if you are picking the project up cold (a person or a fresh Claude session). It is a snapshot from 2026-12-15 (early morning, Paris time) for the training side, and from 2026-12-12 for the advisor sections; check `git log` and open PRs for anything newer. Per-task handoffs are a different thing: those use `docs/HANDOFF.template.md`.
+Agents: read the short map in `CLAUDE.md` first; this file is the longer history. Read this if you are picking the project up cold (a person or a fresh Claude session). It is a snapshot from 2026-12-15 (early morning, Paris time) for the training side, and from 2026-12-12 for the advisor sections; check `git log` and open PRs for anything newer. For the state on 15 Dec midday (VM, R3 scores, the R4 rollout), see "Where things stand" and "Next round: 6人-R4" in `CLAUDE.md`. Per-task handoffs are a different thing: those use `docs/HANDOFF.template.md`.
 
 ## Goal
 

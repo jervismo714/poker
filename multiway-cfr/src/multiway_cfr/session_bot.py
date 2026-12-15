@@ -39,6 +39,7 @@ from collections import deque
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
+from . import coarse
 from . import abstraction, safe_pickle
 from .agent import lookup
 from .blackrain import BlackRainTag, hand_label, strength, top
@@ -86,7 +87,7 @@ class Bot:
         if self.tag_preflop and state.street == 0:  # the TAG's preflop, the trained bot after the flop
             self.from_base += 1
             return {a: float(a == self.tag(state, seat)) for a in actions}
-        row = lookup(self.learned, state.infoset(seat), len(actions))
+        row = coarse.row_for(self.learned, state, seat, len(actions))
         if row is not None:
             self.from_rows += 1
             total = sum(row) or 1.0

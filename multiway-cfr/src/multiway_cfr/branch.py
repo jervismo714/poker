@@ -32,6 +32,7 @@ import zlib
 from collections import defaultdict
 from pathlib import Path
 
+from . import coarse
 from .agent import lookup, pot_odds_action
 from .blackrain import BlackRainTag, hand_label
 from .bots import Policy
@@ -81,8 +82,9 @@ class SeededBot:
     def row(self, state: State, player: int) -> tuple[list[float] | None, str]:
         n = len(state.legal_actions())
         key = state.infoset(player)
-        if key in self.learned:
-            return lookup(self.learned, key, n), "learned"
+        row = coarse.row_for(self.learned, state, player, n)
+        if row is not None:
+            return row, "learned"
         probs = lookup(self.champion, key, n)
         return probs, "champion" if probs is not None else "no_row"
 
