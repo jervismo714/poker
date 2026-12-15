@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+"""Training speed check: traversals per second of one 6-max seat, with the real rules bot or the lookup table.
+
+    PYTHONPATH=src python3 scripts/speed_bench.py --minutes 5 --mode real
+    PYTHONPATH=src python3 scripts/speed_bench.py --minutes 5 --mode table --table /tmp/rules-table-0.json.gz
+
+The opponents are the 6人-R3 shares (rules 0.2, real-table 0.3, TAG 0.1, aggro 0.1, pool/LAG/counter/shover 0.05),
+with the BlackRain TAG standing in for the promoted field, so it runs anywhere without a champion file. It writes
+nothing but the table file (``--table``, kept between runs so a second run starts from what the first learned) and
+prints one line every minute and a summary; ``--dcfr`` also applies a Discounted CFR step every minute and times it.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+import time
+from dataclasses import replace
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from multiway_cfr.blackrain import BlackRainTag  # noqa: E402
+from multiway_cfr.exploit import Exploiter  # noqa: E402
+from multiway_cfr.game import DEFAULT_CONFIG  # noqa: E402
+from multiway_cfr.rules_bot import RulesBot  # noqa: E402
+from multiway_cfr.rules_table import RulesTable  # noqa: E402
+from multiway_cfr.styles import AggroStation, CounterTag, LooseAggressive, Population, RealPool, Shover  # noqa: E402
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("--minutes", type=float, default=5.0)
+    parser.add_argument("--mode", choices=("real", "table"), default="real")
+    parser.add_argument("--table", type=Path, help="table file to start from and save to (--mode table)")
+    parser.add_argument("--seat", type=int, default=0)
+    parser.add_argument("--rules-iterations", type=int, default=300)
+    parser.add_argument("--dcfr", action="store_true")
+    args = parser.parse_args()
+    cfg = replace(DEFAULT_CONFIG, players=6)
+    rules = RulesBot(args.rules_iterations)
+    table = None
+    if args.mode == "table":
+        table = RulesTable(rules)
+        if args.table is not None and args.table.exists():
+            table.load(args.table)
+    s = args.seat
+    me = Exploiter(cfg, table.choose if table else rules.choose, BlackRainTag(seed=100 + s).choose, s, 0.2, seed=s,
+                   tag=BlackRainTag(seed=200 + s).choose, tag_share=0.1, pool=Population(seed=300 + s).choose,
+                   pool_share=0.05, lag=LooseAggressive(seed=400 + s).choose, lag_share=0.05,
+                   counter=CounterTag(seed=500 + s).choose, counter_share=0.05,
+                   aggro=AggroStation(seed=600 + s).choose, aggro_share=0.1, shover=Shover(seed=700 + s).choose,
+                   shover_share=0.05, real=RealPool(seed=800 + s).choose, real_share=0.3)
+    start = last = time.time()
+    count = 0
+    dcfr_ms = []
+    try:
+        while time.time() - start < args.minutes * 60:
+            me.train(10)
+            if time.time() - last >= 60:
+                if args.dcfr:
+                    t0 = time.perf_counter()
+                    me.discount()
+                    dcfr_ms.append((time.perf_counter() - t0) * 1000)
+                rate = (me.iteration - count) / (time.time() - last)
+                count, last = me.iteration, time.time()
+                extra = f", table answers {table.hit_rate():.0%}" if table else ""
+                print(f"{(last - start) / 60:4.1f} min: {rate:6.1f} traversals/s, {rules.misses:,} rules calls{extra}",
+                      flush=True)
+    finally:
+        rules.close()
+        if table is not None and args.table is not None:
+            table.save(args.table)
+    elapsed = time.time() - start
+    print(f"{args.mode}: {me.iteration:,} traversals in {elapsed / 60:.1f} min = {me.iteration / elapsed:.1f}/s, "
+          f"{rules.misses:,} rules calls, {len(me.nodes):,} spots"
+          + (f", table answered {table.hit_rate():.0%} of rules decisions ({len(table.sure):,} sure keys)" if table else "")
+          + (f", DCFR step {sum(dcfr_ms) / len(dcfr_ms):.0f} ms" if dcfr_ms else ""))
+
+
+if __name__ == "__main__":
+    main()

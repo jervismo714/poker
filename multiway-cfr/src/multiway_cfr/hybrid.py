@@ -75,9 +75,12 @@ def gains(policy: Policy, baseline: Policy, cfg: Config, deals: int, seed: int,
 
 
 def gains_adjusted(policy: Policy, baseline: Policy, cfg: Config, deals: int, seed: int,
-                   equity_samples: int = EQUITY_SAMPLES, luck_samples: int = 0) -> tuple[list[float], list[float]]:
+                   equity_samples: int = EQUITY_SAMPLES, luck_samples: int = 0,
+                   stop=None) -> tuple[list[float], list[float]]:
     """``gains`` and, with ``luck_samples``, the same gains with board luck taken out (``play_adjusted``): same
-    expectation, smaller spread. Without it the second list equals the first."""
+    expectation, smaller spread. Without it the second list equals the first. ``stop`` (``sequential.Sequential``)
+    is asked after each deal with the luck-adjusted gains so far and ends the score early when it says so; the
+    deals played are the same first deals a full score plays."""
     rng = random.Random(seed)
     raw, adjusted = [], []
     for i in range(deals):
@@ -94,6 +97,8 @@ def gains_adjusted(policy: Policy, baseline: Policy, cfg: Config, deals: int, se
             total_adj += mine_adj[seat] - base_adj[seat]
         raw.append(total / cfg.players / cfg.big_blind)
         adjusted.append(total_adj / cfg.players / cfg.big_blind)
+        if stop is not None and stop(adjusted):
+            break
     return raw, adjusted
 
 
