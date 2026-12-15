@@ -4,6 +4,8 @@
 
 Read this file first; it is the short map. Open `handoff.md` only for history or detail, and a folder's own
 `AGENTS.md`/`README.md` only when you edit that folder. Use `graphify` (see AGENTS.md) before reading code.
+For an outside reviewer with no context: `docs/REVIEW-BRIEF.md` (whole project in one file, plus what to check).
+Keep it in step when the algorithm, scoring or current round changes.
 
 ## Keep this file current
 
@@ -140,8 +142,9 @@ hand buckets, full retrain) was not chosen. All new flags are off by default, so
 
 - VM: `poker-exploit6` on 6人-R3 with `--rules-table --dcfr` (CPython), 126-201 traversals/s per seat. Latest R3-v14:
   rules −6, TAG +69, LAG +90, station +43, all-in −52, real +80, replay −21, VPIP 22; nothing promoted.
-- R4 code merged; `docs/vm-rollout-r4.md` is READY and not yet run (needs the Mac Claude Code session). Until it runs,
-  the VM is R3. After it runs, the R3 workdir backup is `~/exploit6-bak-r3-<date>` and the old rows `~/exploit6-r3-layer`.
+- R4 rolled out on 15 Dec at 12:25 Paris (`docs/vm-rollout-r4.md`): the VM now runs 6人-R4. R3 workdir backup
+  `~/exploit6-bak-r3-<date>`, old rows `~/exploit6-r3-layer`. VM 5-min test: 10.3 vs 3.0 visits per spot, 116 vs 137
+  traversals/s; Jervis kept `--runouts 32`. Expect low scores for about a day.
 - Waiting on Jervis: output of `leak-compare.sh` (Mac); a plan to train against folds to half-pot (plan only).
 
 ## Open
