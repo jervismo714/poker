@@ -213,3 +213,16 @@ def test_the_full_ring_cutoff_folds_k9o_but_short_handed_cutoffs_still_open_it()
     assert tag.open_range(9, 0) == tag.open_range(7, 0)  # the button is unchanged
     for style in (LooseAggressive(seed=1), Nit(seed=1)):
         assert style.open_range(9, co9) == style.open_range(7, co7)
+
+
+def test_monster_on_board_calls_the_nut_flush_on_a_flush_board_a_monster(monkeypatch):
+    def cards(text):
+        return tuple(parse_card(text[i:i + 2]) for i in range(0, len(text), 2))
+
+    board = cards("2s4s5s8s9s")
+    assert strength(cards("AsKd"), board) == "high"  # the old test: same category as the board
+    monkeypatch.setattr(blackrain, "MONSTER_ON_BOARD", True)
+    assert strength(cards("AsKd"), board) == "monster"
+    assert strength(cards("AhKd"), board) == "high"  # plays the board's flush
+    assert strength(cards("KhKd"), cards("2s2h2d7c7h")) == "monster"  # a better full house than the board's
+    assert strength(cards("AhQd"), cards("KcKh2d2h5s")) != "monster"  # only a kicker: two pair stays two pair

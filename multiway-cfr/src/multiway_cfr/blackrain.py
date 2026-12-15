@@ -209,9 +209,16 @@ def _draw(hole: tuple[int, int], board: tuple[int, ...]) -> str | None:
     return None
 
 
+# 15 Dec review, fix 8 (off: the TAG base, RealPool and the bots that use them play as trained): on a five-card board
+# that already holds a straight or better, the category test below never calls a hand a monster even when the hole
+# cards make a better hand of that category (AsKd on 2s4s5s8s9s, the nut flush, reads "high"). With this on, such a
+# hand is a monster when the hole cards beat the board's own five cards.
+MONSTER_ON_BOARD = False
+
+
 def strength(hole: tuple[int, int], board: tuple[int, ...]) -> str:
     """``_strength``, remembered per hand and board."""
-    key = (hole, board)
+    key = (hole, board, MONSTER_ON_BOARD)
     found = _STRENGTH.get(key)
     if found is None:
         if len(_STRENGTH) >= _MEMO_LIMIT:
@@ -227,6 +234,9 @@ def _strength(hole: tuple[int, int], board: tuple[int, ...]) -> str:
     board_made = _board_category(board)
     if made > board_made and made >= 2 and not (made == 2 and board_made == 1):
         return "monster"
+    if (MONSTER_ON_BOARD and len(board) == 5 and made == board_made and made in (4, 5, 6, 8)
+            and evaluate(hole + board) > evaluate(board)):
+        return "monster"  # a better straight, flush, full house or straight flush than the board's
     pair = _pair_strength(hole, board)
     if pair is not None:
         return pair
