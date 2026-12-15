@@ -21,6 +21,7 @@ Variants (``--variants``, default all):
 * ``F``  C's preflop rows only
 * ``G``  C's postflop rows only
 * ``H``  C with the row margin applied to preference rows too
+* ``X3`` C with fix 3 (``learned(strict_exempt=True)``): only the rows of a preference that is on skip the margin
 
 Opponents (``--opponents``): ``rules`` (rules + EV, the bot's duplicate gain over it, as the VM's headline score),
 ``real`` (RealPool, fair sizes), ``real-legacy`` (RealPool as the VM trains and scores against it), ``tag``,
@@ -71,6 +72,7 @@ VARIANTS = {
     "F": "preflop rows only",
     "G": "postflop rows only",
     "H": "row margin on preference rows too",
+    "X3": "fix 3: margin exemption only for preferences that are on",
 }
 OPPONENTS = ("rules", "real", "real-legacy", "tag", "aggro")
 SEEDS = {"rules": exploit.SCORE_SEED, "tag": exploit.SCORE_SEED + 1, "aggro": exploit.SCORE_SEED + 4,
@@ -120,11 +122,11 @@ def is_preflop(name: str) -> bool:
 
 
 def export_rows(me: Exploiter, min_visits: int, margin: float, pref: Preference | None,
-                margin_on_preference: bool = False) -> dict[str, list[float]]:
+                margin_on_preference: bool = False, strict_exempt: bool = False) -> dict[str, list[float]]:
     """``me.learned`` under ``pref``; with ``margin_on_preference`` the margin test covers preference rows too."""
     me.preference = pref
     if not margin_on_preference or margin <= 0.0:
-        return me.learned(min_visits, margin)
+        return me.learned(min_visits, margin, strict_exempt)
     rows = {k: p for k, p in me.strategy().items() if me.visits[k] >= min_visits and max(p) == 1.0}
     out = {}
     for name, (regret, _) in me.nodes.pairs():
@@ -140,7 +142,7 @@ def variant_rows(workdir: Path, cfg: Config, champion: dict, opts: dict, wanted:
     min_visits = int(opts.get("min_visits", exploit.MIN_VISITS))
     margin = float(opts.get("row_margin", 0.0))
     pref = preference_from(opts)
-    learned = ("A", "C", "D", "E", "P", "F", "G", "H")
+    learned = ("A", "C", "D", "E", "P", "F", "G", "H", "X3")
     out: dict[str, dict] = {name: {} for name in wanted if name in learned}
     for seat in range(cfg.players):
         path = checkpoint_path(workdir, seat)
@@ -157,6 +159,8 @@ def variant_rows(workdir: Path, cfg: Config, champion: dict, opts: dict, wanted:
                                  ("P", None, False), ("H", pref, True)):
             if name in out:
                 out[name].update(export_rows(me, min_visits, margin, p, on_pref))
+        if "X3" in out:
+            out["X3"].update(export_rows(me, min_visits, margin, pref, strict_exempt=True))
         del me
     if "A0" in wanted:
         out["A0"] = dict(champion)
