@@ -162,6 +162,9 @@ hand buckets, full retrain) was not chosen. All new flags are off by default, so
 - `blackrain.MONSTER_ON_BOARD` (fix 8 of the 15 Dec review, off): on a river board with a straight or better, a hand
   whose hole cards beat the board's five reads `monster` (AsKd on 2s4s5s8s9s read `high`). It changes the TAG base,
   RealPool and the bots built on them, so turning it on is a VM decision for Jervis.
+- `styles.LEGACY_LINEUPS` (fix 7 of the 15 Dec review, on = old): `Population` and `League` pick each seat's player
+  with CRC32, which ties the seats of a deal together (28 of 4,096 six-seat lineups). Off: BLAKE2b, every lineup
+  turns up. It changes training opponents, so turning it off is a VM decision for Jervis.
 
 ## Where things stand (15 Dec, ~12:00 Paris)
 

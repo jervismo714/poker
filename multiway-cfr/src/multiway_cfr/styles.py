@@ -31,6 +31,7 @@ The styles change with ``blackrain.VERSION`` (saved in run settings as ``tag_ver
 
 from __future__ import annotations
 
+import hashlib
 import random
 import zlib
 
@@ -428,16 +429,30 @@ STYLES: dict[str, type[BlackRainTag]] = {"tag": BlackRainTag, "lag": LooseAggres
                                          "station": CallingStation}
 
 
+# 15 Dec review, fix 7 (on = the old pick, as the VM trains): CRC32 is linear, so the seats of one deal, whose keys
+# differ only in the seat digit, got picks tied to each other: 28 of 4,096 six-seat style lineups in 10,000 deals
+# (League with two members: 12 of 64). With this off, picks come from BLAKE2b and every lineup turns up.
+LEGACY_LINEUPS = True
+
+
+def pick(key: bytes, n: int, legacy: bool | None = None) -> int:
+    """An index below ``n`` drawn from ``key``: CRC32 with ``legacy`` (default ``LEGACY_LINEUPS``), else BLAKE2b."""
+    if LEGACY_LINEUPS if legacy is None else legacy:
+        return zlib.crc32(key) % n
+    return int.from_bytes(hashlib.blake2b(key, digest_size=8).digest(), "big") % n
+
+
 class Population:
     """A table of mixed rule players: each seat of each deal gets one of ``styles`` at random."""
 
-    def __init__(self, seed: int = 0, styles: tuple[str, ...] = ("tag", "lag", "nit", "station")) -> None:
-        self.seed = seed
+    def __init__(self, seed: int = 0, styles: tuple[str, ...] = ("tag", "lag", "nit", "station"),
+                 legacy: bool | None = None) -> None:
+        self.seed, self.legacy = seed, legacy
         self.players = [STYLES[name](seed=seed + i) for i, name in enumerate(styles)]
 
     def style_of(self, state: State, player: int) -> BlackRainTag:
         key = f"{self.seed}|{player}|{state.deal.hole}|{state.deal.board}".encode()
-        return self.players[zlib.crc32(key) % len(self.players)]
+        return self.players[pick(key, len(self.players), self.legacy)]
 
     def choose(self, state: State, player: int) -> str:
         return self.style_of(state, player).choose(state, player)
