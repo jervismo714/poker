@@ -31,6 +31,7 @@ The styles change with ``blackrain.VERSION`` (saved in run settings as ``tag_ver
 
 from __future__ import annotations
 
+import random
 import zlib
 
 from .blackrain import (
@@ -390,6 +391,20 @@ class RealPool(LooseAggressive):
     pot_share = 0.4
     call_share = (0.5, 0.7)  # share of hands that call one raise: elsewhere, in the big blind
 
+    def __init__(self, seed: int = 0, legacy_sizes: bool = False) -> None:
+        """``legacy_sizes`` keeps the pre-15-Dec sizing, which drew the pot-or-half roll from the same random number
+        that had just decided to bet: bluffs (bet on a low roll) were almost always pot sized and big hands half the
+        time, a tell a trained bot can read. The VM's 6人-R3/R4 runs were trained and scored against that version."""
+        super().__init__(seed)
+        self.legacy_sizes = legacy_sizes
+
+    def _size_rng(self, state: State, player: int) -> random.Random:
+        if self.legacy_sizes:
+            return self._rng(state, player)
+        board = state.deal.board[: BIG_STREET[state.street]]
+        key = f"{self.seed}|size|{player}|{state.deal.hole[player]}|{board}|{state.history}"
+        return random.Random(zlib.crc32(key.encode()))
+
     def unopened_other(self, state: State, label: str, to_call: int) -> str:
         if to_call == 0:
             return CALL
@@ -404,7 +419,7 @@ class RealPool(LooseAggressive):
 
     def _postflop(self, state: State, player: int) -> str:
         action = super()._postflop(state, player)
-        if action == "h" and "p" in state.legal_actions() and self._rng(state, player).random() < self.pot_share:
+        if action == "h" and "p" in state.legal_actions() and self._size_rng(state, player).random() < self.pot_share:
             return "p"
         return action
 
