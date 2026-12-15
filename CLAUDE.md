@@ -150,6 +150,11 @@ hand buckets, full retrain) was not chosen. All new flags are off by default, so
   `exploit.REAL_LEGACY_SIZES = True` keeps the VM's training and `real` score on the old version until Jervis says
   otherwise (that change starts a new run).
 
+- Paired export comparison (15 Dec, approved): `python3 -m multiway_cfr.export_compare` on the Mac, from copies of
+  the VM's checkpoints; runbook `docs/mac-export-compare.md`. Variants A bare base, A0 champion rows only, B field,
+  C current export, D TAG slack off, E TAG preference off, P plain greedy, F preflop only, G postflop only, H margin
+  on preference rows; opponents rules, real, real-legacy, tag, aggro; `--old-scorer`, `--seed-offset` for unseen deals.
+
 ## Where things stand (15 Dec, ~12:00 Paris)
 
 - VM: `poker-exploit6` on 6人-R3 with `--rules-table --dcfr` (CPython), 126-201 traversals/s per seat. Latest R3-v14:

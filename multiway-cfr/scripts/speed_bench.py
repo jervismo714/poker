@@ -39,6 +39,8 @@ def main() -> None:
     parser.add_argument("--dcfr", action="store_true")
     parser.add_argument("--coarse-spots", action="store_true", help="key rows as exploit --coarse-spots does")
     parser.add_argument("--runouts", type=int, default=0, help="as exploit --runouts")
+    parser.add_argument("--real-legacy-sizes", action="store_true",
+                        help="the real-table opponent with its old bet sizing, as the VM's 6人-R3/R4 runs train")
     args = parser.parse_args()
     cfg = replace(DEFAULT_CONFIG, players=6)
     rules = RulesBot(args.rules_iterations)
@@ -53,7 +55,8 @@ def main() -> None:
                    pool_share=0.05, lag=LooseAggressive(seed=400 + s).choose, lag_share=0.05,
                    counter=CounterTag(seed=500 + s).choose, counter_share=0.05,
                    aggro=AggroStation(seed=600 + s).choose, aggro_share=0.1, shover=Shover(seed=700 + s).choose,
-                   shover_share=0.05, real=RealPool(seed=800 + s).choose, real_share=0.3)
+                   shover_share=0.05, real=RealPool(seed=800 + s, legacy_sizes=args.real_legacy_sizes).choose,
+                   real_share=0.3)
     if args.coarse_spots:
         from multiway_cfr import coarse
         me.spot_keys = coarse.KIND

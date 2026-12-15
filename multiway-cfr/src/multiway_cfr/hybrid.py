@@ -76,11 +76,11 @@ def gains(policy: Policy, baseline: Policy, cfg: Config, deals: int, seed: int,
 
 def gains_adjusted(policy: Policy, baseline: Policy, cfg: Config, deals: int, seed: int,
                    equity_samples: int = EQUITY_SAMPLES, luck_samples: int = 0,
-                   stop=None) -> tuple[list[float], list[float]]:
+                   stop=None, legacy_settle: bool = False) -> tuple[list[float], list[float]]:
     """``gains`` and, with ``luck_samples``, the same gains with board luck taken out (``play_adjusted``): same
     expectation, smaller spread. Without it the second list equals the first. ``stop`` (``sequential.Sequential``)
     is asked after each deal with the luck-adjusted gains so far and ends the score early when it says so; the
-    deals played are the same first deals a full score plays."""
+    deals played are the same first deals a full score plays. ``legacy_settle``: ``evaluate.final_utilities``."""
     rng = random.Random(seed)
     raw, adjusted = [], []
     for i in range(deals):
@@ -88,11 +88,13 @@ def gains_adjusted(policy: Policy, baseline: Policy, cfg: Config, deals: int, se
         # the same equity draws for every replay of a deal, so identical play settles identically
         settle = lambda: random.Random(seed * 1_000_003 + i)  # noqa: E731
         luck = seed * 1_000_003 + i
-        base, base_adj = play_adjusted(deal, [baseline] * cfg.players, cfg, settle(), equity_samples, luck_samples, luck)
+        base, base_adj = play_adjusted(deal, [baseline] * cfg.players, cfg, settle(), equity_samples, luck_samples, luck,
+                                       legacy_settle)
         total = total_adj = 0.0
         for seat in range(cfg.players):
             policies = [policy if p == seat else baseline for p in range(cfg.players)]
-            mine, mine_adj = play_adjusted(deal, policies, cfg, settle(), equity_samples, luck_samples, luck)
+            mine, mine_adj = play_adjusted(deal, policies, cfg, settle(), equity_samples, luck_samples, luck,
+                                           legacy_settle)
             total += mine[seat] - base[seat]
             total_adj += mine_adj[seat] - base_adj[seat]
         raw.append(total / cfg.players / cfg.big_blind)
