@@ -113,3 +113,10 @@ def test_summary_keeps_totals_only_and_the_bench_reads_a_fixed_hand_file(tmp_pat
         pass
     else:
         raise AssertionError("a 9-player bot must be refused")
+
+
+def test_a_four_way_tie_pays_a_quarter_in_the_replay():
+    assert sb.share_of_pot(7, [7, 7, 7]) == 0.25
+    assert sb.share_of_pot(7, [7, 3]) == 0.5
+    assert sb.share_of_pot(7, [3, 2]) == 1.0 and sb.share_of_pot(2, [7, 3]) == 0.0
+    assert sb.share_of_pot(7, [7, 7, 7], legacy=True) == 0.5  # the old replay
