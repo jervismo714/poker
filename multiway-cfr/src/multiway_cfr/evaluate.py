@@ -41,17 +41,24 @@ def runouts(known: tuple[int, ...], dead: set[int], rng: random.Random, samples:
     return [known + tuple(rng.sample(deck, missing)) for _ in range(samples)]
 
 
-def final_utilities(state: State, rng: random.Random | None = None, samples: int = 0) -> list[float]:
+def final_utilities(state: State, rng: random.Random | None = None, samples: int = 0,
+                    legacy_settle: bool = False) -> list[float]:
     """Net chips per seat. With ``samples`` > 0 a hand that ended all-in before the river is settled by the
     average share of the pot over unseen board completions instead of by the board that happened to fall
-    (all-in equity), which removes the luck of the last cards from the benchmark."""
+    (all-in equity), which removes the luck of the last cards from the benchmark.
+
+    Every dealt hole card is dead, folded ones too: the real board comes from the rest of the deck, so this is the
+    true expectation, and it matches ``equity`` (the luck correction). Before 15 Dec 2026 folded cards went back
+    into the deck, which on a 6-max table moved a single all-in by up to ~30 bb; ``legacy_settle`` keeps that old
+    settlement so old scores can be reproduced and the size of the bug measured."""
     n = state.cfg.players
     contenders = state.active()
     if samples <= 0 or len(contenders) < 2 or state.street == 3:
         return [state.utility(p) for p in range(n)]
     deal = state.deal
     known = deal.board[: (0, 3, 4, 5)[state.street]]
-    dead = set(known) | {c for p in contenders for c in deal.hole[p]}
+    holders = contenders if legacy_settle else range(n)
+    dead = set(known) | {c for p in holders for c in deal.hole[p]}
     share = dict.fromkeys(contenders, 0.0)
     boards = runouts(known, dead, rng or random.Random(0), samples)
     for board in boards:
@@ -87,7 +94,8 @@ def equity(deal: Deal, contenders: list[int], street: int, rng: random.Random, s
 
 
 def play_adjusted(deal: Deal, policies: list[Policy], cfg: Config, rng: random.Random | None = None,
-                  equity_samples: int = 0, luck_samples: int = 0, luck_seed: int = 0) -> tuple[list[float], list[float]]:
+                  equity_samples: int = 0, luck_samples: int = 0, luck_seed: int = 0,
+                  legacy_settle: bool = False) -> tuple[list[float], list[float]]:
     """``(net chips per seat, the same with board luck taken out)``.
 
     The luck term is a control variate in the spirit of AIVAT, with all-in equity as the value estimate: each time
@@ -97,7 +105,8 @@ def play_adjusted(deal: Deal, policies: list[Policy], cfg: Config, rng: random.R
     could fall, so the adjusted result has the same expectation as the raw one, whatever the policies do; what it
     removes is the swing from who the board happened to favour. Identical play on the same deal gets identical
     corrections (the equity sample is seeded by ``luck_seed`` and the action history), so a duplicate comparison
-    still cancels exactly. With ``luck_samples`` 0 the second list equals the first."""
+    still cancels exactly. With ``luck_samples`` 0 the second list equals the first. ``legacy_settle``: see
+    ``final_utilities``."""
     state = State(deal, cfg)
     n = cfg.players
     correction = [0.0] * n
@@ -113,7 +122,7 @@ def play_adjusted(deal: Deal, policies: list[Policy], cfg: Config, rng: random.R
                 now = equity(deal, contenders, state.street, draw, luck_samples)
                 for c in contenders:
                     correction[c] += state.pot * (now[c] - was[c])
-    raw = final_utilities(state, rng, equity_samples)
+    raw = final_utilities(state, rng, equity_samples, legacy_settle)
     return raw, [r - c for r, c in zip(raw, correction)]
 
 
