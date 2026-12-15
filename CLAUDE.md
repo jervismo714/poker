@@ -144,9 +144,9 @@ hand buckets, full retrain) was not chosen. All new flags are off by default, so
   `stats` (VPIP, PFR, `by_position`); `settings`; `promoted`. On the VM: `grep SCORE ~/exploit6.log | tail`.
 - Scores are duplicate bb/100, luck-adjusted. Rules + EV, real tables and the replay are the headline; scripted bots
   (TAG, LAG, pool, counter) are reference because a habit can farm them.
-- `field_mean` (+72.9 in 6人-R3) is the untrained base (champion hybrid + TAG fallback) under the same rules + EV
-  score; the bot is promoted only when clearly above it. R3-v3..v10 sit at +22..+29, so nothing has been promoted.
-  Where the gap comes from: `sh multiway-cfr/scripts/leak-compare.sh ubuntu@HOST` on the Mac (read only).
+- `field_mean` (+72.9 in 6人-R3) is the **warm-start field** v0 (rows transferred from the 9-seat run,
+  `league/v0.pkl`), not the untrained base (checked 15 Dec: its cached side scores reproduce exactly). The bot is
+  promoted only when clearly above the field. Where a gap to the untrained base comes from: `sh multiway-cfr/scripts/leak-compare.sh ubuntu@HOST` on the Mac (read only).
 - All-in settlement (`evaluate.final_utilities`, PR from 15 Dec review): every dealt hole card is dead, folded ones
   too. Before that fix, folded cards went back into the deck (one 6-max turn all-in: −31.6 bb scored vs −61.0 bb
   true). `legacy_settle=True` reproduces old scores; scores logged before the VM pulled the fix used the old rule.
@@ -158,7 +158,12 @@ hand buckets, full retrain) was not chosen. All new flags are off by default, so
 - Paired export comparison (15 Dec, approved): `python3 -m multiway_cfr.export_compare` on the Mac, from copies of
   the VM's checkpoints; runbook `docs/mac-export-compare.md`. Variants A bare base, A0 champion rows only, B field,
   C current export, D TAG slack off, E TAG preference off, P plain greedy, F preflop only, G postflop only, H margin
-  on preference rows, X3 fix 3 (`learned(strict_exempt=True)`, margin exemption only for preferences that are on), X4 fix 4 (`learned(drop_ties=True)`, exact ties left to the base); opponents rules, real, real-legacy, tag, aggro; `--old-scorer`, `--seed-offset` for unseen deals.
+  on preference rows, X3 fix 3 (`learned(strict_exempt=True)`, margin exemption only for preferences that are on), X4 fix 4 (`learned(drop_ties=True)`, exact ties left to the base); opponents rules, real, real-legacy, tag, aggro; `--old-scorer`, `--seed-offset` for unseen deals. Also variant W (`league/v0.pkl`) and opponents pool, lag,
+  counter, shover, league, raiser (scripted high-frequency raiser), d (a table of variant D). One output directory per
+  code/config/seed bundle (`manifest.json`; a mismatch or a short result file stops the run). `--rules-table FILE`
+  answers from a frozen table (no learning). `leaks.compare` plays two separately re-seeded bots, so a bot against
+  itself shows no disagreement. A controlled mix trial (rules 40 / real 10 against the R4 mix) is prepared, not
+  approved: `scripts/p1a.py`, `docs/mac-p1a.md`.
 - `blackrain.MONSTER_ON_BOARD` (fix 8 of the 15 Dec review, off): on a river board with a straight or better, a hand
   whose hole cards beat the board's five reads `monster` (AsKd on 2s4s5s8s9s read `high`). It changes the TAG base,
   RealPool and the bots built on them, so turning it on is a VM decision for Jervis.
