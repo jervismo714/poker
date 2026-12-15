@@ -1,0 +1,30 @@
+name: claude-md-check
+
+# Warns (never fails) when a PR changes code, scripts or workflows that agents rely on without updating CLAUDE.md,
+# the short map every new agent reads first. Runs on every PR so it can never block one by not starting.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  claude-md-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Compare changed files
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          changed=$(git diff --name-only "$BASE"...HEAD)
+          code=$(printf '%s\n' "$changed" | grep -E '^(multiway-cfr/(src|scripts)/|scripts/|\.github/workflows/)' || true)
+          if [ -n "$code" ] && ! printf '%s\n' "$changed" | grep -qx 'CLAUDE.md'; then
+            echo "::warning title=CLAUDE.md not updated::This PR changes code, scripts or workflows but not CLAUDE.md. Update it if behaviour, settings, flags, scripts or VM commands changed."
+            { echo "### CLAUDE.md not updated"; echo; echo "Changed without it:"; printf -- '- %s\n' $code; } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "CLAUDE.md check passed"
+          fi
