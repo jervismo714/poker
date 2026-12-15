@@ -40,6 +40,7 @@ class Attacker:
         self.preference = None  # an exploit.Preference: weights calling a bet when the strategy is worked out
         self.discounts = 0  # Discounted CFR steps applied so far (``discount``)
         self.runouts = 0  # all-in before the river: average the result over this many boards (0 = the deal's board)
+        self.exact_river = False  # with ``runouts``: one card to come is always enumerated (15 Dec review, fix 2)
         self._runout_rng = random.Random(seed + 7919)
 
     def decay(self, factor: float) -> None:
@@ -79,7 +80,8 @@ class Attacker:
         """The seat's result at the end of the hand. With ``runouts``, a hand that ends all in before the river is
         worth its expected result over the cards still to come (every card when few are left, else ``runouts``
         random boards), not the one board the deal holds: no decision is left, so this is an unbiased, lower-variance
-        estimate (a zero-variance chance baseline in the sense of VR-MCCFR)."""
+        estimate (a zero-variance chance baseline in the sense of VR-MCCFR). In 6-max a turn all in leaves 36 cards,
+        more than 32 runouts, so it was sampled; ``exact_river`` enumerates every river card instead (exact)."""
         contenders = state.active()
         if self.runouts <= 0 or len(contenders) < 2 or state.street >= 3:
             return state.utility(seat)
@@ -91,7 +93,7 @@ class Attacker:
         for hole in state.deal.hole:
             dead.update(hole)
         deck = [c for c in range(52) if c not in dead]
-        if need == 1 and len(deck) <= self.runouts:
+        if need == 1 and (self.exact_river or len(deck) <= self.runouts):
             boards = [shown + (c,) for c in deck]
         else:
             rng = self._runout_rng

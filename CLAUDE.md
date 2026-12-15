@@ -82,7 +82,8 @@ hand buckets, full retrain) was not chosen. All new flags are off by default, so
   Checkpoints store their keys (`"spots"`); a seat refuses a checkpoint keyed the other way. Readers
   (`Overlay`, session_bot, review_chart, audit, branch, hand_spots) look up exact then coarse (`coarse.row_for`).
 - `--runouts N` (item 3b, a run setting): a hand that ends all-in before the river is scored as the average over the
-  remaining board (exact when one card is left and the deck is small, else N random boards). R4 uses 32.
+  remaining board (exact when one card is left and the deck is small, else N random boards). R4 uses 32. In 6-max a
+  turn all in leaves 36 cards, so R4 samples 32; `--exact-river` (fix 2, off, not a run setting) enumerates all 36.
 - `--min-visits` (default 30) and `--row-margin` (item 3a, run settings when not default): a learned row is used only
   with that many visits and when its best action leads the second by that share of the best regret. R4 uses
   30 and 0.2. 4 seeds x 12 min, same seat and opponents: R3 rows pick the same action in 70% of rows across seeds,
