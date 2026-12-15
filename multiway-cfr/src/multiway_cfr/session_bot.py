@@ -53,6 +53,7 @@ ENGINE = order(SEATS)  # engine seats in preflop acting order: UTG, HJ, CO, BTN,
 STREETS = ("preflop", "flop", "turn", "river")
 BASE_SAMPLES = 24
 EQUITY_SAMPLES = 300
+LEGACY_TIES = False  # True: a tie at showdown pays 0.5 however many tie (before the 15 Dec review, fix 9)
 ALL_COMBOS = [(a, b) for a in range(52) for b in range(a)]
 CONTINUE = {"monster", "tptk", "top", "middle", "weak", "flush", "oesd", "gutshot"}  # hands that call a small bet
 STRONG = {"monster", "tptk", "top", "middle", "flush", "oesd"}  # hands that call a big one
@@ -311,6 +312,14 @@ def _range(share: float, dead: set[int], board: tuple[int, ...], keep: set[str] 
     return pool
 
 
+def share_of_pot(mine: int, theirs: list[int], legacy: bool = False) -> float:
+    """The player's share of a pot: 1 when best, 1/k when k hands tie for best (``legacy``: 0.5 for any tie)."""
+    best = max(theirs)
+    if mine != best:
+        return 1.0 if mine > best else 0.0
+    return 0.5 if legacy else 1.0 / (1 + sum(1 for t in theirs if t == best))
+
+
 class Estimator:
     """Results of the lines the player did not take, cached per hand, turn and action."""
 
@@ -373,8 +382,7 @@ class Estimator:
             while len(full) < 5:
                 full.append(rest.pop(rng.randrange(len(rest))))
             mine = evaluate(self.hole + tuple(full))
-            best = max(evaluate(o + tuple(full)) for o in opps)
-            won += 1.0 if mine > best else 0.5 if mine == best else 0.0
+            won += share_of_pot(mine, [evaluate(o + tuple(full)) for o in opps], LEGACY_TIES)
             done += 1
         return won / done if done else 0.5
 

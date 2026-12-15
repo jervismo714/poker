@@ -138,7 +138,8 @@ hand buckets, full retrain) was not chosen. All new flags are off by default, so
 
 - Runs and scores: `exploit6-history.json` in the `cotrain-data` release (GitHub REST: list assets, download by id;
   GraphQL is blocked here). Fields: `label`, `mean`/`se` (vs rules + EV), `<opp>_mean`/`<opp>_se` for tag, lag,
-  counter, aggro, shover, pool, real; `replay_mean`/`replay_se` (bot minus Jervis on his hands, luck taken out);
+  counter, aggro, shover, pool, real; `replay_mean`/`replay_se` (bot minus Jervis on his hands, luck taken out;
+  since fix 9 of the 15 Dec review a k-way tie pays 1/k, `session_bot.LEGACY_TIES` keeps the old 0.5);
   `stats` (VPIP, PFR, `by_position`); `settings`; `promoted`. On the VM: `grep SCORE ~/exploit6.log | tail`.
 - Scores are duplicate bb/100, luck-adjusted. Rules + EV, real tables and the replay are the headline; scripted bots
   (TAG, LAG, pool, counter) are reference because a habit can farm them.
