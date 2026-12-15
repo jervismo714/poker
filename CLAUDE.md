@@ -67,17 +67,22 @@ PR (and `handoff.md` when the history matters). CI (`claude-md-check`) warns whe
 ## Training speed (15 Dec)
 
 - The rules + EV bot (node worker, Monte Carlo equity) takes ~93% of training time at rules share 0.2: one 6-max seat
-  does ~22 traversals/s with it, ~330/s without (x86 here; the VM is slower). Scoring is ~90% the rules + EV score.
+  does ~22 traversals/s with it, ~330/s without (x86 here; the VM is slower). 10-min local test: real bot 23.7/s,
+  table 113.9/s (4.8x, table answered 63% of rules decisions), table + DCFR 114.4/s (DCFR step 50 ms). Scoring is ~90% the rules + EV score.
 - `--rules-table` (training only): answers rules spots from `rules-table-<seat>.json.gz` in the workdir once a key has
   8 answers, 90% the same (`--rules-table-min`, `--rules-table-share`); learns as it trains, loads other seats'
-  files (and `rules-table-prewarm.json.gz`) as a base. Preflop key = advisor input with the hand class (agrees ~100%);
-  postflop key = EHS twentieths, draw, opponents, price, bet size, SPR tier (agrees ~90%; the real bot agrees with
+  files (and `rules-table-prewarm.json.gz`) as a base. Preflop key = advisor input with the hand class (held-out test: answers 82%, agrees 100%);
+  postflop key = EHS twentieths, draw, opponents, price, bet size, SPR tier (answers 56%, agrees 89.6%; the real bot agrees with
   itself 95% on a new random draw). Check: `python -m multiway_cfr.rules_table check --workdir ~/exploit6`.
-  Pre-fill: `... rules_table build --workdir DIR --seat N --minutes M`; a pre-filled table is the asset
-  `rules-table-prewarm.json.gz` of the `rules-table` release. Scoring always uses the real bot.
+  Pre-fill: `... rules_table build --workdir DIR --seat N --minutes M`, then `merge --workdir DIR --out FILE`; the
+  pre-filled table is `multiway-cfr/data/rules-table-prewarm.json.gz` (17 min x 3 seats, 29k keys; generated rules
+  answers only, safe to commit). Scoring always uses the real bot.
 - PyPy: `scripts/pypy-setup.sh` installs it to `~/pypy`; the unit then runs `--python ~/pypy/bin/pypy3` with
   `--env PYTHONPATH=<repo>/multiway-cfr/src`. Checkpoints are the same pickles, so rollback is the old unit.
-- `--dcfr`: Discounted CFR step at each save (alpha 1.5, gamma 2; step count saved in the checkpoint). Off.
+- `--dcfr`: Discounted CFR step at each save (alpha 1.5, gamma 2; step count saved in the checkpoint). Off in the
+  code; Jervis asked for it on in poker-exploit6 (15 Dec).
+- Rollout of table + DCFR + PyPy on the VM: `docs/vm-rollout-speedups.md` (for the Claude Code session on Jervis's
+  Mac: pull, 10-minute test, switch, success checks, rollback `~/poker-exploit6.service.bak-speed`).
 - `--sequential 250`: each duplicate score stops early once clear (O'Brien-Fleming, look every 250 deals): side scores
   vs 0, the rules + EV score vs the field's own score. `<name>_hands` < `<name>_planned` when it stopped. A run
   setting. Saves ~8% of scoring on R3 numbers (side scores stop at 250-500 deals; the main score is close to the

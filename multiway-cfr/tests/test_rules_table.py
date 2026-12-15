@@ -116,3 +116,18 @@ def test_dcfr_discount_factors_and_resume(tmp_path):
     again.load(tmp_path / "s.pkl")
     assert again.discounts == 2
     assert Attacker(CFG, me.rules).discounts == 0
+
+
+def test_merge_adds_up_the_seats_tables(tmp_path):
+    from multiway_cfr.rules_table import main
+
+    state, player = first_spot()
+    for seat in (0, 1):
+        table = RulesTable(FakeRules(lambda s, p: {"action": "CALL"}), min_count=2)
+        for _ in range(3):
+            table.choose(state, player)
+        table.save(table_path(tmp_path, seat))
+    out = tmp_path / "merged.json.gz"
+    main(["merge", "--workdir", str(tmp_path), "--out", str(out)])
+    merged = RulesTable(FakeRules(lambda s, p: {"action": "FOLD"}))
+    assert sum(merged._read(out)[spot_key(state, player)].values()) == 4  # 2 asked per seat, then answered itself

@@ -205,16 +205,25 @@ def build(workdir: Path, seat: int, minutes: float, cfg, rules: RulesBot, min_co
     return table
 
 
+class _Iterations:
+    """What ``RulesTable`` needs of a rules bot to read and write files, without starting node."""
+
+    def __init__(self, iterations: int) -> None:
+        self.worker_iterations = iterations
+
+
 def main(argv: list[str] | None = None) -> None:
     """``check``: a workdir's tables against the real rules bot on spots they were not filled from.
-    ``build``: fill one seat's table ahead of training (``--minutes``)."""
+    ``build``: fill one seat's table ahead of training (``--minutes``). ``merge``: add up a workdir's tables into
+    ``--out`` (a pre-filled table to copy into another workdir as ``rules-table-prewarm.json.gz``)."""
     import argparse
     from dataclasses import replace
 
     from .game import DEFAULT_CONFIG
 
     parser = argparse.ArgumentParser(description="Rules + EV lookup table: check it against the real bot, or build it")
-    parser.add_argument("what", choices=("check", "build"))
+    parser.add_argument("what", choices=("check", "build", "merge"))
+    parser.add_argument("--out", type=Path, help="merge: the one file to write (e.g. rules-table-prewarm.json.gz)")
     parser.add_argument("--workdir", type=Path, required=True, help="the exploit workdir (rules-table-*.json.gz)")
     parser.add_argument("--players", type=int, default=6)
     parser.add_argument("--traversals", type=int, default=60, help="check: training traversals to take test spots from")
@@ -226,6 +235,16 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--seed", type=int, default=99)
     args = parser.parse_args(argv)
     cfg = replace(DEFAULT_CONFIG, players=args.players)
+    if args.what == "merge":
+        if args.out is None:
+            raise SystemExit("merge needs --out")
+        files = sorted(p for p in args.workdir.glob("rules-table-*.json.gz") if p.resolve() != args.out.resolve())
+        table = RulesTable(_Iterations(args.rules_iterations), args.min_count, args.share)
+        table.load(args.workdir / "none", files)
+        table.cells, table.base = table.base, {}
+        table.save(args.out)
+        print(f"{len(files)} files -> {args.out}: {len(table.cells):,} keys, {len(table.sure):,} the table answers")
+        return
     rules = RulesBot(args.rules_iterations)
     try:
         if args.what == "build":
