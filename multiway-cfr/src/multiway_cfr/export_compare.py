@@ -22,6 +22,7 @@ Variants (``--variants``, default all):
 * ``G``  C's postflop rows only
 * ``H``  C with the row margin applied to preference rows too
 * ``X3`` C with fix 3 (``learned(strict_exempt=True)``): only the rows of a preference that is on skip the margin
+* ``X4`` C with fix 4 (``learned(drop_ties=True)``): rows of an exact tie left to the base
 
 Opponents (``--opponents``): ``rules`` (rules + EV, the bot's duplicate gain over it, as the VM's headline score),
 ``real`` (RealPool, fair sizes), ``real-legacy`` (RealPool as the VM trains and scores against it), ``tag``,
@@ -73,6 +74,7 @@ VARIANTS = {
     "G": "postflop rows only",
     "H": "row margin on preference rows too",
     "X3": "fix 3: margin exemption only for preferences that are on",
+    "X4": "fix 4: rows of an exact tie left to the base",
 }
 OPPONENTS = ("rules", "real", "real-legacy", "tag", "aggro")
 SEEDS = {"rules": exploit.SCORE_SEED, "tag": exploit.SCORE_SEED + 1, "aggro": exploit.SCORE_SEED + 4,
@@ -142,7 +144,7 @@ def variant_rows(workdir: Path, cfg: Config, champion: dict, opts: dict, wanted:
     min_visits = int(opts.get("min_visits", exploit.MIN_VISITS))
     margin = float(opts.get("row_margin", 0.0))
     pref = preference_from(opts)
-    learned = ("A", "C", "D", "E", "P", "F", "G", "H", "X3")
+    learned = ("A", "C", "D", "E", "P", "F", "G", "H", "X3", "X4")
     out: dict[str, dict] = {name: {} for name in wanted if name in learned}
     for seat in range(cfg.players):
         path = checkpoint_path(workdir, seat)
@@ -151,7 +153,7 @@ def variant_rows(workdir: Path, cfg: Config, champion: dict, opts: dict, wanted:
         me = Exploiter(cfg, None, None, seat, 0.0)
         me.load(path)
         current = export_rows(me, min_visits, margin, pref)
-        for name, rows in (("C", current), ("F", {k: v for k, v in current.items() if is_preflop(k)}),
+        for name, rows in (("C", current), ("X4", {k: v for k, v in current.items() if not exploit.is_tie(v)}), ("F", {k: v for k, v in current.items() if is_preflop(k)}),
                            ("G", {k: v for k, v in current.items() if not is_preflop(k)})):
             if name in out:
                 out[name].update(rows)
