@@ -109,3 +109,34 @@ def test_harmonic_translate_picks_only_bracketing_sizes():
     assert picks == {"s", "l"}
     assert {adversaries.translate(real, shadow, "x", "harmonic", rng) for _ in range(20)} == {"s"}
     assert {adversaries.translate(real, shadow, "b", "harmonic", rng) for _ in range(20)} <= {"l", ALL_IN}
+
+
+def _six_max_turn_allin() -> State:
+    """BTN AsKs all in on the turn of 2s 5s 8h Jd against QhQd, with eight more spades folded preflop."""
+    from multiway_cfr.cards import parse_card
+    from multiway_cfr.game import sized_config
+
+    holes = ["AsKs", "3s4s", "QhQd", "6s7s", "8s9s", "TsJs"]
+    hole = tuple((parse_card(h[:2]), parse_card(h[2:])) for h in holes)
+    board = tuple(parse_card(c) for c in ["2s", "5s", "8h", "Jd", "Ac"])
+    state = State(Deal(hole, board), sized_config(6))
+    for action in "ffflflc" + "hc" + "ac":
+        state = state.apply(action)
+    assert state.is_terminal() and state.street == 2 and state.active() == [0, 2]
+    return state
+
+
+def test_all_in_settlement_keeps_folded_cards_out_of_the_deck():
+    state = _six_max_turn_allin()
+    bb = state.cfg.big_blind
+    dead = set(state.deal.board[:4]) | {c for hole in state.deal.hole for c in hole}
+    rivers = [c for c in range(52) if c not in dead]
+    share = 0.0
+    for r in rivers:
+        mine, theirs = (evaluate.evaluate(state.deal.hole[p] + state.deal.board[:4] + (r,)) for p in (0, 2))
+        share += 1.0 if mine > theirs else 0.5 if mine == theirs else 0.0
+    truth = (share / len(rivers) * state.pot - state.invested[0]) / bb
+    fixed = evaluate.final_utilities(state, random.Random(0), 32)[0] / bb
+    old = evaluate.final_utilities(state, random.Random(0), 32, legacy_settle=True)[0] / bb
+    assert abs(fixed - truth) < 1e-9
+    assert abs(old - truth) > 25  # the old settlement handed the folded spades back to the deck

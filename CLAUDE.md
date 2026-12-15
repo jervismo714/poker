@@ -142,6 +142,9 @@ hand buckets, full retrain) was not chosen. All new flags are off by default, so
 - `field_mean` (+72.9 in 6人-R3) is the untrained base (champion hybrid + TAG fallback) under the same rules + EV
   score; the bot is promoted only when clearly above it. R3-v3..v10 sit at +22..+29, so nothing has been promoted.
   Where the gap comes from: `sh multiway-cfr/scripts/leak-compare.sh ubuntu@HOST` on the Mac (read only).
+- All-in settlement (`evaluate.final_utilities`, PR from 15 Dec review): every dealt hole card is dead, folded ones
+  too. Before that fix, folded cards went back into the deck (one 6-max turn all-in: −31.6 bb scored vs −61.0 bb
+  true). `legacy_settle=True` reproduces old scores; scores logged before the VM pulled the fix used the old rule.
 
 ## Where things stand (15 Dec, ~12:00 Paris)
 
