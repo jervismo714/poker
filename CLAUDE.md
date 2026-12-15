@@ -28,10 +28,11 @@ PR (and `handoff.md` when the history matters). CI (`claude-md-check`) warns whe
   (the main line), opponents `styles.py` (TAG/LAG/nit/station, `CounterTag`, `AggroStation`, `Shover`, `RealPool`),
   `blackrain.py` (TAG regular), `rules_bot.py` (rules + EV via node), `rules_table.py` (training-only lookup of
   rules + EV answers), `sequential.py` (early stop for scores), `session_bot.py` (replay recorded hands on the
-  6-max bot), `hand_spots.py`, `review_chart.py`, `runs.py` (labels `6人-R3-v2` = table-run-version).
+  6-max bot), `leaks.py` (trained bot minus untrained base vs rules + EV, split by seat/street/spot),
+  `hand_spots.py`, `review_chart.py`, `runs.py` (labels `6人-R3-v2` = table-run-version).
   Scripts: `scripts/exploit_unit.py` (make systemd units; `--python`, `--env`), `scripts/monitor.py` (dashboard),
   `scripts/speed_bench.py` + `scripts/speed-test.sh` (training speed test), `scripts/pypy-setup.sh` (PyPy, no sudo),
-  `scripts/session-bot.sh` and `scripts/hand-train.sh` (Mac wrappers). Tests: `cd multiway-cfr && python -m pytest`.
+  `scripts/session-bot.sh`, `scripts/hand-train.sh` and `scripts/leak-compare.sh` (Mac wrappers). Tests: `cd multiway-cfr && python -m pytest`.
 - `poker-advisor/` JS advisor (rules + EV, trained bot); `tools/session-review/` exports recorded hands
   (`export-hands.js`). Tests: `node --test tests/*.test.js`.
 - `dashboard/` built by `scripts/publish_dashboard.sh` from the `cotrain-data` release; live at
@@ -98,6 +99,9 @@ PR (and `handoff.md` when the history matters). CI (`claude-md-check`) warns whe
   `stats` (VPIP, PFR, `by_position`); `settings`; `promoted`. On the VM: `grep SCORE ~/exploit6.log | tail`.
 - Scores are duplicate bb/100, luck-adjusted. Rules + EV, real tables and the replay are the headline; scripted bots
   (TAG, LAG, pool, counter) are reference because a habit can farm them.
+- `field_mean` (+72.9 in 6人-R3) is the untrained base (champion hybrid + TAG fallback) under the same rules + EV
+  score; the bot is promoted only when clearly above it. R3-v3..v10 sit at +22..+29, so nothing has been promoted.
+  Where the gap comes from: `sh multiway-cfr/scripts/leak-compare.sh ubuntu@HOST` on the Mac (read only).
 
 ## Open
 
