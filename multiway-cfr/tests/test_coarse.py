@@ -125,13 +125,14 @@ def test_mix_promotion_weighs_the_scores_by_the_training_shares():
     field = {"mean": 70.0, "se": 5.0, "real_mean": 40.0, "real_se": 5.0, "tag_mean": 50.0, "tag_se": 5.0}
     mean, se = exploit.mix_score(entry, shares)
     assert mean == pytest.approx((0.2 * -5 + 0.3 * 120 + 0.1 * 60) / 0.6)
-    assert exploit.should_promote_mix(entry, [], field, shares)
+    assert exploit.should_promote_mix(entry, [], field, shares, field_guard=False)  # the old rule
+    assert not exploit.should_promote_mix(entry, [], field, shares)  # far worse than the field on rules + EV
     assert not exploit.should_promote(entry, [], field=field)
     worse = {**entry, "real_mean": 45.0}
-    assert not exploit.should_promote_mix(worse, [], field, shares)
+    assert not exploit.should_promote_mix(worse, [], field, shares, field_guard=False)
     # a score only one side has is left out of both mixes
     assert exploit.should_promote_mix({**entry, "aggro_mean": -500.0, "aggro_se": 1.0}, [], field,
-                                      {**shares, "aggro": 0.1})
+                                      {**shares, "aggro": 0.1}, field_guard=False)
 
 
 def test_training_shares_name_the_scored_opponents():

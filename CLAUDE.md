@@ -104,6 +104,9 @@ hand buckets, full retrain) was not chosen. All new flags are off by default, so
   `field.pkl`/`league/` are never written; a passing score is marked `would_promote`. Not a run setting. Jervis paused
   promotion after 6人-R4-v1 was promoted on the training mix with rules + EV +19 (base +72.9) and real +156 (RealPool's
   bet-size tell and the mix rule are known bugs, 15 Dec review). Resuming promotion needs his yes.
+- Mix promotion field guard (15 Dec, default on): `should_promote_mix` also refuses a bot whose rules + EV score or a
+  `--promote-guard` score is clearly worse than the current field's same score (`field_guard=False` is the old rule).
+  The training mix still leaves out the field's own share.
 
 ## Training speed (15 Dec)
 
