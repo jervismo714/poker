@@ -72,9 +72,12 @@ const savePng = (dir, img, n) => fs.writeFileSync(path.join(dir, `frame-${String
 async function runOnce(file, opts) {
   const analyzer = new Analyzer({position: opts.position, profile: opts.profile, bb: opts.bb}, {bot: makeBot(opts)});
   const img = prepareFrame(decodePngBuffer(fs.readFileSync(file)), {trimTop: opts.trimTop});
-  analyzer.analyze(img);
-  const state = analyzer.analyze(img) || analyzer.state; // a reading is confirmed on the second look
-  console.log(JSON.stringify(state, null, 2));
+  // The second read can latch a VPIP badge, changing the result that needs confirming.
+  for (let pass = 0; pass < 3; pass++) {
+    analyzer.analyze(img);
+    if (analyzer.settled) break;
+  }
+  console.log(JSON.stringify(analyzer.state, null, 2));
 }
 
 /** The trained bot for the side panel, or null when switched off or the blueprint cannot be read (the rest still works). */

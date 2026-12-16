@@ -88,6 +88,15 @@ test('preflop: the small blind in an unopened pot is not facing a limp', () => {
   assert.strictEqual(raised.inp.facing, 'raise');
 });
 
+test('single-image CLI confirms the cards when seat badges settle on the second read', () => {
+  const {execFileSync} = require('node:child_process');
+  const cli = path.join(__dirname, '../tools/mirror-advisor/cli.js');
+  const file = path.join(__dirname, 'fixtures', 'clubgg-Ah9h-preflop.png');
+  const state = JSON.parse(execFileSync(process.execPath, [cli, '--image', file, '--no-bot'], {encoding: 'utf8'}));
+  assert.strictEqual(state.status, 'ready');
+  assert.strictEqual(state.shown.hole, 'Ah 9h');
+});
+
 test('Analyzer advises only after a reading repeats, and re-advises when the position changes', () => {
   const preflop = decodePng(path.join(__dirname, 'fixtures', 'clubgg-QsTd-preflop.png'));
   const analyzer = new Analyzer({position: 'BTN', iterations: 500});
