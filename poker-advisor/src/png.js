@@ -23,21 +23,28 @@ function decodePngBuffer(buf) {
   const bpp = colorType === 6 ? 4 : 3;
   const raw = zlib.inflateSync(Buffer.concat(idat));
   const stride = width * bpp;
+  if (raw.length !== (stride + 1) * height) throw new Error('invalid PNG scanline length');
   const px = Buffer.alloc(stride * height);
   for (let y = 0; y < height; y++) {
-    const f = raw[y * (stride + 1)];
-    const src = raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1));
+    const row = y * stride, start = row + y;
+    const f = raw[start];
+    if (f > 4) throw new Error('invalid PNG filter');
+    if (f === 0) { raw.copy(px, row, start + 1, start + 1 + stride); continue; }
+    // Only evaluate the filter actually used on this row; Paeth is the expensive one.
     for (let x = 0; x < stride; x++) {
-      const a = x >= bpp ? px[y * stride + x - bpp] : 0;
-      const b = y ? px[(y - 1) * stride + x] : 0;
-      const c = x >= bpp && y ? px[(y - 1) * stride + x - bpp] : 0;
-      px[y * stride + x] = (src[x] + [0, a, b, (a + b) >> 1, paeth(a, b, c)][f]) & 255;
+      const i = row + x;
+      const a = x >= bpp ? px[i - bpp] : 0;
+      const b = y ? px[i - stride] : 0;
+      const prediction = f === 1 ? a : f === 2 ? b : f === 3 ? (a + b) >> 1
+        : paeth(a, b, x >= bpp && y ? px[i - stride - bpp] : 0);
+      px[i] = raw[start + 1 + x] + prediction;
     }
   }
+  if (bpp === 4) return {width, height, data: new Uint8ClampedArray(px.buffer, px.byteOffset, px.length)};
   const data = new Uint8ClampedArray(width * height * 4);
   for (let i = 0, j = 0; i < width * height; i++, j += bpp) {
     data[i * 4] = px[j]; data[i * 4 + 1] = px[j + 1]; data[i * 4 + 2] = px[j + 2];
-    data[i * 4 + 3] = bpp === 4 ? px[j + 3] : 255;
+    data[i * 4 + 3] = 255;
   }
   return {width, height, data};
 }
