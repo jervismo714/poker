@@ -404,7 +404,7 @@ function render({state: s, settings, frameAt: f, now, popup}) {
   $('sizes').innerHTML = sizes.length ? `<details${wasOpen}><summary>See more sizes (${sizes.length})</summary>` + sizes.map((r, i) =>
     `<div class="size ${i === 0 ? 'top' : ''}"><span>${text(r.label)}<small>${text([r.tag, r.advised ? 'recommended' : i === 0 ? 'highest in this model' : ''].filter(Boolean).join(' \u00b7 '))}</small></span><b>${r.bb > 0 ? '+' : ''}${r.bb} BB</b></div>`).join('') + '</details>' : '';
   $('opps').innerHTML = ready || s.status === 'folded' ? oppsHtml(s.opponents || []) : '';
-  if (!/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) $('profiling').innerHTML = profilingHtml(s.profiling, Array.isArray(s.profiling)); // not while a name is being typed
+  drawPeople();
   $('rules').hidden = !ready;
   $('assume').textContent = ready && s.assumptions.length ? 'Assumed: ' + s.assumptions.join('; ') + '.' : '';
 }
@@ -439,26 +439,39 @@ const ago = (t) => {
   return sec < 60 ? `${sec}s ago` : sec < 3600 ? `${Math.round(sec / 60)} min ago` : `${Math.round(sec / 3600)} h ago`;
 };
 const frac = (n, d) => (d === undefined || d === null ? '' : `${n}/${d}`);
-/** The detailed per-player table for the people at this table: percent, the counts behind it, sample size, last seen, and the name/note box. */
+let observed = {}, reportMessage = 'Loading finished hands…';
+function drawPeople() {
+  if (!lastState || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) return;
+  $('profiling').innerHTML = profilingHtml(lastState.profiling, Array.isArray(lastState.profiling));
+}
+/** Finished-hand stats and explicit manual/app inputs are separate. */
 function profilingHtml(list, tracking) {
   if (!tracking) return '';
   const rows = (list || []).filter(Boolean).map((p) => {
-    const r = p.raw || {}, [cls, words] = sample(p.hands);
+    if (p.pendingName) return `<section class="prof">Player ${p.n} · checking seat identity…</section>`;
+    const r = p.raw || {}, seen = observed[p.id], n = seen?.vpip.opp ?? 0, [cls, words] = sample(n);
     const stat = (v, unit = '%') => (v === null || v === undefined ? '–' : v + unit);
-    const edit = (k, q) => `<input class="stat" type="number" min="0" max="100" data-stat="${k}" data-n="${q.n}" value="${q[k] ?? ''}" aria-label="${k.toUpperCase()} percent for player ${q.n}">${q.edited ? ' (edited)' : ''}`;
-    const line = (name, pct, n, d, unit = '%') => `<tr><th scope="row">${name}</th><td class="num">${typeof pct === 'string' ? pct : stat(pct, unit)}</td><td class="num dim">${frac(n, d)}</td></tr>`;
+    const edit = (k) => `<label>${k.toUpperCase()} <input class="stat" type="number" min="0" max="100" data-stat="${k}" data-n="${p.n}" value="${Number.isFinite(p.manual?.[k]) ? p.manual[k] : ''}" aria-label="${k.toUpperCase()} percent for player ${p.n}"></label>` +
+      (p.manual?.[k] != null ? ' (manual)' : p.app ? ` (profile: ${text(stat(p[k]))})` : '');
+    const observedLine = (label, key) => {
+      const m = seen?.[key];
+      const count = m?.opp ? frac(m.n, m.opp) : '–';
+      return `<tr><th scope="row">${label}</th><td class="num">${stat(m?.pct)}</td><td class="num dim">${count}${m?.unknown ? ` · ${m.unknown} unknown` : ''}</td></tr>`;
+    };
+    const line = (name, pct, n, d, unit = '%') => `<tr><th scope="row">${name}</th><td class="num">${text(stat(pct, unit))}</td><td class="num dim">${frac(n, d)}</td></tr>`;
     const ctx = (h) => { const c = [h.pos, h.line, h.street].filter(Boolean).join(', '); return c ? `${h.hand} (${c})` : h.hand; }; // shown hand with its position, preflop line and street
     const show = p.showdown ? `<p class="dim">Showed ${p.showdown.n} hands: ${text((p.showdown.recent ? p.showdown.recent.map(ctx) : p.showdown.hands).join('; '))} (average hand in the top ${p.showdown.avgPct}%; they weigh a little in the read, more as they add up)</p>` : '';
-    return `<section class="prof${p.reliable ? ' used' : ''}"><header><span class="pw">${who(p)}</span><span class="badge ${cls}" title="${p.hands} hands counted">${p.hands} hands · ${words}</span>` +
+    return `<section class="prof${p.reliable ? ' used' : ''}"><header><span class="pw">${who(p)}</span><span class="badge ${cls}" title="Known VPIP decisions">${n} known · ${words}</span>` +
       `<label class="nick">Name / note <input data-nick="${p.n}" value="${text(p.nickname || '')}" placeholder="name" aria-label="Name or note for player ${p.n}"></label></header>` +
       `<table class="pstats"><thead><tr><th>Stat</th><th class="num">%</th><th class="num">count</th></tr></thead><tbody>` +
-      line('VPIP', edit('vpip', p), r.vpip, p.hands) + line('PFR', edit('pfr', p), r.pfr, p.hands) + line('3-bet', p.threeBet, r.threeBet, r.threeBetOpp) +
+      observedLine('VPIP', 'vpip') + observedLine('PFR', 'pfr') + observedLine('3-bet', 'threeBet') +
       line('C-bet', p.cbet, r.cbet, r.cbetOpp) + line('Aggression', p.af, r.aggr, r.calls, '') +
       `<tr><th scope="row">Fold to 3-bet</th><td class="num">–</td><td class="num dim">not recorded</td></tr></tbody></table>` +
-      `<p class="dim">Last seen ${ago(p.lastSeen)}. ${p.reliable ? 'Advice uses this read.' : `Not used yet: advice waits for 20 hands (${p.hands} so far).`}</p>${show}</section>`;
+      `<p class="dim">Manual inputs: ${edit('vpip')} · ${edit('pfr')}</p><p class="dim">Last seen ${ago(p.lastSeen)} · ${p.hands} hands tracked.</p>${show}</section>`;
   });
-  return `<div class="people">${rows.join('') || '<p class="dim">Nobody counted yet.</p>'}</div>` +
-    `<button type="button" id="wipe">Wipe opponent notes now</button><p class="dim">Kept in memory for a few hours only; gone when this program ends. Players are told apart by the name on their seat (by seat when the name cannot be read): a new name at a seat starts a new player, a seat empty for 90 seconds is forgotten, and VPIP counts only raises and calls (limps are not read yet, so it never narrows the ranges).</p>`;
+  return `<p class="dim">${text(reportMessage)} VPIP, PFR and 3-bet use finished hands with a confirmed seat identity. Unknown readings are excluded. A dash means no verified opportunity. C-bet and aggression use live estimates. Manual inputs do not change the report.</p>` +
+    `<div class="people">${rows.join('') || '<p class="dim">Nobody counted yet.</p>'}</div>` +
+    `<button type="button" id="wipe">Wipe opponent notes now</button><p class="dim">Seat notes expire after a few hours; a seat empty for 90 seconds is forgotten. Wiping notes does not erase the session log. Without a readable button, live VPIP counts only raises and calls (limps are not read yet without known blinds). The finished-hand report above includes verified limps and small-blind completions.</p>`;
 }
 /** Live tab: the range assumed for each opponent still in the hand, with where it came from. */
 function rangesHtml(list) {
@@ -490,16 +503,43 @@ const holeHtml = (c) => (String(c || '').match(/[2-9TJQKA][cdhs]/g) || []).map((
 const MIN_BB100 = 30; // bb/100 from fewer results than this is noise
 const stat = (label, value, c = '') => `<div class="stat ${c}"><b>${value}</b><span>${label}</span></div>`;
 const table = (head, rows, empty) => rows.length ? `<div class="scroll"><table><tr>${head.map(([h, n]) => `<th${n ? ' class="num"' : ''}>${h}</th>`).join('')}</tr>${rows.join('')}</table></div>` : `<p class="empty">${empty}</p>`;
-const netCell = (v) => `<td class="num ${cls(v)}">${fmt(v)}</td>`;
-const hands = (rows, empty) => table([['Hand'], ['Position'], ['Reached'], ['Net', 1]], rows.map((r) => `<tr><td class="hole">${holeHtml(r.hole)}</td><td>${text(r.position || '?')}</td><td>${text(r.reached)}</td>${netCell(r.net)}</tr>`), empty);
+const netCell = (v, unit) => `<td class="num ${cls(v)}">${fmt(v)}${Number.isFinite(v) && unit ? ' ' + text(unit) : ''}</td>`;
+function resultCell(r) {
+  if (!r.estimated && Number.isFinite(r.net)) return netCell(r.net, r.unit);
+  const label = r.estimated ? `Estimate ${fmt(r.net)} ${text(r.unit)}` : r.check ? 'Needs check' : 'Unknown';
+  return `<td class="num dim">${label} · not counted<br>${text(r.netWhy || '')}</td>`;
+}
+const hands = (rows, empty) => table([['Hand'], ['Position'], ['Reached'], ['Net', 1]], rows.map((r) => `<tr><td class="hole">${holeHtml(r.hole)}</td><td>${text(r.position || '?')}</td><td>${text(r.reached)}</td>${resultCell(r)}</tr>`), empty);
+let reviewing = false;
 async function loadReview() {
-  const {summary: s, recent} = await (await fetch('/review')).json();
-  if (!s.hands) { $('review').innerHTML = '<p class="empty">No finished hands yet. They appear a few seconds after each deal.</p>'; return; }
+  if (reviewing) return;
+  reviewing = true;
+  try {
+    const response = await fetch('/review', {signal: AbortSignal.timeout(4500)});
+    if (!response.ok) throw new Error();
+    const data = await response.json();
+    observed = data.observed || {};
+    reportMessage = data.disabled ? 'Session logging is off.' : [
+      data.writeFailed ? 'Some hands could not be saved. Totals are incomplete.' : '',
+      data.pending ? 'Waiting for the previous hand’s stack to settle.' : '',
+      data.skipped ? `${data.skipped} unreadable records skipped.` : '',
+    ].filter(Boolean).join(' ');
+    if (data.disabled) $('review').textContent = reportMessage;
+    else renderReview(data);
+  } catch {
+    observed = {};
+    reportMessage = 'Review unavailable. Retrying in 5 seconds.';
+    $('review').textContent = reportMessage;
+  } finally { reviewing = false; drawPeople(); }
+}
+function renderReview({summary: s, recent}) {
+  const note = reportMessage ? `<p class="note">${text(reportMessage)}</p>` : '';
+  if (!s.hands) { $('review').innerHTML = note + '<p class="empty">No finished hands yet. Results wait for the next deal and a stable stack.</p>'; return; }
   const u = Number.isFinite(s.net) ? ' ' + text(s.unit) : '';
   const rate = s.bb100 !== null && s.counted >= MIN_BB100;
   const maxHands = Math.max(1, ...Object.values(s.byPosition).map((p) => p.hands));
-  const pos = Object.entries(s.byPosition).map(([k, p]) => `<tr><td>${text(k)}</td><td class="num">${p.hands}</td><td><span class="share" style="width:${Math.round(80 * p.hands / maxHands)}px"></span></td>${netCell(p.net)}</tr>`);
-  $('review').innerHTML = `<div class="cards">${stat('Net BB' + (s.unit && s.unit !== 'BB' ? ' (' + text(s.unit) + ')' : ''), fmt(s.net), cls(s.net)) +
+  const pos = Object.entries(s.byPosition).map(([k, p]) => `<tr><td>${text(k)}</td><td class="num">${p.hands}</td><td><span class="share" style="width:${Math.round(80 * p.hands / maxHands)}px"></span></td>${netCell(p.net, p.unit)}</tr>`);
+  $('review').innerHTML = note + `<div class="cards">${stat(s.unit === 'mixed' ? 'Net (mixed units)' : 'Net' + u, fmt(s.net), cls(s.net)) +
     stat('bb/100', rate ? fmt(s.bb100) : '–', rate ? cls(s.bb100) : '') + stat(`Hands (${s.counted} with a result)`, s.hands) +
     stat('VPIP', s.vpipPct === null ? '–' : s.vpipPct + '%') + stat('PFR', s.pfrPct === null ? '–' : s.pfrPct + '%')}</div>` +
     `<p class="note">Won ${s.won}, lost ${s.lost}, even ${s.counted - s.won - s.lost}, result unknown ${s.hands - s.counted - s.estimated}, of which ${s.needsCheck} need a check; ${s.estimated} estimated (not counted)${u ? ' · net in' + u : ''}. Net counts only hands whose result is known; VPIP and PFR cover every hand where the action is known.` +
@@ -523,11 +563,11 @@ function setView(v) {
   if (!VIEWS.includes(v)) v = 'live';
   document.body.dataset.view = v;
   document.querySelectorAll('#rail [data-view]').forEach((b) => { const on = b.dataset.view === v; on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); });
-  if (v === 'review') loadReview().catch(() => { $('review').textContent = 'Could not load the review.'; });
+  if (v === 'review' || v === 'opps') loadReview();
   try { localStorage.setItem('mirrorView', v); } catch (e) { /* storage blocked: the tab just is not remembered */ }
 }
-// New hands land in the log a few seconds after the deal: keep an open Review current.
-setInterval(() => { if (document.body.dataset.view === 'review') loadReview().catch(() => {}); }, 5000);
+// Both views use the same finished hands. Do not fetch while neither is open.
+setInterval(() => { if (['review', 'opps'].includes(document.body.dataset.view)) loadReview(); }, 5000);
 $('rail').addEventListener('click', (e) => { const b = e.target.closest('[data-view]'); if (b) setView(b.dataset.view); });
 let startView = 'live'; try { startView = localStorage.getItem('mirrorView') || startView; } catch (e) { /* ignore */ }
 setView(startView);

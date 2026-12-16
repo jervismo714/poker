@@ -23,10 +23,10 @@ const STATE = {status: 'ready', hand: 1, shown: {hole: 'Ks Qs', board: 'Js Tc 2d
   live: {equity: .58, margin: .03, players: 2, hand: 'Open-ended straight flush draw', rangePct: 25}, opponents: [], assumptions: [], ranges: [1, 2, 3].map((n) => rangeView({n, stats: null, badge: null, label: `Seat ${n}`}, 'normal')), profiling: [], problems: [],
   warnings: [{key: 'a', text: 'Hand read twice with a different board.', level: 'warn'}, {key: 'b', text: 'Pot does not add up to the chips shown.', level: 'bad'}]};
 
-async function withMirror(viewport, fn) {
+async function withMirror(viewport, fn, reviewText) {
   const analyzer = {state: STATE, settings: {position: 'CO', profile: 'normal'}, frameAt: Date.now(), configure: () => STATE};
   const port = 20000 + Math.floor(Math.random() * 20000);
-  const {server, broadcast, url} = await startServer(analyzer, port);
+  const {server, broadcast, url} = await startServer(analyzer, port, reviewText);
   const browser = await playwright.chromium.launch({executablePath: chrome, args: ['--no-sandbox']});
   try {
     const page = await (await browser.newContext({viewport})).newPage();
@@ -111,4 +111,33 @@ test('picker keeps keyboard focus, fits 44px targets and restores the current sl
       assert.ok(await focused(trigger));
     });
   }
+});
+
+test('People and Review show evidence separately from overrides and clear stale results on errors', {skip}, async () => {
+  const card = {v:1, uid:'test', hand:1, t0:1, t1:2, hole:{card:'AsKd'}, board:[], street:0,
+    streets:[{observed:true, bet:5}], unit:'BB', startStack:100, lastStack:95, fromDeal:true, dealer:'hero',
+    opp:[{k:'4,8', x:.15, y:.45, sid:'s1', named:true, first:1, bets:[[[.5,1],[9,3]]]},
+      {k:'12,1', x:.5, y:.1, first:1, bets:[[[1,1]]]}, {k:'21,8', x:.85, y:.45, first:1, bets:[[[3,2]]]}]};
+  let unavailable = false;
+  await withMirror({width:780, height:560}, async (page, push) => {
+    push({...STATE, profiling:[{id:'s1', n:1, hands:4, manual:{vpip:36}, app:true, pfr:12, threeBet:200}]});
+    await page.click('#rail [data-view="opps"]');
+    await page.waitForFunction(() => document.getElementById('profiling').textContent.includes('1/1'), null, {timeout:3000});
+    assert.equal(await page.inputValue('[data-stat="vpip"]'), '36');
+    assert.match(await page.textContent('#profiling'), /profile: 12%/);
+    assert.match(await page.textContent('#profiling'), /3-bet100%1\/1/);
+    await page.click('#rail [data-view="review"]');
+    await page.waitForFunction(() => !reviewing);
+    assert.match(await page.textContent('#review'), /Estimate -5 BB · not counted/);
+    unavailable = true;
+    await page.evaluate(() => loadReview());
+    assert.match(await page.textContent('#review'), /Review unavailable/);
+    assert.doesNotMatch(await page.textContent('#review'), /Estimate/);
+    unavailable = false;
+    await page.evaluate(() => loadReview());
+    assert.match(await page.textContent('#review'), /Estimate -5 BB/);
+  }, () => {
+    if (unavailable) throw new Error('synthetic read failure');
+    return JSON.stringify(card);
+  });
 });

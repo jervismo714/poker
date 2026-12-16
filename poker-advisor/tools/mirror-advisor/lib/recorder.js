@@ -253,7 +253,8 @@ class HandRecorder {
   }
 
   emit(line) {
-    try { this.write(JSON.stringify(line)); } catch { /* a full disk must not stop the advice */ }
+    try { this.write(JSON.stringify(line)); this.logged = true; }
+    catch { this.writeFailed = true; } // Report the gap, never stop capture.
   }
 
   commit() {
@@ -334,7 +335,10 @@ function attachRecorder(analyzer, {dir = defaultDir(), now = Date.now} = {}) {
     recorder.frame(analyzer, img);
     return out;
   };
-  return {file, recorder};
+  // A file isn't expected until the first write. After that, missing or unreadable is an error.
+  const review = () => ({text: recorder.logged ? fs.readFileSync(file, 'utf8') : '', session: recorder.session,
+    pending: Boolean(recorder.pending), writeFailed: Boolean(recorder.writeFailed)});
+  return {file, recorder, review};
 }
 
 module.exports = {HandRecorder, attachRecorder, defaultDir, streetOf};

@@ -315,6 +315,7 @@ class Analyzer {
     if (!this.profiler || !this.read) return [];
     return this.profiler.statsAt(this.read.seats.filter((s) => !s.hero)).map((st, i) => st && {
       n: i + 1, nickname: st.nickname, name: st.name, nameImage: st.name ? null : this.nameImage(st.id), hands: st.hands, reliable: st.reliable, vpip: st.vpip, pfr: st.pfr, threeBet: st.threeBet,
+      manual: st.manual, app: st.app, pendingName: st.pendingName,
       cbet: st.cbet, af: st.af, showdown: st.showdown, id: st.id, raw: st.counts, edited: st.edited, lastSeen: st.lastSeen, firstSeen: st.firstSeen,
     });
   }
