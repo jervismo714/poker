@@ -1,1 +1,1 @@
-{"ts": 1797463699, "status": "ok", "detail": "built"}
+{"ts": 1797464297, "status": "error", "detail": "build failed: SyntaxError: f-string: expecting '}'"}
