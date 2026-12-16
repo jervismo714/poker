@@ -1,92 +1,14 @@
 {
  "host": {
-  "at": 1797406778.1238492,
+  "at": 1797410796.7427707,
   "cores": 2,
   "cpu_percent": 100.0,
   "memory_total_gb": 11.65,
-  "memory_used_gb": 2.7,
+  "memory_used_gb": 3.11,
   "swap_used_gb": 0.05,
-  "uptime_seconds": 628984
+  "uptime_seconds": 633003
  },
  "host_history": [
-  {
-   "at": 1797318175.2208505,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 2.96,
-   "swap_used_gb": 0.05
-  },
-  {
-   "at": 1797318483.649849,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 3.06,
-   "swap_used_gb": 0.05
-  },
-  {
-   "at": 1797318793.286928,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 3.42,
-   "swap_used_gb": 0.05
-  },
-  {
-   "at": 1797319102.0658593,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 3.44,
-   "swap_used_gb": 0.05
-  },
-  {
-   "at": 1797319411.3908525,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 3.45,
-   "swap_used_gb": 0.05
-  },
-  {
-   "at": 1797319720.0458677,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 3.41,
-   "swap_used_gb": 0.05
-  },
-  {
-   "at": 1797320029.9938471,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 3.47,
-   "swap_used_gb": 0.05
-  },
-  {
-   "at": 1797320338.8958752,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 3.44,
-   "swap_used_gb": 0.05
-  },
-  {
-   "at": 1797320648.565858,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 3.44,
-   "swap_used_gb": 0.05
-  },
-  {
-   "at": 1797320957.0748467,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 2.85,
-   "swap_used_gb": 0.05
-  },
-  {
-   "at": 1797321266.254115,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 3.34,
-   "swap_used_gb": 0.05
-  },
-  {
-   "at": 1797321575.2358615,
-   "cpu_percent": 99.5,
-   "memory_used_gb": 3.3,
-   "swap_used_gb": 0.05
-  },
-  {
-   "at": 1797321884.2373016,
-   "cpu_percent": 100.0,
-   "memory_used_gb": 3.45,
-   "swap_used_gb": 0.05
-  },
   {
    "at": 1797322193.3658097,
    "cpu_percent": 100.0,
@@ -1736,6 +1658,84 @@
    "cpu_percent": 100.0,
    "memory_used_gb": 2.7,
    "swap_used_gb": 0.05
+  },
+  {
+   "at": 1797407086.425058,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 3.07,
+   "swap_used_gb": 0.05
+  },
+  {
+   "at": 1797407394.7548544,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 3.17,
+   "swap_used_gb": 0.05
+  },
+  {
+   "at": 1797407703.8608627,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 3.19,
+   "swap_used_gb": 0.05
+  },
+  {
+   "at": 1797408013.8498554,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 3.26,
+   "swap_used_gb": 0.05
+  },
+  {
+   "at": 1797408323.8018506,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 3.22,
+   "swap_used_gb": 0.05
+  },
+  {
+   "at": 1797408632.9178753,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 3.14,
+   "swap_used_gb": 0.05
+  },
+  {
+   "at": 1797408941.9049354,
+   "cpu_percent": 99.5,
+   "memory_used_gb": 3.16,
+   "swap_used_gb": 0.05
+  },
+  {
+   "at": 1797409251.0098522,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 3.19,
+   "swap_used_gb": 0.05
+  },
+  {
+   "at": 1797409560.2341828,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 3.15,
+   "swap_used_gb": 0.05
+  },
+  {
+   "at": 1797409868.6756785,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 3.16,
+   "swap_used_gb": 0.05
+  },
+  {
+   "at": 1797410178.687554,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 2.36,
+   "swap_used_gb": 0.05
+  },
+  {
+   "at": 1797410486.881858,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 2.93,
+   "swap_used_gb": 0.05
+  },
+  {
+   "at": 1797410796.7427707,
+   "cpu_percent": 100.0,
+   "memory_used_gb": 3.11,
+   "swap_used_gb": 0.05
   }
  ],
  "now_running": [
@@ -1751,12 +1751,12 @@
   },
   {
    "cores": 2,
-   "cpu_percent": 200,
+   "cpu_percent": 199,
    "detail": {},
    "phase": "Training the 6-player bot against the rules + EV bot, scored every hour",
    "service": "exploit",
    "started_at": 1797374145.7636652,
-   "updated_at": 1797406766.84019
+   "updated_at": 1797410792.0306149
   },
   {
    "cores": 2,
@@ -2269,5 +2269,5 @@
   ],
   "version": 34
  },
- "updated": "2026-12-16T07:39:38+00:00"
+ "updated": "2026-12-16T08:46:36+00:00"
 }
