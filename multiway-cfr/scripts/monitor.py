@@ -946,14 +946,14 @@ def score_box(who: str, mean: float, se: float, hands: int) -> str:
             f'<div class="say {kind}">{words}</div></div>')
 
 
-# The headline score: rules + EV, the study tool's own advice, which punishes a one-sided habit.
-# The player's own tables: the opponent built from their recorded hands, and those hands replayed on the bot (the bot's
-# result minus theirs, luck taken out; above 0 the bot would have done better than they did).
-MAIN_SCORES = (("", "對規則機械人"), ("real_", "對真實牌枱對手"), ("replay_", "重播你嘅真實手牌：bot 減你"))
+BASE_COMPARISON = "對規則機械人：比未訓練基準"
+REALPOOL_SCORE = "對模擬真實牌枱對手"
+MAIN_SCORES = (("", "對規則機械人"), ("rules_base_", BASE_COMPARISON),
+               ("replay_", "重播你嘅真實手牌：bot 減你"))
 # Reference only: scripted bots whose play never adjusts, so a version can farm them with one habit. The TAG that
 # fights back (styles.CounterTag) adjusts before the flop only; after it, it plays the plain TAG's fixed lines, which a
 # trained version learns to beat (3人-R3-v9 gained more from 3-betting it than the plain TAG), so it is reference too.
-REFERENCE_SCORES = (("counter_", "對識反擊嘅 TAG"), ("tag_", "對 TAG 機械人"), ("lag_", "對 LAG 機械人"),
+REFERENCE_SCORES = (("real_", REALPOOL_SCORE), ("counter_", "對識反擊嘅 TAG"), ("tag_", "對 TAG 機械人"), ("lag_", "對 LAG 機械人"),
                     ("aggro_", "對大注詐唬跟注站"), ("shover_", "對全押狂人"), ("pool_", "對混合枱"))
 
 
@@ -991,15 +991,17 @@ def score_boxes(e: dict) -> str:
             boxes.append(score_box(who, e[f"{prefix}mean"], e[f"{prefix}se"], hands))
     note = replay_note(e) + ('<p class="meta">3 人枱「對規則機械人」嗰個分數，兩邊用唔同嘅牌（冇配對），所以誤差特別大，'
             '亦唔可以同其他分數直接比較。</p>' if unpaired_rules(e) and _has(e, "") else "")
+    if _has(e, "rules_base_"):
+        note += '<p class="meta">用同一批牌同座位，比較新版同未訓練基準對規則機械人嘅表現。正數代表新版較好。</p>'
     ref = [score_box(who, e[f"{p}mean"], e[f"{p}se"], e.get(f"{p}hands", 0)) for p, who in REFERENCE_SCORES if _has(e, p)]
-    ref_block = (f'<div class="ref"><p class="lbl">參考：對唔識調整嘅腳本機械人。分數高只係代表呢啲機械人易食，唔代表實力。</p>'
+    ref_block = (f'<div class="ref"><p class="lbl">參考：對模擬同腳本對手嘅分數，反映呢啲測試枱嘅表現。</p>'
                  f'<div class="scores">{"".join(ref)}</div></div>' if ref else "")
     return f'<div class="scores">{"".join(boxes)}</div>{note}{ref_block}'
 
 
-CHART_MAIN = (("mean", "se", "c0", "對規則機械人"), ("real_mean", "real_se", "c1", "對真實牌枱對手"),
+CHART_MAIN = (("mean", "se", "c0", "對規則機械人"), ("rules_base_mean", "rules_base_se", "c1", BASE_COMPARISON),
               ("replay_mean", "replay_se", "c3", "重播你嘅真實手牌：bot 減你"))
-CHART_REFERENCE = (("counter_mean", "counter_se", "c0", "對識反擊嘅 TAG"), ("tag_mean", "tag_se", "c3", "對 TAG 機械人"),
+CHART_REFERENCE = (("real_mean", "real_se", "c1", REALPOOL_SCORE), ("counter_mean", "counter_se", "c0", "對識反擊嘅 TAG"), ("tag_mean", "tag_se", "c3", "對 TAG 機械人"),
                    ("lag_mean", "lag_se", "c2", "對 LAG 機械人"), ("aggro_mean", "aggro_se", "c3", "對大注詐唬跟注站"),
                    ("shover_mean", "shover_se", "c2", "對全押狂人"),
                    ("pool_mean", "pool_se", "c1", "對混合枱"))
