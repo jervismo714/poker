@@ -11,6 +11,13 @@ The page is written for someone who does not know what runs behind it, in plain 
    4 hours), training speed (iterations per hour of wall time over the last three versions, scoring
    time included; shown once a run has two versions), the scores against rules + EV, TAG regulars and the mixed table as number, ± range and a verdict
    (明顯贏 / 明顯輸 / 未分勝負 when the 95% range covers 0), a chart of the run's versions, the run's settings, and the 冠軍 when one was promoted.
+   When the table had a run before this one, the chart's x axis is time: the previous run's last 12 versions are
+   drawn faded, a dashed line marks when the current run started, and no line joins the two runs (a run with new
+   settings, such as 6人-R4 with its learned rows reset, starts lower and that is not a drop). While the current run
+   has 6 versions or fewer, a line under the chart says so. The start time is the 6-max trainer's `started_at` in
+   `stats.json` when it falls between the two runs' scores; it is kept in `dashboard/run-starts.json`
+   (`monitor.py --run-starts`), so a later restart does not move it. Without one the line sits between the runs and
+   呢輪開始 shows the first score's time.
 3. 每個 bot 點打？: per table size, the play stats a poker app shows (牌局, VPIP, PFR, 贏 = share of hands that
    won chips, C-Bet, 3-bet, WT = went to showdown after the flop, WSD) for the strongest AI version (the champion
    when it has stats, otherwise the best average of its rules + EV, TAG and mixed-table scores) and for every rule

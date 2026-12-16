@@ -40,6 +40,9 @@ PR (and `handoff.md` when the history matters). CI (`claude-md-check`) warns whe
   (`export-hands.js`). Tests: `node --test tests/*.test.js`.
 - `dashboard/` built by `scripts/publish_dashboard.sh` from the `cotrain-data` release; live at
   https://jervismo714.github.io/poker/dashboard/.
+  Each table's card charts its current run after the previous run's last 12 versions, faded, with a dashed line at the
+  run's start (from `dashboard/run-starts.json`, filled from the trainer's start time in `stats.json`; edit it by hand
+  if a start is missing or wrong). 6人-R4 started 11:25 UTC 15 Dec.
 - `holdem-cfr/`, `kuhn-cfr/`: finished side projects.
 
 ## Training VM (Oracle, 2 cores, Ubuntu, UTC clock)

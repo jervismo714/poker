@@ -839,6 +839,8 @@ svg text{font-size:12px}
 svg .xl{font-size:12px;fill:var(--muted)}svg .val{font-size:14px;font-weight:700;fill:var(--ink)}
 svg .band{opacity:.14;stroke:none}svg .err{fill:none;stroke-width:1.5;opacity:.7}
 svg .latest{fill:none;stroke-width:2;opacity:.9}
+svg .prev{opacity:.32}svg .prevl{opacity:.6}svg .runmark{stroke:var(--ink);stroke-width:1.5;stroke-dasharray:5 4;opacity:.55}
+svg .runlbl{font-size:11.5px;fill:var(--muted)}svg .runlbl.new{fill:var(--ink);font-weight:700}
 .card details:not(.big){margin:8px 0 0;background:var(--soft);border:1px solid var(--grid);border-radius:16px;padding:0 16px}
 .card details:not(.big)>summary{min-height:48px;justify-content:space-between;color:var(--ink);font-size:14px}
 .card details:not(.big)>summary::before{content:none}
@@ -1007,22 +1009,39 @@ CHART_REFERENCE = (("real_mean", "real_se", "c1", REALPOOL_SCORE), ("counter_mea
                    ("pool_mean", "pool_se", "c1", "對混合枱"))
 
 
+PREV_SHOWN = 12  # versions of the run before the current one, drawn faded on the current run's chart
+FRESH_RUN = 6  # while the current run has this many versions or fewer, say that its early scores are not a regression
+
+
 def run_chart(rows: list[dict], champion_label: str | None = None, lines: tuple = CHART_MAIN,
-              title: str = "每個版本嘅分數（bb/100）") -> str:
+              title: str = "每個版本嘅分數（bb/100）", before: list[dict] | None = None, start: float | None = None) -> str:
     """Each version of one run on x; one line per score in ``lines`` that any version has (headline scores by default,
-    so the huge scripted-bot scores do not squash the rules + EV line). Error range is a soft band with capped whiskers."""
-    series = [s for s in lines if any(isinstance(r.get(s[0]), (int, float)) for r in rows)]
-    points = [(r, key, se, c, name) for key, se, c, name in series for r in rows
-              if isinstance(r.get(key), (int, float)) and isinstance(r.get(se), (int, float))]
+    so the huge scripted-bot scores do not squash the rules + EV line). Error range is a soft band with capped whiskers.
+
+    With ``before`` (the end of the previous run of the same table) x is time: the previous run is drawn faded, a
+    dashed line marks when the current run started (``start``, or between the two runs when unknown), and no line
+    joins the two runs, so a new run that starts lower does not read as a drop."""
+    before = before or []
+    every = before + rows
+    ok = lambda r, key, se: isinstance(r.get(key), (int, float)) and isinstance(r.get(se), (int, float))  # noqa: E731
+    series = [s for s in lines if any(isinstance(r.get(s[0]), (int, float)) for r in every)]
+    points = [(r, key, se) for key, se, _, _ in series for r in every if ok(r, key, se)]
     if not points:
         return ""
     w, h, left, bottom = 640, 260, 52, 36
-    lows = [r[k] - 1.96 * r[s] for r, k, s, _, _ in points] + [0.0]
-    highs = [r[k] + 1.96 * r[s] for r, k, s, _, _ in points] + [0.0]
+    lows = [r[k] - 1.96 * r[s] for r, k, s in points] + [0.0]
+    highs = [r[k] + 1.96 * r[s] for r, k, s in points] + [0.0]
     pad = (max(highs) - min(lows)) * 0.1 or 1
     y0, y1 = min(lows) - pad, max(highs) + pad
-    at = lambda r: r.get("run_version", r.get("version", 0))  # noqa: E731
-    v0, v1 = at(rows[0]), at(rows[-1])
+    timeline = bool(before)
+    mark_at = None
+    if timeline:
+        gap_lo, gap_hi = before[-1]["at"], rows[0]["at"]
+        mark_at = start if isinstance(start, (int, float)) and gap_lo < start <= gap_hi else (gap_lo + gap_hi) / 2
+        at = lambda r: r["at"]  # noqa: E731
+    else:
+        at = lambda r: r.get("run_version", r.get("version", 0))  # noqa: E731
+    v0, v1 = at(every[0]), at(every[-1])
     span = max(v1 - v0, 1)
 
     def x(v: float) -> float:
@@ -1043,40 +1062,81 @@ def run_chart(rows: list[dict], champion_label: str | None = None, lines: tuple 
                    for v in ticks if abs(y(v) - zero) > 12)
     grid += (f'<line class="zero" x1="{left}" x2="{right}" y1="{zero:.1f}" y2="{zero:.1f}"/>'
              f'<text x="{left - 8}" y="{zero + 4:.1f}" text-anchor="end">0</text>')
-    marks = ""
-    for key, se, c, name in series:
-        mine = [r for r in rows if isinstance(r.get(key), (int, float)) and isinstance(r.get(se), (int, float))]
+
+    def draw(part: list[dict], key: str, se: str, c: str, name: str, newest: bool) -> str:
+        mine = [r for r in part if ok(r, key, se)]
+        if not mine:
+            return ""
+        out = ""
         if len(mine) > 1:
             upper = [f"{x(at(r)):.1f},{y(r[key] + 1.96 * r[se]):.1f}" for r in mine]
             lower = [f"{x(at(r)):.1f},{y(r[key] - 1.96 * r[se]):.1f}" for r in reversed(mine)]
-            marks += f'<polygon class="band" points="{" ".join(upper + lower)}" style="fill:var(--{c})"/>'
-            marks += f'<polyline points="{" ".join(f"{x(at(r)):.1f},{y(r[key]):.1f}" for r in mine)}" style="stroke:var(--{c})"/>'
+            out += f'<polygon class="band" points="{" ".join(upper + lower)}" style="fill:var(--{c})"/>'
+            out += f'<polyline points="{" ".join(f"{x(at(r)):.1f},{y(r[key]):.1f}" for r in mine)}" style="stroke:var(--{c})"/>'
         for r in mine:
             px, m = x(at(r)), 1.96 * r[se]
             crown = "（冠軍）" if champion_label and r.get("label") == champion_label else ""
             tip = f"{r.get('label', '')}{crown} {name}：{r[key]:+.1f} ± {m:.1f} bb/100 · {zh_when(r['at'])}"
             lo, hi = y(r[key] - m), y(r[key] + m)
-            marks += (f'<path class="err" style="stroke:var(--{c})" d="M{px - 4:.1f} {hi:.1f}H{px + 4:.1f}M{px:.1f} {hi:.1f}V{lo:.1f}'
-                      f'M{px - 4:.1f} {lo:.1f}H{px + 4:.1f}"/>'
-                      f'<circle class="end" style="fill:var(--{c})" cx="{px:.1f}" cy="{y(r[key]):.1f}"><title>{html.escape(tip)}</title></circle>')
-        last = mine[-1]
-        lx, ly = x(at(last)), y(last[key])
-        marks += (f'<circle class="latest" style="stroke:var(--{c})" cx="{lx:.1f}" cy="{ly:.1f}" r="9"/>'
-                  f'<text class="val" x="{lx:.1f}" y="{ly - 16:.1f}" text-anchor="{"end" if lx > w - 60 else "middle"}">{last[key]:+.0f}</text>')
-    name = lambda r: r.get("label", f"v{r.get('version', 0)}").rsplit("-", 1)[-1]  # noqa: E731
+            out += (f'<path class="err" style="stroke:var(--{c})" d="M{px - 4:.1f} {hi:.1f}H{px + 4:.1f}M{px:.1f} {hi:.1f}V{lo:.1f}'
+                    f'M{px - 4:.1f} {lo:.1f}H{px + 4:.1f}"/>'
+                    f'<circle class="end" style="fill:var(--{c})" cx="{px:.1f}" cy="{y(r[key]):.1f}"><title>{html.escape(tip)}</title></circle>')
+        if newest:
+            last = mine[-1]
+            lx, ly = x(at(last)), y(last[key])
+            out += (f'<circle class="latest" style="stroke:var(--{c})" cx="{lx:.1f}" cy="{ly:.1f}" r="9"/>'
+                    f'<text class="val" x="{lx:.1f}" y="{ly - 16:.1f}" text-anchor="{"end" if lx > w - 60 else "middle"}">{last[key]:+.0f}</text>')
+        return out
+
+    faded = "".join(draw(before, key, se, c, name, False) for key, se, c, name in series)
+    marks = (f'<g class="prev">{faded}</g>' if faded else "") + "".join(draw(rows, key, se, c, name, True)
+                                                                         for key, se, c, name in series)
+    version = lambda r: r.get("label", f"v{r.get('version', 0)}").rsplit("-", 1)[-1]  # noqa: E731
     skip = max(1, math.ceil(len(rows) / 10))  # at most about ten version labels
-    axis = "".join(f'<text class="xl" x="{x(at(r)):.1f}" y="{h - 10}" text-anchor="middle">{html.escape(name(r))}</text>'
-                   for i, r in enumerate(rows) if i % skip == 0 or i == len(rows) - 1)
+    shown = [r for i, r in enumerate(rows) if i % skip == 0 or i == len(rows) - 1]
+    axis = "".join(f'<text class="xl" x="{x(at(r)):.1f}" y="{h - 10}" text-anchor="middle">{html.escape(version(r))}</text>'
+                   for r in shown)
     legend = "".join(f'<span><i class="key {c}"></i>{n}</span>' for _, _, c, n in series)
+    if timeline:
+        old, new = runs.run_name(before[-1]), runs.run_name(rows[-1])
+        mx = x(mark_at)
+        axis += "".join(f'<text class="xl prevl" x="{x(at(r)):.1f}" y="{h - 10}" text-anchor="middle">{html.escape(version(r))}</text>'
+                        for r in (before[0], before[-1]) if mx - x(at(r)) > 24)
+        marks += (f'<line class="runmark" x1="{mx:.1f}" x2="{mx:.1f}" y1="6" y2="{h - bottom + 4}"/>'
+                  f'<text class="runlbl" x="{mx - 6:.1f}" y="14" text-anchor="end">{html.escape(old)}</text>'
+                  f'<text class="runlbl new" x="{mx + 6:.1f}" y="14">{html.escape(new)} 開始</text>')
+        when = f"（{zh_when(start)}）" if mark_at == start else ""
+        legend += f'<span>淡色 = 上一輪 {html.escape(old)} · 直虛線 = {html.escape(new)} 開始{when}</span>'
+        title = f"{title}：{html.escape(old)} → {html.escape(new)}"
     return (f'<figure class="chartcard"><figcaption>{title}</figcaption>'
             f'<svg viewBox="0 0 {w} {h}" role="img" aria-label="每個版本嘅分數">{grid}{marks}{axis}</svg>'
             f'<div class="legend">{legend}<span>陰影同短橫線 = 誤差範圍 · 虛線 = 0（打和）</span></div></figure>')
 
 
-def reference_chart(rows: list[dict], champion_label: str | None = None) -> str:
+def reference_chart(rows: list[dict], champion_label: str | None = None, before: list[dict] | None = None,
+                    start: float | None = None) -> str:
     """The scripted-bot scores per version, folded away under the main chart."""
-    chart = run_chart(rows, champion_label, CHART_REFERENCE)
+    chart = run_chart(rows, champion_label, CHART_REFERENCE, before=before, start=start)
     return (f'<details><summary>參考圖：對腳本機械人（TAG、LAG、混合枱等）</summary>{chart}</details>' if chart else "")
+
+
+def run_starts(tables: dict[int, list[dict]], doc: dict | None, known: dict) -> dict:
+    """When each table's current run started, by run name (``6人-R4``): what earlier builds kept, plus the trainer's
+    start time from stats.json when it falls between the previous run's last score and the current run's first."""
+    out = {k: v for k, v in (known or {}).items() if isinstance(k, str) and isinstance(v, (int, float))}
+    running = [s for s in ((doc or {}).get("now_running") or []) if isinstance(s, dict)
+               and s.get("service") == "exploit" and isinstance(s.get("started_at"), (int, float))]
+    for players, groups in tables.items():
+        if len(groups) < 2 or groups[-1]["name"] in out:
+            continue
+        cur, prev = groups[-1], groups[-2]
+        for s in running:
+            size = re.search(r"(\d+)-player", str(s.get("phase", "")))
+            if size and int(size.group(1)) != players:
+                continue
+            if prev["rows"][-1]["at"] < s["started_at"] <= cur["rows"][0]["at"]:
+                out[cur["name"]] = round(s["started_at"])
+    return out
 
 
 def collect_runs(histories: list[tuple[str, list[dict] | None]]) -> dict[int, list[dict]]:
@@ -1107,9 +1167,11 @@ def _when_lines(ts: float) -> str:
     return f"{paris}<small>{sg}</small>" if sg else paris
 
 
-def run_card(run: dict, now: float) -> str:
-    """The newest run of one table: is it training, its latest scores, a chart of its versions, and the details."""
+def run_card(run: dict, now: float, before: list[dict] | None = None, start: float | None = None) -> str:
+    """The newest run of one table: is it training, its latest scores, a chart of its versions (after the end of the
+    run before it, ``before``, faded), and the details. ``start`` is when the run started, if known."""
     rows, first, latest = run["rows"], run["rows"][0], run["rows"][-1]
+    began = start if isinstance(start, (int, float)) else first["at"]
     players = runs.table_of(latest)
     age = (now - latest["at"]) / 60
     pill = ('<span class="pill live">訓練緊</span>' if age < ACTIVE_HOURS * 60
@@ -1129,13 +1191,18 @@ def run_card(run: dict, now: float) -> str:
         done.append(f"{rate_words(rate)}（計埋評分時間，用最近幾個版本計）")
     if latest.get("spots_overridden"):
         done.append(f"學識 {latest['spots_overridden']:,} 個情況")
+    fresh = ""
+    if before and len(rows) <= FRESH_RUN:
+        fresh = (f'<p class="plain">{html.escape(run["name"])} 喺 {zh_when(began)} 開始，換咗設定重新學。'
+                 f'頭幾個版本分數低過 {html.escape(runs.run_name(before[-1]))} 唔代表退步，要睇之後幾個版本有冇升。</p>')
     how = (f'<details><summary>呢枱點樣訓練？</summary><p class="plain">AI 喺 {players} 人枱學打，每隔大約一個鐘出一個新版本再評分。'
            f'{settings}{start}</p>' + (f'<p class="meta">{" · ".join(done)}</p>' if done else "") + "</details>")
     return (f'<div class="card" id="run-{players}"><div class="head"><h3>{ZH_TABLE.get(players, f"{players} 人枱")}</h3>{pill}</div>'
             f'<dl class="facts"><div><dt>最新版本</dt><dd><b>{html.escape(latest["label"])}</b></dd></div>'
             + (f'<div title="用最近幾個版本計，包埋評分時間"><dt>訓練速度</dt><dd>{rate_words(rate)}</dd></div>' if rate else "")
-            + f'<div><dt>呢輪開始</dt><dd>{_when_lines(first["at"])}</dd></div></dl>'
-            f'{score_boxes(latest)}{crown}{run_chart(rows, champ)}{reference_chart(rows, champ)}{how}'
+            + f'<div><dt>呢輪開始</dt><dd>{_when_lines(began)}</dd></div></dl>'
+            f'{score_boxes(latest)}{crown}{run_chart(rows, champ, before=before, start=start)}{fresh}'
+            f'{reference_chart(rows, champ, before, start)}{how}'
             f'<p class="meta">最後評分：{zh_when(latest["at"])}（{zh_ago(age)}）</p></div>')
 
 
@@ -1468,7 +1535,10 @@ def static_page(data: dict, now: float) -> str:
     histories += sorted((data.get("others") or {}).items())
     tables = collect_runs(histories)
     current = sorted(((t, groups[-1]) for t, groups in tables.items()), key=lambda tg: -tg[0])
-    cards = "".join(run_card(run, now) for _, run in current)
+    starts = run_starts(tables, doc, data.get("starts") or {})
+    data["starts_out"] = starts
+    cards = "".join(run_card(run, now, tables[t][-2]["rows"][-PREV_SHOWN:] if len(tables[t]) > 1 else None,
+                             starts.get(run["name"])) for t, run in current)
     if not cards:
         cards = '<div class="card"><p class="plain">暫時未有評分。訓練開始之後，第一個分數大約一個鐘內會出現。</p></div>'
     older = [run for t, groups in sorted(tables.items(), key=lambda tg: -tg[0]) for run in reversed(groups[:-1])]
@@ -1555,7 +1625,7 @@ def fetch_static() -> dict:
 
 
 def render_static(out: Path, entries_out: Path | None = None, stats_out: Path | None = None,
-                  bots_in: Path | None = None) -> None:
+                  bots_in: Path | None = None, starts_file: Path | None = None) -> None:
     """The hosted page, built from the GitHub release alone (times in Paris and Singapore).
 
     `entries_out` also gets the raw ledger as JSON, to tell whether anything changed; `stats_out` the stats.json."""
@@ -1565,7 +1635,15 @@ def render_static(out: Path, entries_out: Path | None = None, stats_out: Path | 
             data["bots"] = json.loads(bots_in.read_text())
         except (OSError, ValueError) as exc:
             print(f"bot stats not shown: {exc!r}", file=sys.stderr)
+    if starts_file:  # when each run started, kept between builds (the trainer's start time is only known while it runs)
+        try:
+            data["starts"] = json.loads(starts_file.read_text()) if starts_file.exists() else {}
+        except (OSError, ValueError) as exc:
+            print(f"run starts not read: {exc!r}", file=sys.stderr)
     page = static_page(data, time.time())
+    if starts_file and data.get("starts_out") is not None and data["starts_out"] != data.get("starts"):
+        starts_file.parent.mkdir(parents=True, exist_ok=True)
+        starts_file.write_text(json.dumps(data["starts_out"], indent=1, sort_keys=True, ensure_ascii=False) + "\n")
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(page)
     if entries_out:
@@ -1578,11 +1656,12 @@ def main() -> None:
     if "--static" in sys.argv:
         arg = sys.argv.index("--static") + 1
         if arg >= len(sys.argv):
-            sys.exit("usage: monitor.py --static OUT.html [--entries OUT.json] [--stats OUT.json] [--bot-stats IN.json]")
+            sys.exit("usage: monitor.py --static OUT.html [--entries OUT.json] [--stats OUT.json] [--bot-stats IN.json] [--run-starts FILE.json]")
         extra = Path(sys.argv[sys.argv.index("--entries") + 1]) if "--entries" in sys.argv else None
         stats_out = Path(sys.argv[sys.argv.index("--stats") + 1]) if "--stats" in sys.argv else None
         bots_in = Path(sys.argv[sys.argv.index("--bot-stats") + 1]) if "--bot-stats" in sys.argv else None
-        render_static(Path(sys.argv[arg]), extra, stats_out, bots_in)
+        starts = Path(sys.argv[sys.argv.index("--run-starts") + 1]) if "--run-starts" in sys.argv else None
+        render_static(Path(sys.argv[arg]), extra, stats_out, bots_in, starts)
         return
     RUNS.mkdir(exist_ok=True)
     while True:
