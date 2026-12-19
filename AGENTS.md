@@ -19,6 +19,7 @@ Poker AI monorepo (CFR bots and tools). Each top-level folder is an independent 
 ## Git
 - Branches: `fix/...`, `feat/...`, `chore/...` (a harness-assigned `claude/...` is fine). Work through PRs against `main`; never force-push. The coder opens the PR unless the task says otherwise.
 - Every PR body starts with the attribution lines when the session provides them; keep them when editing.
+- For every manual repository update, including agent-initiated changes, append a dated entry to [handoff.md](handoff.md) in the same PR (or the same commit for an approved direct update). Record what changed, why, how it was verified, and how to roll it back when relevant. Link the public release and asset for publication changes; keep private details out. Scheduled or generated heartbeat/status-only updates and edits limited to `handoff.md` do not need entries.
 
 ## Safety (no lower file may loosen these)
 - Never commit secrets, venvs, run output, or trained artifacts (`*.pkl`, `*.ckpt`, checkpoints) without explicit opt-in. Sole standing exception: `poker-advisor/dist/blueprint.mwb.gz`.
