@@ -167,3 +167,17 @@ Tried and left: **#114** river-only search (off by default) is still open and un
 2. `multiway-cfr/docs/` (`6max-plan.md`, `warm-start.md`, `run-names.md`, `dashboard.md`, `replace-rules-ev.md`, `luck-and-league.md`, `blackrain-tag.md`, `blind-branch.md`) and the module docstrings of `exploit.py`, `styles.py`, `session_bot.py`, `hand_spots.py` for the exploit trainer; `COLLABORATE.md` for the old shared pool.
 3. `poker-advisor/SCANNER.md` for scanner fixtures and thresholds.
 4. Open PRs and `git log --oneline | head -30` for what is in flight.
+
+## Repository update log
+
+### 2026-12-19: First verified 6人-R6-V1 Rules+EV score
+
+- **Changed and why:** Published the first verified R6-V1 score, **+16.44 bb/100** (95% interval **+7.82 to +25.07**, 10,000 fresh simulated deals), so it can be read separately from the archived R5 scores. This was a score publication, not a model promotion.
+- **Verification:** The [`cotrain-data` release](https://github.com/jervismo714/poker/releases/tag/cotrain-data) lists [`exploit6-r6-history.json`](https://github.com/jervismo714/poker/releases/download/cotrain-data/exploit6-r6-history.json); the [published dashboard HTML](https://github.com/jervismo714/poker/blob/ca6162e8790865a408e9e2bd7ee84f2ae4563b2f/dashboard/index.html) shows the rounded score of +16.4 bb/100.
+- **Rollback:** Restore the previous verified public score history, or correct only the affected V1 entry, then let the normal dashboard publisher rebuild. Leave the archived scores untouched.
+
+### 2026-12-19: Same 1,000 Deals diagnostic
+
+- **Changed and why:** Added a separate [Same 1,000 Deals card](https://jervismo714.github.io/poker/dashboard/#fixed-1000) to compare versions on a repeated set of simulated deals. It reports fixed-field Rules+EV and same-table results separately. It is not a fresh score or an input to promotion.
+- **Verification:** The [`cotrain-data` release](https://github.com/jervismo714/poker/releases/tag/cotrain-data) lists [`fixed-1000-regression-summary.json`](https://github.com/jervismo714/poker/releases/download/cotrain-data/fixed-1000-regression-summary.json); the published dashboard HTML shows the diagnostic alongside, but separate from, the fresh Rules+EV score.
+- **Rollback:** Restore the last verified diagnostic summary or withdraw that optional asset to hide the card on the next rebuild. Leave the fresh-score history unchanged.
