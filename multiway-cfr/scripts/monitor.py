@@ -1172,15 +1172,19 @@ def _when_lines(ts: float) -> str:
     return f"{paris}<small>{sg}</small>" if sg else paris
 
 
-def run_card(run: dict, now: float, *, include_charts: bool = True) -> str:
+def run_card(run: dict, now: float, *, include_charts: bool = True, archived: bool = False) -> str:
     """The newest run of one table: is it training, its latest scores, a chart of its versions, and the details."""
     rows, first, latest = run["rows"], run["rows"][0], run["rows"][-1]
     players = runs.table_of(latest)
     age = (now - latest["at"]) / 60
     pill = ('<span class="pill live">訓練緊</span>' if age < ACTIVE_HOURS * 60
             else f'<span class="pill off">{zh_ago(age)}之後冇新分數，可能停咗</span>')
+    if archived:
+        pill = '<span class="pill off">歷史紀錄</span>'
     champ = run["champion"] if any(r.get("label") == run["champion"] for r in rows) else None
     crown = f'<p class="plain">冠軍：{html.escape(champ)}（而家訓練時用嚟做對手嘅最強版本）</p>' if champ else ""
+    if archived and champ:
+        crown = f'<p class="plain">冠軍：{html.escape(champ)}（當時訓練用嘅對手版本）</p>'
     start = ""
     if first.get("run_version") == 0 and latest is not first:
         start = f'起點（{html.escape(first["label"])}，今輪訓練之前）對規則機械人係 {whole(first["mean"])}。'
@@ -1501,11 +1505,16 @@ def replace_card(players: int, run: dict | None) -> str:
             f'<p class="sub">最新版本 <b>{html.escape(latest.get("label") or run.get("name") or "")}</b></p><ul class="checks">{items}</ul></div>')
 
 
-def replace_section(tables: dict[int, list[dict]]) -> str:
+def replace_section(tables: dict[int, list[dict]], *, r6_pending: bool = False) -> str:
     cards = []
     for n in REPLACE_TABLES:
         try:
-            cards.append(replace_card(n, tables[n][-1] if tables.get(n) else None))
+            if n == 6 and r6_pending:
+                cards.append('<div class="card"><div class="head"><h3>6人-R6-V1</h3>'
+                             '<span class="pill off">首輪評分待核實</span></div>'
+                             '<p class="plain">未有新訓練版本嘅驗證分數，Rules + EV 繼續保留。</p></div>')
+            else:
+                cards.append(replace_card(n, tables[n][-1] if tables.get(n) else None))
         except Exception as exc:  # a half-written score must not stop the page
             print(f"replace checklist for {n} not shown: {exc!r}", file=sys.stderr)
     return ('</div><div data-views="goals"><i id="goals"></i><h2 class="group">幾時可以取代 rules+EV？</h2>'
@@ -1639,7 +1648,7 @@ def focus_chart(rows: list[dict], latest: dict) -> str:
             f'{focus_score_rows(list(reversed(recent)), "", latest, newest_only=True)}</details></section>')
 
 
-def focus_page(groups: list[dict], now: float) -> str:
+def focus_page(groups: list[dict], now: float, *, archived: bool = False) -> str:
     group, rows = groups[-1], groups[-1]["rows"]
     latest = rows[-1]
     incumbent = focus_incumbent(group, groups)
@@ -1666,7 +1675,8 @@ def focus_page(groups: list[dict], now: float) -> str:
     base_note = (f"{base[0]:+.1f} ±{base[1]:.1f} bb/100（95% 區間），{base[2]:,} 局"
                  if base and base[2] == latest.get("hands") else "未有同牌結果")
     prev = html.escape(focus_version(rows[-2])) if len(rows) > 1 else "未有前版"
-    return (f'<section data-views="overview r6" class="focus"><p class="focus-fresh">6 人枱 · {version} · '
+    context = "歷史評分 · " if archived else ""
+    return (f'<section data-views="overview r6" class="focus"><p class="focus-fresh">6 人枱 · {context}{version} · '
             f'評分：{zh_when(latest["at"])}<br>頁面更新：{zh_when(now)}</p>'
             '<div class="focus-summary">'
             '<article class="card"><h3>今代 vs 現任冠軍</h3>'
@@ -1690,19 +1700,46 @@ def static_page(data: dict, now: float) -> str:
     the training computer, and everything that has stopped folded away at the bottom."""
     doc, compare_doc = data.get("doc"), data.get("compare")
     histories = [("exploit-history.json", data.get("exploit")), ("exploit9-history.json", data.get("nine"))]
-    histories += sorted((data.get("others") or {}).items())
+    others = data.get("others") or {}
+    r6_history = "exploit6-r6-history.json"
+    # Private checkpoints are not score data. A future, separately approved scorer may publish this dedicated
+    # score history; require the locked lineage, protocol and version metadata, never a guess from display labels.
+    verified = [r for r in others.get(r6_history) or [] if isinstance(r, dict)
+                and r.get("training_lineage") == "r6a-fresh-v1" and r.get("dashboard_verified") is True
+                and r.get("score_protocol") == "r6-native-corrected-paired-v1"
+                and isinstance(r.get("settings"), dict) and r["settings"].get("players") == 6
+                and type(r.get("version")) is int and r["version"] > 0
+                and type(r.get("at")) in (int, float) and math.isfinite(r["at"]) and r["at"] >= 1797597741
+                and re.fullmatch(r"[a-f0-9]{64}", str(r.get("model_sha256", "")))
+                and focus_score(r) is not None and r["hands"] >= REPLACE_DEALS]
+    r6_run = None
+    if verified and len({r["version"] for r in verified}) == len(verified):
+        rows = [{**r, "label": f"6人-R6-V{r['version']}"} for r in sorted(verified, key=lambda r: r["version"])]
+        r6_run = {"rows": rows, "name": "6人-R6", "history": r6_history, "champion": None}
+    histories += sorted((key, rows) for key, rows in others.items() if key != r6_history)
     tables = collect_runs(histories)
     current = sorted(((t, groups[-1]) for t, groups in tables.items()), key=lambda tg: -tg[0])
-    focus = focus_page(tables[6], now) if tables.get(6) else ""
+    # Last verified deployment, not a live heartbeat and never a replacement for a verified score row.
+    active_six = ('<section data-views="overview r6" class="card" aria-labelledby="r6-training-status">'
+                  '<div class="head"><h2 id="r6-training-status">6人-R6-V1</h2>'
+                  '<span class="pill off">首輪評分待核實</span></div>'
+                  '<p>最後確認：<time datetime="2026-12-19T03:14:45Z">2026 年 12 月 19 日 11:14（香港時間）</time>，'
+                  'R6-A 正在訓練。呢個係核實快照，唔係即時狀態。</p>'
+                  '<p>呢個係首輪候選版本名稱，暫未有驗證分數。以下 R5 分數只作歷史參考。</p></section>')
+    if r6_run:
+        name = r6_run["rows"][-1]["label"]
+        active_six = (f'<section data-views="overview r6" class="card"><h2 id="r6-training-status">{name}</h2>'
+                      '<p>已有核實評分，唔代表即時訓練狀態。</p></section>' + focus_page([r6_run], now))
+    focus = focus_page(tables[6], now, archived=True) if tables.get(6) else ""
+    other = "".join(run_card(run, now) for t, run in current if t != 6)
+    cards = f'<div data-views="r9 r3" class="runs">{other}</div>'
     if focus:
-        compact = run_card(tables[6][-1], now, include_charts=False)
-        other = "".join(run_card(run, now) for t, run in current if t != 6)
-        cards = ('<details data-views="overview r6" class="big focus-history"><summary>查看六人枱完整評分同設定</summary>'
-                 f'<div class="runs">{compact}</div></details><div data-views="r9 r3" class="runs">{other}</div>')
-    else:
-        cards = '<div class="runs">' + "".join(run_card(run, now) for _, run in current) + '</div>' if current else ""
-    if not cards:
-        cards = '<div class="card"><p class="plain">暫時未有評分。訓練開始之後，第一個分數大約一個鐘內會出現。</p></div>'
+        compact = run_card(tables[6][-1], now, include_charts=False, archived=True)
+        cards = ('<details data-views="overview r6" class="big focus-history"><summary>R5 歷史評分同設定</summary>'
+                 f'{focus}<div class="runs">{compact}</div></details>' + cards)
+    scored_tables = {t: groups for t, groups in tables.items() if t != 6}
+    if r6_run:
+        scored_tables[6] = [r6_run]
     older = [run for t, groups in sorted(tables.items(), key=lambda tg: -tg[0]) for run in reversed(groups[:-1])]
     words = "".join(f"<div><dt>{k}</dt><dd>{v}</dd></div>" for k, v in WORDS)
     try:
@@ -1728,19 +1765,18 @@ def static_page(data: dict, now: float) -> str:
     return ('<!doctype html><html lang="zh-Hant-HK"><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
             '<script>try{var t=localStorage.getItem("theme");document.documentElement.dataset.theme=t==="light"||t==="dark"?t:"system"}catch(e){document.documentElement.dataset.theme="system"}</script>'
-            f'<title>撲克 AI 訓練進度</title><style>{PAGE_STYLE}{FOCUS_STYLE if focus else ""}</style>'
+            f'<title>撲克 AI 訓練進度</title><style>{PAGE_STYLE}{FOCUS_STYLE if focus or r6_run else ""}</style>'
             '<nav class="rail" id="rail" aria-label="導覽"><span class="logo" aria-hidden="true">♠</span><button type="button" data-view="overview" aria-label="概覽" title="概覽"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></button><button type="button" data-view="r6" aria-label="6 人枱" title="6 人枱"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="7" r="2.5"/><circle cx="12" cy="5" r="2.5"/><circle cx="19" cy="7" r="2.5"/><circle cx="5" cy="17" r="2.5"/><circle cx="12" cy="19" r="2.5"/><circle cx="19" cy="17" r="2.5"/></svg></button><button type="button" data-view="r9" aria-label="9 人枱" title="9 人枱"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></button><button type="button" data-view="r3" aria-label="3 人枱" title="3 人枱"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="6" r="3"/><circle cx="6" cy="17" r="3"/><circle cx="18" cy="17" r="3"/></svg></button><button type="button" data-view="goals" aria-label="達標條件" title="達標條件"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg></button><button type="button" data-view="bots" aria-label="對手比較" title="對手比較"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20V10M12 20V4M18 20v-7"/></svg></button><button type="button" data-view="archive" aria-label="電腦與舊紀錄" title="電腦與舊紀錄"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v4H3zM5 8v12h14V8M10 12h4"/></svg></button><span class="grow"></span><a href="../poker-advisor/dist/" aria-label="撲克建議工具"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7M8 7h9v9"/></svg></a><button type="button" class="theme" id="themeBtn" aria-label="Theme: system" data-t="system"><svg class="i-system" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><svg class="i-light" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="i-dark" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button></nav><script>(function(){let v="overview";try{v=localStorage.getItem("dashView")||v}catch(e){}if(!Array.prototype.some.call(document.querySelectorAll("#rail [data-view]"),function(b){return b.dataset.view===v}))v="overview";function set(x){document.body.dataset.view=x;document.querySelectorAll("#rail [data-view]").forEach(function(b){if(b.dataset.view===x)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});try{localStorage.setItem("dashView",x)}catch(e){}}document.getElementById("rail").addEventListener("click",function(e){const b=e.target.closest("[data-view]");if(b){set(b.dataset.view);scrollTo(0,0)}});set(v)})()</script><script>(function(){var K="theme",O=["system","light","dark"],N={theme:"佈景主題",next:"撳一下轉做",system:"跟隨系統",light:"淺色",dark:"深色"},b=document.getElementById("themeBtn");function cur(){try{var t=localStorage.getItem(K);return O.indexOf(t)<0?"system":t}catch(e){return "system"}}function show(t){document.documentElement.dataset.theme=t;b.dataset.t=t;b.setAttribute("aria-label",N.theme+": "+N[t]);b.title=b.getAttribute("aria-label")+" ("+N.next+" "+N[O[(O.indexOf(t)+1)%3]]+")"}b.addEventListener("click",function(){var t=O[(O.indexOf(cur())+1)%3];try{localStorage.setItem(K,t)}catch(e){}show(t)});show(cur())})()</script><header class="top" id="top" data-views="overview r6"><div><h1>撲克 AI 訓練進度</h1>'
             '<p class="lead">我哋喺一部雲端電腦度訓練一個德州撲克 AI。佢大約每個鐘出一個新版本，'
             '再同幾種固定對手打幾千局嚟評分。大數字係最新版本對規則機械人嘅成績：正數即係贏，越大越好。</p>'
-            f'<div class="heads">{"" if focus else "".join(headline(run) for _, run in current)}</div>'
+            f'<div class="heads">{"" if focus else "".join(headline(run) for t, run in current if t != 6)}</div>'
             f'<p class="stamp">更新時間：{zh_when(now)} · 每 10 分鐘自動更新 · <a href="../poker-advisor/dist/">撲克建議工具</a></p>'
             '</div></header><main><p class="warn" id="stale" hidden></p>'
-            + focus
+            + active_six
             + f'<div data-views="overview r6 r9 r3"><i id="now"></i>'
-            + ('' if focus else '<h2 class="group">而家訓練緊</h2>')
             + cards
-            + replace_section(tables)
-            + bots_section(tables, data.get("bots"))
+            + replace_section(scored_tables, r6_pending=r6_run is None)
+            + bots_section(scored_tables, data.get("bots"))
             + f'<details class="big"><summary>點睇啲數字？</summary><dl class="words">{words}</dl></details></div><div data-views="archive">'
             + (f'<i id="machines"></i><h2 class="group">訓練電腦</h2>{computer}' if computer else "")
             + f'<i id="archive"></i><h2 class="group">舊紀錄</h2><details class="big"><summary>已經停咗嘅訓練（{len(older) + 1} 項）</summary>{archive}</details>'
