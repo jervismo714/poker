@@ -1695,6 +1695,51 @@ def focus_page(groups: list[dict], now: float, *, archived: bool = False) -> str
             '</details></section>')
 
 
+def fixed_deals_card(doc: object) -> str:
+    """Optional public aggregates only. This diagnostic is never an input to scoring or promotion."""
+    if (not isinstance(doc, dict) or set(doc) != {"schema", "panel_id", "as_of", "candidate", "incumbent", "panels"}
+            or type(doc["schema"]) is not int or doc["schema"] != 1
+            or doc["panel_id"] != "ce09c9032d4f0c602890efabcd3bfab5"):
+        return ""
+    day, panels = doc["as_of"], doc["panels"]
+    if not isinstance(day, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", day):
+        return ""
+    try:
+        datetime.strptime(day, "%Y-%m-%d")
+    except ValueError:
+        return ""
+    names = [doc["candidate"], doc["incumbent"]]
+    if not all(isinstance(v, str) and re.fullmatch(r"(?:6人-)?R[1-9][0-9]{0,2}-[vV][1-9][0-9]{0,3}", v) for v in names):
+        return ""
+    if names[0].removeprefix("6人-").upper() == names[1].removeprefix("6人-").upper():
+        return ""
+    if not isinstance(panels, dict) or not panels or set(panels) - {"rules", "direct"}:
+        return ""
+    candidate, incumbent = map(html.escape, names)
+    parts = []
+    for mode, title in (("rules", "各自對 5 個 Rules+EV 對手"), ("direct", "同枱對打，另加 4 個 Rules+EV 對手")):
+        if mode not in panels:
+            parts.append(f"<p><b>{title}</b>：暫未有核實結果。</p>")
+            continue
+        row = panels[mode]
+        if (not isinstance(row, dict) or set(row) != {"deals", "candidate", "incumbent", "difference", "ci95"}
+                or type(row["deals"]) is not int or row["deals"] != 1000
+                or not isinstance(row["ci95"], list) or len(row["ci95"]) != 2):
+            return ""
+        a, b, diff = row["candidate"], row["incumbent"], row["difference"]
+        lo, hi = row["ci95"]
+        if (not all(type(x) in (int, float) and -100000 <= x <= 100000 for x in (a, b, diff, lo, hi))
+                or not lo <= diff <= hi or abs(a - b - diff) > 0.020001):
+            return ""
+        parts.append(f"<p><b>{title}</b><br>{candidate} {a:+.2f}；{incumbent} {b:+.2f}。"
+                     f"<br>新減舊：<b>{diff:+.2f}</b>（同牌配對 95% 區間：{lo:+.2f} 至 {hi:+.2f}）。</p>")
+    return ('<section class="card" data-views="overview r6" aria-labelledby="fixed-1000">'
+            '<h2 id="fixed-1000">Same 1,000 Deals · 固定 1,000 局</h2>'
+            f'<p>兩個版本重打同一批 1,000 副牌並輪換座位。單位：bb/100（每 100 局嘅大盲注數）。'
+            f'更新日期：<time datetime="{day}">{day}</time>。</p>' + "".join(parts)
+            + '<p>只用嚟睇改版前後嘅差別；重用舊牌，唔係新牌測試，亦唔會決定升級。模擬對手，未計抽水。</p></section>')
+
+
 def static_page(data: dict, now: float) -> str:
     """The hosted page from the fetched data (``fetch_static``): what the bot is, how each table's training is going,
     the training computer, and everything that has stopped folded away at the bottom."""
@@ -1773,6 +1818,7 @@ def static_page(data: dict, now: float) -> str:
             f'<p class="stamp">更新時間：{zh_when(now)} · 每 10 分鐘自動更新 · <a href="../poker-advisor/dist/">撲克建議工具</a></p>'
             '</div></header><main><p class="warn" id="stale" hidden></p>'
             + active_six
+            + fixed_deals_card(data.get("fixed1000"))
             + f'<div data-views="overview r6 r9 r3"><i id="now"></i>'
             + cards
             + replace_section(scored_tables, r6_pending=r6_run is None)
@@ -1822,6 +1868,16 @@ def fetch_static() -> dict:
                 data["others"][name] = exploit.fetch_history(release, Path(work), name=name)
         except Exception as exc:  # a side run must never stop the page from publishing
             print(f"other runs not shown: {exc!r}", file=sys.stderr)
+        # Separate optional release asset: no raw deals, and never added to the training histories.
+        try:
+            name = "fixed-1000-regression-summary.json"
+            asset = release.assets().get(name)
+            if asset and type(asset.get("size")) is int and 0 < asset["size"] <= 4096:
+                path = Path(work) / name
+                release.download(asset, path)
+                data["fixed1000"] = json.loads(path.read_text(encoding="utf-8"))
+        except (GitHubError, OSError, ValueError, RecursionError):
+            pass
     return data
 
 
