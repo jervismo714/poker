@@ -181,3 +181,9 @@ Tried and left: **#114** river-only search (off by default) is still open and un
 - **Changed and why:** Added a separate [Same 1,000 Deals card](https://jervismo714.github.io/poker/dashboard/#fixed-1000) to compare versions on a repeated set of simulated deals. It reports fixed-field Rules+EV and same-table results separately. It is not a fresh score or an input to promotion.
 - **Verification:** The [`cotrain-data` release](https://github.com/jervismo714/poker/releases/tag/cotrain-data) lists [`fixed-1000-regression-summary.json`](https://github.com/jervismo714/poker/releases/download/cotrain-data/fixed-1000-regression-summary.json); the published dashboard HTML shows the diagnostic alongside, but separate from, the fresh Rules+EV score.
 - **Rollback:** Restore the last verified diagnostic summary or withdraw that optional asset to hide the card on the next rebuild. Leave the fresh-score history unchanged.
+
+### 2026-12-20: Independently verified R6 dashboard ingress (disabled by default)
+
+- **Changed and why:** Staged a GitHub-hosted, signed aggregate-only path for later R6 Rules+EV scores and verified status snapshots. It does not train, score, promote, or alter the Release's archived V1. No authority or signer is included.
+- **Verification:** Offline producer/validator and renderer fixtures; require one approved real ingress end-to-end before activation. [Public dashboard](https://jervismo714.github.io/poker/dashboard/), [existing score asset](https://github.com/jervismo714/poker/releases/download/cotrain-data/exploit6-r6-history.json).
+- **Rollback:** Disable the ingress variable before reverting this change; preserve the original Release asset and unrelated histories.

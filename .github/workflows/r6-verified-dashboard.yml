@@ -1,0 +1,54 @@
+name: R6 verified aggregate ingress
+
+on:
+  repository_dispatch:
+    types: [r6-verified-aggregate]
+
+permissions:
+  contents: write
+
+jobs:
+  append:
+    if: >-
+      github.repository == 'jervismo714/poker' &&
+      github.ref == 'refs/heads/main' &&
+      vars.POKER_R6_INGRESS_ENABLED == '1' &&
+      github.event.sender.type == 'Bot' &&
+      format('{0}', github.event.sender.id) == vars.POKER_R6_SENDER_ID
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      POKER_R6_INGRESS_ENABLED: ${{ vars.POKER_R6_INGRESS_ENABLED }}
+      POKER_R6_SENDER_ID: ${{ vars.POKER_R6_SENDER_ID }}
+      POKER_R6_SIGNING_PUBLIC_KEY: ${{ vars.POKER_R6_SIGNING_PUBLIC_KEY }}
+      POKER_R6_SIGNING_PUBLIC_KEY_SHA256: ${{ vars.POKER_R6_SIGNING_PUBLIC_KEY_SHA256 }}
+      POKER_R6_VERIFIER_SHA256: ${{ vars.POKER_R6_VERIFIER_SHA256 }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: main
+      - name: Verify and append only the permitted public JSON
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          accepted=false
+          for _ in 1 2 3; do
+            git fetch --no-tags origin main
+            git reset --hard origin/main
+            python3 -B multiway-cfr/scripts/r6_publish_verified.py --apply \
+              --event "$GITHUB_EVENT_PATH" --repo-root "$GITHUB_WORKSPACE"
+            git add -- dashboard/r6-verified.json handoff.md
+            if git diff --cached --quiet; then accepted=true; break; fi
+            case "$(git diff --cached --name-only)" in
+              dashboard/r6-verified.json|"$(printf 'dashboard/r6-verified.json\nhandoff.md')") ;;
+              *) exit 1 ;;
+            esac
+            git commit -m "Append independently verified R6 dashboard aggregate"
+            if git push origin HEAD:main; then accepted=true; break; fi
+          done
+          test "$accepted" = true
+      - name: Request existing dashboard refresh
+        run: gh api --method POST repos/jervismo714/poker/dispatches -f event_type=dashboard-refresh

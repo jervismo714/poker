@@ -12,6 +12,8 @@ on:
     branches: [main]
     paths:
       - multiway-cfr/scripts/monitor.py
+      - multiway-cfr/scripts/r6_publish_verified.py
+      - dashboard/r6-verified.json
       - multiway-cfr/src/multiway_cfr/cotrain/ledger.py
       - multiway-cfr/src/multiway_cfr/cotrain/stats.py
       - multiway-cfr/src/multiway_cfr/cotrain/strength_index.py
@@ -47,7 +49,7 @@ jobs:
         run: |
           mkdir -p dashboard
           age=$(( $(date +%s) - $(cat dashboard/built-at.txt 2>/dev/null || echo 0) ))
-          code=$(cat multiway-cfr/scripts/monitor.py dashboard/bot-stats.json 2>/dev/null | sha256sum | cut -c1-16)
+          code=$(cat multiway-cfr/scripts/monitor.py multiway-cfr/scripts/r6_publish_verified.py dashboard/bot-stats.json dashboard/r6-verified.json 2>/dev/null | sha256sum | cut -c1-16)
           if cmp -s /tmp/site/ledger.json dashboard/ledger.json && [ "$age" -lt 3600 ] \
              && [ "$code" = "$(cat dashboard/built-from.txt 2>/dev/null)" ]; then
             echo "nothing new"; exit 0
