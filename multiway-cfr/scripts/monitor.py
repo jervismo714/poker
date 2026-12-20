@@ -1758,6 +1758,10 @@ def static_page(data: dict, now: float) -> str:
                 and re.fullmatch(r"[a-f0-9]{64}", str(r.get("model_sha256", "")))
                 and focus_score(r) is not None and r["hands"] >= REPLACE_DEALS]
     r6_run = None
+    public_r6 = data.get("r6_public")
+    if public_r6:
+        from r6_publish_verified import append_scores
+        verified = append_scores(verified, public_r6)
     if verified and len({r["version"] for r in verified}) == len(verified):
         rows = [{**r, "label": f"6人-R6-V{r['version']}"} for r in sorted(verified, key=lambda r: r["version"])]
         r6_run = {"rows": rows, "name": "6人-R6", "history": r6_history, "champion": None}
@@ -1775,6 +1779,16 @@ def static_page(data: dict, now: float) -> str:
         name = r6_run["rows"][-1]["label"]
         active_six = (f'<section data-views="overview r6" class="card"><h2 id="r6-training-status">{name}</h2>'
                       '<p>已有核實評分，唔代表即時訓練狀態。</p></section>' + focus_page([r6_run], now))
+        if public_r6 and public_r6["scores"] and len(r6_run["rows"]) > 1:
+            history_rows = r6_run["rows"]
+            active_six += ('<details class="card" data-views="overview r6"><summary>核實 Rules + EV 歷史評分</summary>'
+                           + focus_score_rows(history_rows, "", history_rows[-1]) + '</details>')
+    if public_r6 and public_r6["milestone"]:
+        from r6_publish_verified import MILESTONES
+        mark = public_r6["milestone"]
+        stamp = datetime.fromtimestamp(mark["at"], timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+        active_six += ('<section class="card" data-views="overview r6"><h3>核實進度快照</h3>'
+                       f'<p>{MILESTONES[mark["stage"]]}（{stamp}）。唔係即時狀態，亦唔係評分。</p></section>')
     focus = focus_page(tables[6], now, archived=True) if tables.get(6) else ""
     other = "".join(run_card(run, now) for t, run in current if t != 6)
     cards = f'<div data-views="r9 r3" class="runs">{other}</div>'
@@ -1887,6 +1901,11 @@ def render_static(out: Path, entries_out: Path | None = None, stats_out: Path | 
 
     `entries_out` also gets the raw ledger as JSON, to tell whether anything changed; `stats_out` the stats.json."""
     data = fetch_static()
+    try:
+        from r6_publish_verified import state_read
+        data["r6_public"] = state_read(ROOT.parent / "dashboard/r6-verified.json")
+    except (OSError, ValueError, TypeError, KeyError, RecursionError):
+        print("verified R6 supplement not shown", file=sys.stderr)
     if bots_in:  # the rule bots' play stats, measured by multiway_cfr.botstats (may be missing or half written)
         try:
             data["bots"] = json.loads(bots_in.read_text())
