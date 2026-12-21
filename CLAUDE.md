@@ -42,6 +42,8 @@ PR (and `handoff.md` when the history matters). CI (`claude-md-check`) warns whe
   https://jervismo714.github.io/poker/dashboard/. Separate forward Rules+EV evidence comes from
   `dashboard/r6-forward-benchmark.json` (public aggregates only). Both publishers fingerprint it;
   it does not update verified score history, signed ingress or promotion.
+  The protected manual R6 milestone issuer is separate from the receiver, score and dashboard publisher.
+  Its default-off owner setup and one-run approval are documented under `docs/R6-MILESTONE-ISSUER.md`.
 - `holdem-cfr/`, `kuhn-cfr/`: finished side projects.
 
 ## Training VM (Oracle, 2 cores, Ubuntu, UTC clock)
