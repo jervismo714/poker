@@ -1740,6 +1740,67 @@ def fixed_deals_card(doc: object) -> str:
             + '<p>只用嚟睇改版前後嘅差別；重用舊牌，唔係新牌測試，亦唔會決定升級。模擬對手，未計抽水。</p></section>')
 
 
+def forward_benchmark_card(doc: object) -> str:
+    """A separate public comparison. Never feeds official score history or promotion."""
+    if (not isinstance(doc, dict)
+            or set(doc) not in ({"schema", "deals", "rotations", "checked_prior_layouts", "original", "trained"},
+                                {"schema", "deals", "rotations", "checked_prior_layouts", "original", "trained", "v1_retrospective"})
+            or type(doc["schema"]) is not int or doc["schema"] != 1
+            or type(doc["deals"]) is not int or doc["deals"] != 10_000
+            or type(doc["rotations"]) is not int or doc["rotations"] != 6
+            or type(doc["checked_prior_layouts"]) is not int or not 1 <= doc["checked_prior_layouts"] <= 100_000_000):
+        return ""
+    trained = doc["trained"]
+    if (not isinstance(trained, dict) or set(trained) != {"version", "traversals_per_seat", "bb100", "ci95"}
+            or type(trained["version"]) is not int or not 2 <= trained["version"] <= 9999
+            or type(trained["traversals_per_seat"]) is not int or not 1 <= trained["traversals_per_seat"] <= 10**12):
+        return ""
+    version = trained["version"]
+    rows = [
+        ("原始凍結 R6-A", doc["original"]),
+        (f"訓練後 R6 V{version}（每個座位 {trained['traversals_per_seat']:,} 次走訪）",
+         {k: trained[k] for k in ("bb100", "ci95")}),
+    ]
+    if "v1_retrospective" in doc:
+        rows.append(("R6 V1（同牌回看，唔係新牌測試）", doc["v1_retrospective"]))
+    cells = []
+    for label, row in rows:
+        if (not isinstance(row, dict) or set(row) != {"bb100", "ci95"}
+                or not isinstance(row["ci95"], list) or len(row["ci95"]) != 2):
+            return ""
+        mean = row["bb100"]
+        low, high = row["ci95"]
+        if not all(type(v) in (int, float) and -60_000 <= v <= 60_000 for v in (mean, low, high)) or not low <= mean <= high:
+            return ""
+        cells.append(f'<tr><th scope="row">{label}</th><td>{mean:+.2f}</td>'
+                     f'<td>{low:+.2f} 至 {high:+.2f}</td></tr>')
+    v1_note = ("" if "v1_retrospective" in doc else
+               '<p>同一批牌嘅 V1 回看：暫未有核實結果。</p>')
+    return (f'<section class="card" data-views="overview r6" aria-labelledby="r6-forward-benchmark">'
+            f'<h2 id="r6-forward-benchmark">R6 V{version} · New 10,000-deal benchmark</h2>'
+            '<p>原始 R6-A 同訓練版鎖定後先抽 10,000 副牌；六人枱、100 BB、六個座位輪換，'
+            '各自對同樣五個固定 Rules+EV 對手。未計抽水。</p>'
+            '<div class="focus-scroll"><table><thead><tr><th scope="col">版本</th><th scope="col">bb/100</th>'
+            '<th scope="col">95% 區間</th></tr></thead><tbody>' + "".join(cells) + '</tbody></table></div>'
+            + v1_note + f'<p>同已找回嘅 {doc["checked_prior_layouts"]:,} 副牌核對，冇重疊；較舊紀錄唔齊。'
+            '呢批牌同歷史 V1 核實評分用嘅唔同，唔好將兩張卡嘅分數直接比較。</p>'
+            '<p>只係模擬評分；唔代表真人對戰結果、升級或部署。</p></section>')
+
+
+def forward_benchmark_read(path: Path) -> object:
+    def distinct(pairs):
+        obj = dict(pairs)
+        if len(obj) != len(pairs):
+            raise ValueError("duplicate field in forward benchmark")
+        return obj
+
+    with path.open("rb") as src:
+        raw = src.read(4097)
+    if not 0 < len(raw) <= 4096:
+        raise ValueError("invalid forward benchmark size")
+    return json.loads(raw.decode("utf-8"), object_pairs_hook=distinct)
+
+
 def static_page(data: dict, now: float) -> str:
     """The hosted page from the fetched data (``fetch_static``): what the bot is, how each table's training is going,
     the training computer, and everything that has stopped folded away at the bottom."""
@@ -1832,6 +1893,7 @@ def static_page(data: dict, now: float) -> str:
             f'<p class="stamp">更新時間：{zh_when(now)} · 每 10 分鐘自動更新 · <a href="../poker-advisor/dist/">撲克建議工具</a></p>'
             '</div></header><main><p class="warn" id="stale" hidden></p>'
             + active_six
+            + forward_benchmark_card(data.get("r6_forward"))
             + fixed_deals_card(data.get("fixed1000"))
             + f'<div data-views="overview r6 r9 r3"><i id="now"></i>'
             + cards
@@ -1906,6 +1968,10 @@ def render_static(out: Path, entries_out: Path | None = None, stats_out: Path | 
         data["r6_public"] = state_read(ROOT.parent / "dashboard/r6-verified.json")
     except (OSError, ValueError, TypeError, KeyError, RecursionError):
         print("verified R6 supplement not shown", file=sys.stderr)
+    try:
+        data["r6_forward"] = forward_benchmark_read(ROOT.parent / "dashboard/r6-forward-benchmark.json")
+    except (OSError, ValueError, RecursionError):
+        pass  # Optional public card, not part of the verified score history.
     if bots_in:  # the rule bots' play stats, measured by multiway_cfr.botstats (may be missing or half written)
         try:
             data["bots"] = json.loads(bots_in.read_text())

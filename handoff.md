@@ -187,3 +187,9 @@ Tried and left: **#114** river-only search (off by default) is still open and un
 - **Changed and why:** Staged a GitHub-hosted, signed aggregate-only path for later R6 Rules+EV scores and verified status snapshots. It does not train, score, promote, or alter the Release's archived V1. No authority or signer is included.
 - **Verification:** Offline producer/validator and renderer fixtures; require one approved real ingress end-to-end before activation. [Public dashboard](https://jervismo714.github.io/poker/dashboard/), [existing score asset](https://github.com/jervismo714/poker/releases/download/cotrain-data/exploit6-r6-history.json).
 - **Rollback:** Disable the ingress variable before reverting this change; preserve the original Release asset and unrelated histories.
+
+### 2026-12-21: Separate R6 V2 10,000-deal comparison
+
+- **Changed and why:** Added the [forward Rules+EV comparison](https://jervismo714.github.io/poker/dashboard/#r6-forward-benchmark). R6-A and trained R6 V2 run on the same newly drawn cohort. This chart is separate from official historical V1, archived R5, and Same 1,000 Deals. Any exact same-cohort V1 result is labeled retrospective; a missing result is not zero.
+- **Verification:** Offline rendered-page tests check both published rows, malformed-data rejection, optional retrospective labeling, and that old cards are unchanged. The [public aggregate file](https://github.com/jervismo714/poker/blob/main/dashboard/r6-forward-benchmark.json) participates in both publishers' cache keys. The [cotrain-data release](https://github.com/jervismo714/poker/releases/tag/cotrain-data) and its score assets are unchanged. This change does not enable or replace signed ingress or automatic score upload.
+- **Rollback:** Revert this dashboard-only change or withdraw its optional aggregate file; let the ordinary publisher rebuild without it. Do not change the score-history release, trainer, or Advisor.
