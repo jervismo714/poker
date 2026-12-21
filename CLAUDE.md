@@ -39,7 +39,9 @@ PR (and `handoff.md` when the history matters). CI (`claude-md-check`) warns whe
 - `poker-advisor/` JS advisor (rules + EV, trained bot); `tools/session-review/` exports recorded hands
   (`export-hands.js`). Tests: `node --test tests/*.test.js`.
 - `dashboard/` built by `scripts/publish_dashboard.sh` from the `cotrain-data` release; live at
-  https://jervismo714.github.io/poker/dashboard/.
+  https://jervismo714.github.io/poker/dashboard/. Separate forward Rules+EV evidence comes from
+  `dashboard/r6-forward-benchmark.json` (public aggregates only). Both publishers fingerprint it;
+  it does not update verified score history, signed ingress or promotion.
 - `holdem-cfr/`, `kuhn-cfr/`: finished side projects.
 
 ## Training VM (Oracle, 2 cores, Ubuntu, UTC clock)

@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "deals": 10000,
+  "rotations": 6,
+  "checked_prior_layouts": 417293,
+  "original": {
+    "bb100": 22.55,
+    "ci95": [
+      14.33,
+      30.77
+    ]
+  },
+  "trained": {
+    "version": 2,
+    "traversals_per_seat": 1311800,
+    "bb100": 9.18,
+    "ci95": [
+      0.86,
+      17.5
+    ]
+  },
+  "v1_retrospective": {
+    "bb100": 9.36,
+    "ci95": [
+      0.76,
+      17.96
+    ]
+  }
+}
