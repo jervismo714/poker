@@ -40,8 +40,10 @@ PR (and `handoff.md` when the history matters). CI (`claude-md-check`) warns whe
   (`export-hands.js`). Tests: `node --test tests/*.test.js`.
 - `dashboard/` built by `scripts/publish_dashboard.sh` from the `cotrain-data` release; live at
   https://jervismo714.github.io/poker/dashboard/. Separate forward Rules+EV evidence comes from
-  `dashboard/r6-forward-benchmark.json` (public aggregates only). Both publishers fingerprint it;
-  it does not update verified score history, signed ingress or promotion.
+  `dashboard/r6-forward-benchmark.json` (public aggregates only). Both publishers fingerprint it.
+  Its comparison chart shows means and 95% intervals on one deal cohort, with the exact table below.
+  The old R6 Rules+EV trend is hidden; verified historical scores remain separately readable.
+  This does not update verified score history, signed ingress or promotion.
   The protected manual R6 milestone issuer is separate from the receiver, score and dashboard publisher.
   Its default-off owner setup and one-run approval are documented under `docs/R6-MILESTONE-ISSUER.md`.
 - `holdem-cfr/`, `kuhn-cfr/`: finished side projects.
