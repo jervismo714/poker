@@ -1,0 +1,93 @@
+name: R6 milestone issuer (one-time, protected)
+
+on:
+  workflow_dispatch:
+    inputs:
+      phase:
+        description: Prepare for review without network dispatch, or separately authorize dispatch
+        required: true
+        default: prepare
+        type: choice
+        options: [prepare, dispatch]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: r6-milestone-issuer
+  cancel-in-progress: false
+
+jobs:
+  milestone:
+    if: >-
+      github.repository == 'jervismo714/poker' &&
+      github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_dispatch' &&
+      github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    environment: r6-milestone-issuer
+    env:
+      R6_PHASE: ${{ inputs.phase }}
+      R6_PROFILE_SHA256: ${{ vars.R6_ISSUER_PROFILE_SHA256 }}
+      R6_RECEIPT_SHA256: ${{ vars.R6_ISSUER_RECEIPT_SHA256 }}
+      R6_VERIFIER_SHA256: ${{ vars.R6_ISSUER_VERIFIER_SHA256 }}
+      R6_BOT_USER_ID: ${{ vars.R6_ISSUER_BOT_USER_ID }}
+      R6_EXPECT_PACKET_SHA256: ${{ vars.R6_ISSUER_EXPECT_PACKET_SHA256 }}
+      R6_APP_CLIENT_ID: ${{ vars.R6_ISSUER_APP_CLIENT_ID }}
+      R6_APP_ID: ${{ vars.R6_ISSUER_APP_ID }}
+      R6_APP_INSTALLATION_ID: ${{ vars.R6_ISSUER_APP_INSTALLATION_ID }}
+      R6_APP_SLUG: ${{ vars.R6_ISSUER_APP_SLUG }}
+      POKER_R6_INGRESS_ENABLED: ${{ vars.POKER_R6_INGRESS_ENABLED }}
+      POKER_R6_SENDER_ID: ${{ vars.POKER_R6_SENDER_ID }}
+      POKER_R6_SIGNING_PUBLIC_KEY: ${{ vars.POKER_R6_SIGNING_PUBLIC_KEY }}
+      POKER_R6_SIGNING_PUBLIC_KEY_SHA256: ${{ vars.POKER_R6_SIGNING_PUBLIC_KEY_SHA256 }}
+      POKER_R6_VERIFIER_SHA256: ${{ vars.POKER_R6_VERIFIER_SHA256 }}
+    steps:
+      - name: Check approved workflow run before checking out any repository code
+        shell: bash
+        env:
+          R6_RUN_PERMIT: ${{ secrets.R6_ISSUER_RUN_PERMIT }}
+        run: |
+          set -euo pipefail
+          [[ "${RUNNER_ENVIRONMENT:-}" == github-hosted && "${RUNNER_OS:-}" == Linux ]]
+          [[ "${RUNNER_DEBUG:-0}" != 1 && "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_SERVER_URL" == https://github.com ]]
+          [[ "$GITHUB_WORKFLOW_REF" == jervismo714/poker/.github/workflows/r6-milestone-issuer.yml@refs/heads/main ]]
+          [[ "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ && "$GITHUB_WORKFLOW_SHA" == "$GITHUB_SHA" ]]
+          [[ "$GITHUB_RUN_ID" =~ ^[1-9][0-9]{0,19}$ && "$R6_PHASE" =~ ^(prepare|dispatch)$ ]]
+          [[ "${R6_RUN_PERMIT:-}" == "$GITHUB_RUN_ID:$GITHUB_SHA:$R6_PHASE" ]]
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify the independent proof and prepare the exact aggregate
+        shell: bash
+        env:
+          R6_RUN_PERMIT: ${{ secrets.R6_ISSUER_RUN_PERMIT }}
+          R6_PRIVATE_STOCK_SENDER_B64: ${{ secrets.R6_ISSUER_STOCK_SENDER_B64 }}
+          R6_PRIVATE_PROOF_BUNDLE_B64: ${{ secrets.R6_ISSUER_PROOF_BUNDLE_B64 }}
+          R6_PRIVATE_ISSUER_KEY: ${{ secrets.R6_ISSUER_ED25519_PRIVATE_KEY }}
+        run: python3 -B scripts/r6_milestone_issuer.py preflight
+      - name: Mint one repository installation token after preflight
+        id: app
+        if: inputs.phase == 'dispatch'
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e
+        with:
+          client-id: ${{ vars.R6_ISSUER_APP_CLIENT_ID }}
+          private-key: ${{ secrets.R6_ISSUER_GITHUB_APP_PRIVATE_KEY }}
+          owner: jervismo714
+          repositories: poker
+          permission-contents: write
+          skip-token-revoke: 'false'
+      - name: Dispatch the approved milestone once
+        if: inputs.phase == 'dispatch'
+        shell: bash
+        env:
+          R6_RUN_PERMIT: ${{ secrets.R6_ISSUER_RUN_PERMIT }}
+          R6_PRIVATE_STOCK_SENDER_B64: ${{ secrets.R6_ISSUER_STOCK_SENDER_B64 }}
+          R6_PRIVATE_PROOF_BUNDLE_B64: ${{ secrets.R6_ISSUER_PROOF_BUNDLE_B64 }}
+          R6_PRIVATE_ISSUER_KEY: ${{ secrets.R6_ISSUER_ED25519_PRIVATE_KEY }}
+          R6_EPHEMERAL_APP_TOKEN: ${{ steps.app.outputs.token }}
+          R6_ACTUAL_INSTALLATION_ID: ${{ steps.app.outputs.installation-id }}
+          R6_ACTUAL_APP_SLUG: ${{ steps.app.outputs.app-slug }}
+        run: python3 -B scripts/r6_milestone_issuer.py dispatch
