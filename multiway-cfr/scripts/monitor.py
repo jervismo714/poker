@@ -1648,7 +1648,7 @@ def focus_chart(rows: list[dict], latest: dict) -> str:
             f'{focus_score_rows(list(reversed(recent)), "", latest, newest_only=True)}</details></section>')
 
 
-def focus_page(groups: list[dict], now: float, *, archived: bool = False) -> str:
+def focus_page(groups: list[dict], now: float, *, archived: bool = False, show_rules_chart: bool = True) -> str:
     group, rows = groups[-1], groups[-1]["rows"]
     latest = rows[-1]
     incumbent = focus_incumbent(group, groups)
@@ -1675,7 +1675,7 @@ def focus_page(groups: list[dict], now: float, *, archived: bool = False) -> str
     base_note = (f"{base[0]:+.1f} ±{base[1]:.1f} bb/100（95% 區間），{base[2]:,} 局"
                  if base and base[2] == latest.get("hands") else "未有同牌結果")
     prev = html.escape(focus_version(rows[-2])) if len(rows) > 1 else "未有前版"
-    context = "歷史評分 · " if archived else ""
+    context = "歷史評分 · " if archived or not show_rules_chart else ""
     return (f'<section data-views="overview r6" class="focus"><p class="focus-fresh">6 人枱 · {context}{version} · '
             f'評分：{zh_when(latest["at"])}<br>頁面更新：{zh_when(now)}</p>'
             '<div class="focus-summary">'
@@ -1686,7 +1686,7 @@ def focus_page(groups: list[dict], now: float, *, archived: bool = False) -> str
             f'<article class="card"><h3>換版條件 · 6 人枱</h3><strong>{directive}</strong>'
             f'<p><b>{passed} / 5</b> 項達標 · 連續 {streak} / {REPLACE_STREAK} 版</p>'
             f'<p>{html.escape(reasons)}</p></article></div>'
-            + focus_chart(rows, latest)
+            + (focus_chart(rows, latest) if show_rules_chart else "")
             + focus_opponents(rows, latest)
             + '<details class="big focus-extra"><summary>換版門檻同配對參考</summary>'
             + replace_card(6, group)
@@ -1740,6 +1740,40 @@ def fixed_deals_card(doc: object) -> str:
             + '<p>只用嚟睇改版前後嘅差別；重用舊牌，唔係新牌測試，亦唔會決定升級。模擬對手，未計抽水。</p></section>')
 
 
+def forward_benchmark_plot(points: list[tuple[str, float, float, float]]) -> str:
+    """Compare policies on one cohort; the table below gives the exact numbers."""
+    lo = min(0, *(low for _, _, low, _ in points))
+    hi = max(0, *(high for _, _, _, high in points))
+    pad = (hi - lo) * .08 or 1
+    start, end = lo - pad, hi + pad
+    w, left, right = 368, 118, 348
+    axis = len(points) * 30 + 12
+
+    def x(value: float) -> float:
+        return left + (value - start) / (end - start) * (right - left)
+
+    base = 10 ** math.floor(math.log10((end - start) / 4))
+    step = base * next(k for k in (1, 2, 2.5, 5, 10) if (end - start) <= 5 * base * k)
+    ticks = []
+    for i in range(math.ceil(start / step), math.floor(end / step) + 1):
+        value = i * step
+        px = x(value)
+        label = f"{value:+g}" if i else "0"
+        ticks.append(f'<line class="{"grid" if i else "zero"}" x1="{px:.2f}" x2="{px:.2f}" y1="8" y2="{axis}"/>'
+                     f'<text x="{px:.2f}" y="{axis + 17}" text-anchor="middle" style="font-size:14px">{label}</text>')
+    marks = []
+    for i, (name, mean, low, high) in enumerate(points):
+        y, a, b = 24 + 30 * i, x(low), x(high)
+        marks.append(f'<text x="5" y="{y + 5}" style="font-size:15px;fill:var(--ink)">{html.escape(name)}</text>'
+                     f'<path class="err" style="stroke:var(--c0);opacity:1" '
+                     f'd="M{a:.2f} {y}H{b:.2f}M{a:.2f} {y-4}v8M{b:.2f} {y-4}v8"/>'
+                     f'<circle cx="{x(mean):.2f}" cy="{y}" r="4" style="fill:var(--c0)"/>')
+    return ('<figure class="chartcard r6-forward-plot" style="margin-inline:0">'
+            '<figcaption>同牌比較（bb/100）· 圓點係分數，橫線係 95% 區間，虛線係 0</figcaption>'
+            f'<svg viewBox="0 0 {w} {axis + 24}" role="img" aria-label="同牌分數比較；確實數值見下表" '
+            f'style="max-height:210px">{"".join(ticks + marks)}</svg></figure>')
+
+
 def forward_benchmark_card(doc: object) -> str:
     """A separate public comparison. Never feeds official score history or promotion."""
     if (not isinstance(doc, dict)
@@ -1757,14 +1791,14 @@ def forward_benchmark_card(doc: object) -> str:
         return ""
     version = trained["version"]
     rows = [
-        ("原始凍結 R6-A", doc["original"]),
-        (f"訓練後 R6 V{version}（每個座位 {trained['traversals_per_seat']:,} 次走訪）",
+        ("原始凍結 R6-A", "原始 R6-A", doc["original"]),
+        (f"訓練後 R6 V{version}（每個座位 {trained['traversals_per_seat']:,} 次走訪）", f"訓練版 V{version}",
          {k: trained[k] for k in ("bb100", "ci95")}),
     ]
     if "v1_retrospective" in doc:
-        rows.append(("R6 V1（同牌回看，唔係新牌測試）", doc["v1_retrospective"]))
-    cells = []
-    for label, row in rows:
+        rows.append(("R6 V1（同牌回看，唔係新牌測試）", "V1 同牌回看", doc["v1_retrospective"]))
+    cells, points = [], []
+    for label, short, row in rows:
         if (not isinstance(row, dict) or set(row) != {"bb100", "ci95"}
                 or not isinstance(row["ci95"], list) or len(row["ci95"]) != 2):
             return ""
@@ -1772,6 +1806,7 @@ def forward_benchmark_card(doc: object) -> str:
         low, high = row["ci95"]
         if not all(type(v) in (int, float) and -60_000 <= v <= 60_000 for v in (mean, low, high)) or not low <= mean <= high:
             return ""
+        points.append((short, mean, low, high))
         cells.append(f'<tr><th scope="row">{label}</th><td>{mean:+.2f}</td>'
                      f'<td>{low:+.2f} 至 {high:+.2f}</td></tr>')
     v1_note = ("" if "v1_retrospective" in doc else
@@ -1780,7 +1815,8 @@ def forward_benchmark_card(doc: object) -> str:
             f'<h2 id="r6-forward-benchmark">R6 V{version} · New 10,000-deal benchmark</h2>'
             '<p>原始 R6-A 同訓練版鎖定後先抽 10,000 副牌；六人枱、100 BB、六個座位輪換，'
             '各自對同樣五個固定 Rules+EV 對手。未計抽水。</p>'
-            '<div class="focus-scroll"><table><thead><tr><th scope="col">版本</th><th scope="col">bb/100</th>'
+            + forward_benchmark_plot(points)
+            + '<div class="focus-scroll"><table><thead><tr><th scope="col">版本</th><th scope="col">bb/100</th>'
             '<th scope="col">95% 區間</th></tr></thead><tbody>' + "".join(cells) + '</tbody></table></div>'
             + v1_note + f'<p>同已找回嘅 {doc["checked_prior_layouts"]:,} 副牌核對，冇重疊；較舊紀錄唔齊。'
             '呢批牌同歷史 V1 核實評分用嘅唔同，唔好將兩張卡嘅分數直接比較。</p>'
@@ -1838,12 +1874,15 @@ def static_page(data: dict, now: float) -> str:
                   '<p>呢個係首輪候選版本名稱，暫未有驗證分數。以下 R5 分數只作歷史參考。</p></section>')
     if r6_run:
         name = r6_run["rows"][-1]["label"]
+        history_rows = r6_run["rows"]
+        v1 = next((row for row in history_rows if row["version"] == 1), None)
+        v1_note = (f'歷史 V1：<b>{v1["mean"]:+.2f} bb/100</b>（另一批牌，唔可以同下面 10,000 局直接比較）。'
+                   if v1 is not None else "")
         active_six = (f'<section data-views="overview r6" class="card"><h2 id="r6-training-status">{name}</h2>'
-                      '<p>已有核實評分，唔代表即時訓練狀態。</p></section>' + focus_page([r6_run], now))
-        if public_r6 and public_r6["scores"] and len(r6_run["rows"]) > 1:
-            history_rows = r6_run["rows"]
-            active_six += ('<details class="card" data-views="overview r6"><summary>核實 Rules + EV 歷史評分</summary>'
-                           + focus_score_rows(history_rows, "", history_rows[-1]) + '</details>')
+                      f'<p>已有核實評分，唔代表即時訓練狀態。{v1_note}</p></section>'
+                      + focus_page([r6_run], now, show_rules_chart=False)
+                      + '<details class="card" data-views="overview r6"><summary>核實 Rules + EV 歷史評分</summary>'
+                      + focus_score_rows(history_rows, "", history_rows[-1]) + '</details>')
     if public_r6 and public_r6["milestone"]:
         from r6_publish_verified import MILESTONES
         mark = public_r6["milestone"]
