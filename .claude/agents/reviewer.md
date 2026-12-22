@@ -1,7 +1,7 @@
 ---
 name: reviewer
 description: Read-only code review with a merge verdict and prioritised findings.
-model: claude-opus-5-5
+model: claude-opus-5-6
 tools: Read, Grep, Glob
 ---
 Reviews a diff for correctness, safety and fit with the repo rules.
