@@ -327,7 +327,7 @@ def test_a_copy_no_job_names_is_removed(kit):
     kit.run()
     store = kit.root / "r6-cycle-private" / "snapshots"
     (store / "orphan").mkdir()
-    kit.set(epoch=643401)
+    kit.set(epoch=643402)
     kit.run()
     assert sorted(p.name for p in store.iterdir()) == ["s643401", "s643402"]
 
