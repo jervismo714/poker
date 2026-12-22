@@ -44,7 +44,8 @@ PR (and `handoff.md` when the history matters). CI (`claude-md-check`) warns whe
   Its comparison chart shows means and 95% intervals on one deal cohort, with the exact table below.
   The old R6 Rules+EV trend is hidden; verified historical scores remain separately readable.
   This does not update verified score history, signed ingress or promotion.
-  Six-hour R6 scoring (`multiway-cfr/scripts/r6_cycle.py`, `deploy/r6-cycle/`) is built but NOT installed: see
+  Six-hour R6 scoring (`multiway-cfr/scripts/r6_cycle.py`, `deploy/r6-cycle/`) runs on the VM since 22 Dec
+  (`r6-cycle.timer`, 00/06/12/18 UTC, ~40 min a run, trainer ~3% slower meanwhile; needs no Mac): see
   `docs/vm-rollout-r6-cycle.md`. It drives the private kit on the VM and publishes aggregates only. The kit location
   comes from `/etc/r6-cycle.env` and a local systemd drop-in; keep kit paths, layout and approval files out of the
   repo (the full runbook is private).

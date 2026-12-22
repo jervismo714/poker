@@ -1,8 +1,8 @@
-STATUS: NOT READY
+STATUS: DONE (installed 22 Dec 2026, timer on)
 
 # VM rollout: R6 score every six hours
 
-Not installed. Never reboot the VM. Never stop, restart, signal or lock `poker-r6a-fresh`. Stop and report if a check fails.
+Never reboot the VM. Never stop, restart, signal or lock `poker-r6a-fresh`. Stop and report if a check fails.
 
 ## Before anything (all must be true)
 
