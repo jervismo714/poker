@@ -2,6 +2,29 @@
 
 Agents: read the short map in `CLAUDE.md` first; this file is the longer history. Read this if you are picking the project up cold (a person or a fresh Claude session). It is a snapshot from 2026-12-15 (early morning, Paris time) for the training side, and from 2026-12-12 for the advisor sections; check `git log` and open PRs for anything newer. For the state on 15 Dec midday (VM, R3 scores, the R4 rollout), see "Where things stand" and "Next round: 6人-R4" in `CLAUDE.md`. Per-task handoffs are a different thing: those use `docs/HANDOFF.template.md`.
 
+## Current poker handoff — 2026-12-22 (UTC)
+
+This section supersedes older status notes below. The handoff changes documentation only. Leave running services, existing score records, models, and the installed Advisor alone.
+
+### What to start with
+
+- Read [README.md](README.md), [AGENTS.md](AGENTS.md), and the nearest project instructions. Poker tools are for **offline study and simulation**: do not connect them to real-money or club sites, automate play or promotion, expose private hand histories, or commit models or credentials.
+- Use frozen **R6-A** as the reference. The [public forward comparison](https://jervismo714.github.io/poker/dashboard/#r6-forward-benchmark) has three versions against the same Rules+EV field, on the same 10,000 simulated six-seat deals, with all six seat rotations. Units are big blinds per 100 hands:
+
+  | Model | Score | 95% interval |
+  |---|---:|---:|
+  | Frozen R6-A | +22.55 | +14.33 to +30.77 |
+  | R6-V1, retrospective on these deals | +9.36 | +0.76 to +17.96 |
+  | R6-V2, forward comparison | +9.18 | +0.86 to +17.50 |
+
+- The historical [R6-V1 release](https://github.com/jervismo714/poker/releases/download/cotrain-data/exploit6-r6-history.json) was **+16.44** (95% interval **+7.82 to +25.07**) on a different simulated 10,000-deal panel, not a head-to-head version comparison. The forward cohort was checked against 417,293 recovered layouts; some older records are missing. These are simulated, no-rake comparisons, not results against people. The [Same 1,000 Deals card](https://jervismo714.github.io/poker/dashboard/#fixed-1000) reuses deals for diagnosis only. No V3 score was verified in this handoff.
+
+### What is ready and what remains open
+
+- **Scoring and uploads:** The [signed aggregate receiver](https://github.com/jervismo714/poker/pull/190) and [protected one-time milestone issuer](https://github.com/jervismo714/poker/pull/192) are checked-in code. The forward chart above was published separately, not by recurring verified scoring. No successful live signed ingress or recurring score-to-Pages cycle was verified for this handoff. The dashboard publisher reported a successful build at 04:29 UTC on December 22; that heartbeat is not proof of active training, a new checkpoint, or an automatic score.
+- **Next scoring handoff:** Preserve a coherent immutable six-seat checkpoint and one private rollback copy for each checkpoint scored. Keep training uninterrupted; if scoring can run off-host, score only a verified saved copy. Do not pass it through the older stopped-trainer proof as if training stopped. Before enabling any new automatic path, verify the private independent proof, authorized repo-only sender, exact aggregate in GitHub, and the rendered Pages result. Keep the last verified public score if any step fails. Never promote automatically.
+- **Screen Advisor:** No R6-A replacement is deployed; keep the current decision route unchanged. The screen-derived feed does not reliably preserve action order: an unopened pot and a limp can look identical to the engine. Qualify a legitimate complete ordered practice input first. Before rollout, verify that native recommendations clear immediately when betting units reset or a verified input disappears. When any required seat, amount, or action is missing or guessed, preserve the existing recommendation and its source label. Do not treat frame-derived session exports as exact action history.
+
 ## Goal
 
 A poker AI built with counterfactual regret minimization (CFR), from a toy game up to multiway No-Limit Hold'em, plus a practical advisor for live practice play. The bots are for study and benchmarking only. **Never connect any bot to real-money or club sites** (see `AGENTS.md` Safety).
