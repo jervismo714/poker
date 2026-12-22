@@ -1,4 +1,4 @@
-# NOT installed. See docs/vm-rollout-r6-cycle.md. Needs /etc/r6-cycle.env (KIT_DIR, PATH; no secrets) and a local
+# See docs/vm-rollout-r6-cycle.md. Needs /etc/r6-cycle.env (KIT_DIR, PATH; no secrets) and a local
 # drop-in for ConditionPathExists and the kit's ReadWritePaths: systemd expands no variables there.
 # No After/Wants/Conflicts on the trainer: this unit cannot start or stop it.
 [Unit]
