@@ -24,6 +24,7 @@ import sys
 import time
 import urllib.request
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 PROOF = "live-coherent-copy-fresh-10000-recomputed"
 TRAINER_UNIT = "poker-r6a-fresh.service"
@@ -137,11 +138,20 @@ def cell(v: dict) -> str:
     return f'{v["bb100"]:+.2f}<br><small>{v["ci95"][0]:+.2f} 至 {v["ci95"][1]:+.2f}</small>'
 
 
+def row_time(stamp: str) -> str:
+    """Both of the dashboard's time zones, like monitor.zh_when."""
+    t = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+    paris, sg = t.astimezone(ZoneInfo("Europe/Paris")), t.astimezone(ZoneInfo("Asia/Singapore"))
+    day = f"{sg.month}月{sg.day}日 " if sg.date() != paris.date() else ""
+    return f"{paris.month}月{paris.day}日 {paris:%H:%M} 巴黎 · {day}{sg:%H:%M} 新加坡"
+
+
 def row_html(row: dict) -> str:
-    """One history row. The dashboard card and verify-published both use it, so they must agree exactly."""
+    """One history row. The dashboard card and verify-published both use it, so they must agree exactly:
+    after changing it, reinstall this script on the VM (docs/vm-rollout-r6-cycle.md)."""
     when = html.escape(row["scored_utc"])
     return (f'<tr data-r6-cycle="{int(row["seq"])}"><th scope="row"><time datetime="{when}">'
-            f'{when[:10]} {when[11:16]} UTC</time></th><td><b>{cell(row["difference"])}</b></td>'
+            f'{row_time(when)}</time></th><td><b>{cell(row["difference"])}</b></td>'
             f'<td>{cell(row["candidate"])}</td><td>{cell(row["frozen_r6a"])}</td>'
             f'<td>{row["traversals_per_seat"]:,}</td></tr>')
 

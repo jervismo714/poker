@@ -352,6 +352,8 @@ def test_card_and_publication_check(kit, monitor, monkeypatch):
     scored = monitor.datetime.fromisoformat(doc["rows"][0]["scored_utc"].replace("Z", "+00:00")).timestamp()
     card = monitor.r6_cycle_card(doc, scored + 60)
     assert rc.row_html(doc["rows"][0]) in card and "⚠️" not in card
+    stamp = "2026-12-22T17:27:43Z"
+    assert rc.row_time(stamp) == monitor.zh_when(rc.datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp())
     assert card.index("配對差額") < card.index("訓練緊嘅版本")
     assert "超過 8 個鐘" in monitor.r6_cycle_card(doc, scored + 9 * 3600)
     failed = {**doc, "last_attempt": {"utc": doc["last_attempt"]["utc"], "status": "failed", "reason": "scorer-failed"}}
