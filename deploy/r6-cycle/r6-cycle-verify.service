@@ -1,0 +1,12 @@
+[Unit]
+Description=Check that the newest R6 score reached main and the Pages site
+
+[Service]
+Type=oneshot
+User=ubuntu
+ExecStart=/usr/bin/python3 -B /home/ubuntu/r6-cycle/bin/r6_cycle.py verify-published
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/ubuntu/r6-cycle
+TimeoutStartSec=90min

@@ -1,0 +1,34 @@
+# NOT installed. See docs/vm-rollout-r6-cycle.md. Needs /etc/r6-cycle.env (KIT_DIR, PATH; no secrets) and a local
+# drop-in for ConditionPathExists and the kit's ReadWritePaths: systemd expands no variables there.
+# No After/Wants/Conflicts on the trainer: this unit cannot start or stop it.
+[Unit]
+Description=Score the running R6 trainer's latest checkpoint (private kit, public aggregate)
+OnSuccess=r6-cycle-verify.service
+
+[Service]
+Type=oneshot
+User=ubuntu
+UMask=0077
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PATH=/usr/bin:/bin
+EnvironmentFile=/etc/r6-cycle.env
+ExecStart=/usr/bin/python3 -B /home/ubuntu/r6-cycle/bin/r6_cycle.py run --kit ${KIT_DIR}
+NoNewPrivileges=true
+PrivateNetwork=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/ubuntu/r6-cycle
+InaccessiblePaths=-/etc/poker-dashboard.env -/home/ubuntu/.ssh
+CPUQuota=75%
+CPUWeight=10
+IOSchedulingClass=idle
+TasksMax=64
+MemoryHigh=2.5G
+MemoryMax=3G
+MemorySwapMax=0
+Nice=15
+KillMode=control-group
+# Room for two scorer attempts; the second only starts with 2.5 h left in the 6 h slot.
+TimeoutStartSec=5h30min
+Restart=no
