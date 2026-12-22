@@ -1,6 +1,6 @@
 # Project handoff
 
-Agents: read the short map in `CLAUDE.md` first; this file is the longer history. Read this if you are picking the project up cold (a person or a fresh Claude session). It is a snapshot from 2026-12-15 (early morning, Paris time) for the training side, and from 2026-12-12 for the advisor sections; check `git log` and open PRs for anything newer. For the state on 15 Dec midday (VM, R3 scores, the R4 rollout), see "Where things stand" and "Next round: 6人-R4" in `CLAUDE.md`. Per-task handoffs are a different thing: those use `docs/HANDOFF.template.md`.
+Agents: read the short map in `CLAUDE.md` first; this file is the longer history. Read this if you are picking the project up cold (a person or a fresh Claude session). It is a snapshot from 2026-12-15 (early morning, Paris time) for the training side, and from 2026-12-12 for the advisor sections; check `git log` and open PRs for anything newer. For the state on 15 Dec midday (VM, R3 scores, the R4 rollout), see the "History" sections in `CLAUDE.md`; its "Current state: R6" section is the short current map. Per-task handoffs are a different thing: those use `docs/HANDOFF.template.md`.
 
 ## Current poker handoff — 2026-12-22 (UTC)
 
@@ -43,7 +43,7 @@ Owner: Jervis (`jervismo714`), sole active author. A friend is invited as a coll
 
 Each folder has its own `README.md` and `AGENTS.md`/`CLAUDE.md`; read the nearest one before editing.
 
-## Running infrastructure
+## Running infrastructure (15 December; R6 has since replaced `poker-exploit6`, see `CLAUDE.md`)
 
 - **Training VM.** An Oracle Cloud ARM VM (`poker-train`, Ubuntu, 2 OCPU / 12 GB) trains 24/7 and auto-restarts on crash or reboot. It runs the exploit trainers listed below. The address and SSH key are not recorded here because this repo is public; ask Jervis (key lives at `~/.ssh/oracle_poker` on their Mac, user `ubuntu`).
 - **Shared pool.** Checkpoints are merged through the `cotrain-data` GitHub release (`.github/workflows/cotrain-merge.yml`, `multiway-cfr/COLLABORATE.md`). Merge loads only through `multiway_cfr.safe_pickle`. Capacity is capped by VM RAM until the merge-step rewrite after compact storage (#39) lands; practical ceiling is a few million situations.
@@ -52,13 +52,13 @@ Each folder has its own `README.md` and `AGENTS.md`/`CLAUDE.md`; read the neares
 - **Blueprint sync.** `advisor-blueprint.yml` exports the shared pool to `poker-advisor/dist/blueprint.mwb.gz` every 2 h, and only commits when the pool grew 10%. GitHub's cron is unreliable on this repo, so schedules slip. The proper fix is a cron on the training VM that triggers the workflow (`workflow_dispatch`).
 - **Mac helper.** The mirror advisor runs on Jervis's Mac and needs Screen Recording permission. Launcher: `bash poker-advisor/tools/mirror-advisor/launcher/install.sh --app` (drops an app on the Desktop). Manual run: `npm run mirror-advisor -- --open` from `poker-advisor/`; it serves a page on `127.0.0.1:8765`.
 - **VM services (2026-12-15).** The repo is checked out at `/home/ubuntu/poker-exploit9` (the name is historical; every trainer runs from it). Units are generated with `multiway-cfr/scripts/exploit_unit.py` (never hand-edit them); `systemctl cat poker-exploit6` shows the live flags. VM clock is UTC; 2 cores, keep it at 2.
-  - `poker-exploit6` (**the only trainer running**): 6 seats, warm-started from the 9-seat checkpoint (#152) into workdir `~/exploit6`, log `~/exploit6.log`, history `exploit6-history.json`. Champion/base file `~/exploit9/champion.pkl`. Trains seats in turns, one hour each: `--seat-groups 0,5/1,2/3,4` (BTN+CO, SB+BB, UTG+HJ). Scored every hour.
+  - `poker-exploit6` (the only trainer running on 15 December, now disabled): 6 seats, warm-started from the 9-seat checkpoint (#152) into workdir `~/exploit6`, log `~/exploit6.log`, history `exploit6-history.json`. Champion/base file `~/exploit9/champion.pkl`. Trains seats in turns, one hour each: `--seat-groups 0,5/1,2/3,4` (BTN+CO, SB+BB, UTG+HJ). Scored every hour.
   - `poker-exploit9` (9 seats): stopped and disabled on 14 Dec when 6-max started; workdir `~/exploit9` and its champion kept. `poker-exploit3` (3 seats): stopped on 13 Dec on purpose ("no use"). Don't run two trainers at once on 2 cores.
   - `poker-dashboard.timer` runs `~/poker-publish/scripts/publish_dashboard.sh` every 10 min (pulls main, so a `monitor.py` change goes live with no VM step).
   - `poker-stats` (shared self-play pool, `3人-共用-v34`) has stopped updating; the cotrain pool is no longer the main line of work.
   - `~/strategy-v12.pkl` is a saved copy of `9人-R1-v12`. Never overwrite or re-copy it.
   - The VM says "System restart required"; Jervis was told not to reboot it for now.
-  - **Uploads.** The VM has no GitHub token. Anything a VM command must upload to the `cotrain-data` release (histories, `bot-chart-6max.json`) gets Jervis's Mac token piped over the ssh session's stdin for that one command; never store a token on the VM or in the repo, never ask for one in chat.
+  - **Uploads.** The VM's only GitHub token is the dashboard publisher's (`deploy/dashboard/README.md`). Anything else a VM command must upload to the `cotrain-data` release (histories, `bot-chart-6max.json`) gets Jervis's Mac token piped over the ssh session's stdin for that one command; never store another token on the VM, or any token in the repo, never ask for one in chat.
   - **Rollback files on the VM:** `~/poker-exploit6.service.bak` (the unit before R3, 14 Dec) and `~/poker-exploit6.service.bak-r3` (R3 before `--replay-hands`). Restore with `sudo cp <file> /etc/systemd/system/poker-exploit6.service && sudo systemctl daemon-reload && sudo systemctl restart poker-exploit6`. Back to 9 seats: `sudo systemctl disable --now poker-exploit6 && sudo systemctl enable --now poker-exploit9`.
   - Proof a restart worked: `systemctl is-active poker-exploit6`, `seat N: … traversals` lines in the log, new `~/exploit6/seat*.ckpt` files, Python using CPU. A `SystemExit: 0` traceback right after a restart is the old process leaving on SIGTERM, not a crash.
 - Jervis runs VM changes himself from the Mac (key `~/.ssh/oracle_poker`, user `ubuntu`). A thread writes the command with a check and a rollback; it does not change the VM unasked.
@@ -147,7 +147,7 @@ Screen Advisor / mirror-advisor PRs from these days are not listed here.
 
 Tried and left: **#114** river-only search (off by default) is still open and unmerged: +34.4 vs itself but -13.0 vs rules+EV and -9.6 vs TAG at 9 seats. Flop tables and distillation are expected to hit the same problem and are paused.
 
-## Training state (2026-12-15)
+## Training state (2026-12-15, history)
 
 - **Main line: 6 seats** (Jervis mostly plays 6-7 handed). Runs so far: `6人-R1` (v1-v5, warm start from 9 seats), `6人-R2` (v1-v2, aggro station added), `6人-R3` (from 14 Dec 21:01 UTC, current).
 - **R3 settings** (from the history's `settings`): base TAG; shares rules 0.2, real-table opponent 0.3, TAG 0.1, aggro 0.1, pool 0.05, LAG 0.05, counter 0.05, shover 0.05; `--promote --league 4 --luck-samples 200`; score deals 2500 (rules, TAG), 1000 (pool, real, aggro, shover); `--prefer-tag-preflop 2 --tag-preflop-slack 1 --promote-guard aggro,real`; seat groups `0,5/1,2/3,4`. `--replay-hands /home/ubuntu/hands-bench.json` was handed to Jervis on 15 Dec; check `systemctl cat` whether it is on. It is not a run setting, so it keeps the R3 label.
@@ -229,3 +229,9 @@ Tried and left: **#114** river-only search (off by default) is still open and un
 - **Changed and why:** The [forward benchmark card](https://jervismo714.github.io/poker/dashboard/#r6-forward-benchmark) adds a dot-and-interval comparison above the existing numeric table. The old R6 Rules+EV timeline is replaced by separate verified historical numbers; the old V1 score is explicitly on different deals. The optional same-deal V1 retrospect is not official history. No score data, uploader, Advisor, or trainer changed.
 - **Verification:** Offline static generation with the published [aggregate](https://github.com/jervismo714/poker/blob/main/dashboard/r6-forward-benchmark.json), optional/malformed/negative fixture checks, and parity outside the two intended R6 views. The [score-history release](https://github.com/jervismo714/poker/releases/tag/cotrain-data) is unchanged.
 - **Rollback:** Revert this presentation patch and rebuild the dashboard, preserving the same-deal table, verified histories, and all score files.
+
+### 2026-12-22: Repaired dashboard tests, Python CI, clearer labels and notes
+
+- **Changed and why:** Nine dashboard-page tests failed on `main` (six could not import `r6_publish_verified`, three expected the pre-R6 page) and no workflow ran the Python tests. The tests now match the R6 page, and `python-tests` runs all three Python projects on every PR. The page no longer implies that CPU use or a fresh page means training is running, or that a version appears hourly. In `dashboard/stats.json`, services silent for 45 minutes move from `now_running` to `not_reporting`. `CLAUDE.md`, `README.md`, `docs/REVIEW-BRIEF.md` and this file no longer call R3/R4 current, the repo private, or the VM token-free. Role models in `AGENTS.md` and `.claude/agents/` follow Jervis's choice of Opus 5.6 (plan, review) and Sonnet 5.6 (code). No score, model, trainer, VM or Advisor change.
+- **Verification:** On Python 3.10: multiway-cfr 396 passed, holdem-cfr 17 passed, kuhn-cfr 5 passed. CI also covers 3.12.
+- **Rollback:** Revert the PR; the next dashboard publish rebuilds the previous page.

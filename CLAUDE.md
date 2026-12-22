@@ -27,7 +27,7 @@ PR (and `handoff.md` when the history matters). CI (`claude-md-check`) warns whe
 ## Repo map
 
 - `multiway-cfr/` Python 3.10+: engine `game.py`, abstraction, MCCFR `train.py`, **exploit trainer `exploit.py`**
-  (the main line), opponents `styles.py` (TAG/LAG/nit/station, `CounterTag`, `AggroStation`, `Shover`, `RealPool`),
+  (the main line up to R5), opponents `styles.py` (TAG/LAG/nit/station, `CounterTag`, `AggroStation`, `Shover`, `RealPool`),
   `blackrain.py` (TAG regular), `rules_bot.py` (rules + EV via node), `rules_table.py` (training-only lookup of
   rules + EV answers), `sequential.py` (early stop for scores), `session_bot.py` (replay recorded hands on the
   6-max bot), `leaks.py` (trained bot minus untrained base vs rules + EV, split by seat/street/spot),
@@ -48,26 +48,41 @@ PR (and `handoff.md` when the history matters). CI (`claude-md-check`) warns whe
   Its default-off owner setup and one-run approval are documented under `docs/R6-MILESTONE-ISSUER.md`.
 - `holdem-cfr/`, `kuhn-cfr/`: finished side projects.
 
+## Current state: R6 (22 Dec 2026)
+
+This section wins over the dated R3/R4 sections below, which are history.
+- Frozen R6-A is the reference model. Goal: beat rules + EV by at least 15 bb/100 consistently. Scores and intervals:
+  top of `handoff.md`. Never promote automatically.
+- Trainer: unit `poker-r6a-fresh`, workdir `~/r6-trainer/v1`, capped at 85% of one core, `Restart=no` (as found on
+  22 Dec: it does not come back by itself after a crash). Scorer pilots: `~/poker-score`. Neither is a git checkout,
+  and the R6 trainer/scorer source is not in this repo; `multiway-cfr/` holds the R1-R5 trainer and the dashboard.
+- Never leave the trainer stopped, and don't interrupt it without a clear reason and a verified resume plan.
+- Nothing on the dashboard proves training is running: `last-publish.json` covers the publisher only, and the CPU tile
+  covers the whole VM. Check the unit and its checkpoints on the VM. In `dashboard/stats.json`, services silent for
+  45 minutes are listed under `not_reporting`, not `now_running`.
+- CI: `python-tests` (multiway-cfr, holdem-cfr, kuhn-cfr on Python 3.10 and 3.12) and `advisor-tests` run on every PR.
+
 ## Training VM (Oracle, 2 cores, Ubuntu, UTC clock)
 
 - Login `ubuntu`, key `~/.ssh/oracle_poker` on Jervis's Mac; address not in the repo. Checkout `~/poker-exploit9`
-  (`cd multiway-cfr && PYTHONPATH=src python3 -m multiway_cfr...`). The VM has no GitHub token: an upload from the VM
-  gets the Mac's token over ssh stdin for that command only.
-- `poker-exploit6` is the only trainer running: workdir `~/exploit6`, log `~/exploit6.log`, history
+  (`cd multiway-cfr && PYTHONPATH=src python3 -m multiway_cfr...`). Its only GitHub token is the dashboard
+  publisher's (`deploy/dashboard/README.md`); any other upload from the VM gets the Mac's token over ssh stdin for that
+  command only.
+- `poker-exploit6` (R1-R5) is disabled since R6 took over: workdir `~/exploit6`, log `~/exploit6.log`, history
   `exploit6-history.json`, champion `~/exploit9/champion.pkl`, seat groups `0,5/1,2/3,4` one hour each, scored hourly.
-  `poker-exploit9` (9 seats) and `poker-exploit3` are stopped; never run two trainers on 2 cores.
+  `poker-exploit9` (9 seats) and `poker-exploit3` are stopped too; never run two trainers on 2 cores.
   `poker-dashboard.timer` rebuilds the dashboard every 10 min from main.
-- Change a unit: `python3 multiway-cfr/scripts/exploit_unit.py /etc/systemd/system/poker-exploit6.service --opt name=value > /tmp/u`,
+- Change an exploit unit (not R6): `python3 multiway-cfr/scripts/exploit_unit.py /etc/systemd/system/poker-exploit6.service --opt name=value > /tmp/u`,
   back up the old unit, `sudo cp`, `daemon-reload`, `restart`. Live flags: `systemctl cat poker-exploit6`.
 - VM changes are done by a Claude Code session on Jervis's Mac following a `docs/vm-rollout-*.md` file
   (`STATUS: READY` at the top). Write one per change: steps, success checks, rollback.
 - Rollback units: `~/poker-exploit6.service.bak` (pre-R3), `.bak-r3` (pre-replay-hands), `.bak-speed` (pre-table/DCFR),
   `.bak-r4` (pre-R4, written by the R4 rollout), `.bak-hold` (before `--promote-hold`); the unit runs CPython (PyPy was tried, ~19% faster, not used).
   Back to 9 seats: `sudo systemctl disable --now poker-exploit6 && sudo systemctl enable --now poker-exploit9`.
-- Healthy: `systemctl is-active`, `seat N: … traversals` log lines, fresh `seat*.ckpt`. A `SystemExit: 0` traceback
+- Healthy (exploit units): `systemctl is-active`, `seat N: … traversals` log lines, fresh `seat*.ckpt`. A `SystemExit: 0` traceback
   after a restart is the old process leaving, not a crash.
 
-## Current round: 6人-R3 (from 14 Dec 21:01 UTC)
+## History: 6人-R3 (from 14 Dec 21:01 UTC)
 
 - Shares: rules 0.2, real-table opponent 0.3, TAG 0.1, aggro 0.1, pool/LAG/counter/shover 0.05 each; base TAG;
   `--promote --league 4 --luck-samples 200`; `--prefer-tag-preflop 2 --tag-preflop-slack 1`;
@@ -77,7 +92,7 @@ PR (and `handoff.md` when the history matters). CI (`claude-md-check`) warns whe
   91% → 55%; BTN and CO were still loose before their turn. Next knob if they stay loose: larger
   `--tag-preflop-slack` (VM change, ask first).
 
-## Next round: 6人-R4 (built 15 Dec, rollout `docs/vm-rollout-r4.md`)
+## History: 6人-R4 (built 15 Dec, rollout `docs/vm-rollout-r4.md`)
 
 Jervis chose audit items 1-4 (15 Dec) and approved restarting the 6-max learned rows from zero. Item 5 (sharper
 hand buckets, full retrain) was not chosen. All new flags are off by default, so R3 units run unchanged.
@@ -172,7 +187,7 @@ hand buckets, full retrain) was not chosen. All new flags are off by default, so
   with CRC32, which ties the seats of a deal together (28 of 4,096 six-seat lineups). Off: BLAKE2b, every lineup
   turns up. It changes training opponents, so turning it off is a VM decision for Jervis.
 
-## Where things stand (15 Dec, ~12:00 Paris)
+## History: where things stood on 15 Dec, ~12:00 Paris
 
 - VM: `poker-exploit6` on 6人-R3 with `--rules-table --dcfr` (CPython), 126-201 traversals/s per seat. Latest R3-v14:
   rules −6, TAG +69, LAG +90, station +43, all-in −52, real +80, replay −21, VPIP 22; nothing promoted.

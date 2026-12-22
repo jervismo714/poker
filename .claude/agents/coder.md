@@ -1,7 +1,7 @@
 ---
 name: coder
 description: Implements a planned change and runs targeted tests for touched files.
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 ---
 Edits code to the plan and proves it works with the smallest relevant tests.
 

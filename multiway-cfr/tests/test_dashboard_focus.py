@@ -35,19 +35,27 @@ def test_focused_static_page(monitor):
                     raw_mean=24, rules_base_mean=0.25, rules_base_se=1.0, rules_base_hands=2500)
     page = monitor.static_page({"others": {"six.json": rows},
                                 "nine": [row(1, series="exploit9", settings={"players": 9})]}, T0 + 30000)
-    focus, legacy = page.split('<i id="now"></i>', 1)
-    assert '今代 vs 現任冠軍' in focus and 'R2-v8 對 R1-v1' in focus
-    assert '未有同牌結果' in focus and '配對差額、95% 區間同局數：—' in focus
-    headline = focus.split('<section class="card focus-trend"')[0]
+    active, rest = page.split('<i id="now"></i>', 1)
+    # R6 leads with a pending card; the R5-era scores must not stand in for an R6 score.
+    assert '6人-R6-V1' in active and '首輪評分待核實' in active and '以下 R5 分數只作歷史參考' in active
+    assert 'R2-v8' not in active and '+20.2' not in active and 'class="focus"' not in active
+    history, legacy = rest.split('<div data-views="r9 r3" class="runs">', 1)
+    assert history.startswith('<details data-views="overview r6" class="big focus-history">'
+                              '<summary>R5 歷史評分同設定</summary>')
+    assert history.endswith('</details>') and '6 人枱 · 歷史評分 · R2-v8' in history
+    assert '今代 vs 現任冠軍' in history and 'R2-v8 對 R1-v1' in history
+    assert '未有同牌結果' in history and '配對差額、95% 區間同局數：—' in history
+    headline = history.split('<section class="card focus-trend"')[0]
     assert '+50.0' not in headline and '+60.0' not in headline and '+24.0' not in headline
-    assert '+20.2 <small>bb/100</small>' in focus and '2,500</b> / 10,000 局' in focus
-    assert '基準 A（唔係現任冠軍）：+0.2' in focus
-    assert '前版平均 · 唔計 R2-v8 <span>5 / 5 版</span><b>+26.0 bb/100</b>' in focus
-    assert page.count('id="run-6"') == 1 and page.count('id="run-9"') == 1
-    assert 'data-views="r9 r3"' in legacy and '9人-' in legacy
+    assert '+20.2 <small>bb/100</small>' in history and '2,500</b> / 10,000 局' in history
+    assert '基準 A（唔係現任冠軍）：+0.2' in history
+    assert '前版平均 · 唔計 R2-v8 <span>5 / 5 版</span><b>+26.0 bb/100</b>' in history
+    assert '<details name="focus-opponent">' in history and '對 TAG 機械人' in history
+    assert '<span class="pill off">歷史紀錄</span>' in history and '訓練緊</span>' not in history
+    assert page.count('id="run-6"') == 1 and 'id="run-6"' in history
+    assert page.count('id="run-9"') == 1 and 'id="run-9"' in legacy and '9人-' in legacy
     assert 'last-publish.json' in page and '上一次更新呢頁失敗' in page
-    assert '對 TAG 機械人' in legacy and '舊紀錄' in legacy
-    assert '<details name="focus-opponent">' in focus
+    assert '舊紀錄' in legacy
 
 
 def test_incumbent_is_score_time_same_history_only(monitor):

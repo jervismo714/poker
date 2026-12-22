@@ -928,6 +928,7 @@ document.addEventListener('mousemove', e => {
 
 STALE_SCRIPT = """<script>
 // The hosted page warns when the publisher (the timer on the training VM) has gone quiet for over 20 minutes.
+// It monitors the publisher only, not the trainer: a fresh publish says nothing about whether training is running.
 fetch('last-publish.json?t=' + Date.now(), {cache: 'no-store'}).then(r => r.json()).then(d => {
   const mins = (Date.now() / 1000 - d.ts) / 60, bad = d.status !== 'ok';
   if (mins < 20 && !bad) return;
@@ -1230,7 +1231,7 @@ def computer_tiles(doc: dict | None, now: float) -> str:
     tiles = []
     if isinstance(cpu, (int, float)):
         tiles.append(f'<div class="tile"><span>電腦忙碌程度</span><strong>{cpu:.0f}%</strong>'
-                     f'<small>{host.get("cores", "?")} 個核心 · 接近 100% 即係全力訓練緊</small>'
+                     f'<small>{host.get("cores", "?")} 個核心 · 呢個係成部電腦嘅使用量，唔能夠證明訓練行緊</small>'
                      f'<div class="bar"><i style="width:{min(cpu, 100):.0f}%"></i></div></div>')
     if isinstance(used, (int, float)) and isinstance(total, (int, float)) and total:
         tiles.append(f'<div class="tile"><span>記憶體</span><strong>{used:.1f} / {total:.0f} GB</strong>'
@@ -1870,7 +1871,7 @@ def static_page(data: dict, now: float) -> str:
                   '<div class="head"><h2 id="r6-training-status">6人-R6-V1</h2>'
                   '<span class="pill off">首輪評分待核實</span></div>'
                   '<p>最後確認：<time datetime="2026-12-19T03:14:45Z">2026 年 12 月 19 日 11:14（香港時間）</time>，'
-                  'R6-A 正在訓練。呢個係核實快照，唔係即時狀態。</p>'
+                  '當時 R6-A 訓練緊。呢個係核實快照，唔係即時狀態。</p>'
                   '<p>呢個係首輪候選版本名稱，暫未有驗證分數。以下 R5 分數只作歷史參考。</p></section>')
     if r6_run:
         name = r6_run["rows"][-1]["label"]
@@ -1926,10 +1927,10 @@ def static_page(data: dict, now: float) -> str:
             '<script>try{var t=localStorage.getItem("theme");document.documentElement.dataset.theme=t==="light"||t==="dark"?t:"system"}catch(e){document.documentElement.dataset.theme="system"}</script>'
             f'<title>撲克 AI 訓練進度</title><style>{PAGE_STYLE}{FOCUS_STYLE if focus or r6_run else ""}</style>'
             '<nav class="rail" id="rail" aria-label="導覽"><span class="logo" aria-hidden="true">♠</span><button type="button" data-view="overview" aria-label="概覽" title="概覽"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></button><button type="button" data-view="r6" aria-label="6 人枱" title="6 人枱"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="7" r="2.5"/><circle cx="12" cy="5" r="2.5"/><circle cx="19" cy="7" r="2.5"/><circle cx="5" cy="17" r="2.5"/><circle cx="12" cy="19" r="2.5"/><circle cx="19" cy="17" r="2.5"/></svg></button><button type="button" data-view="r9" aria-label="9 人枱" title="9 人枱"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></button><button type="button" data-view="r3" aria-label="3 人枱" title="3 人枱"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="6" r="3"/><circle cx="6" cy="17" r="3"/><circle cx="18" cy="17" r="3"/></svg></button><button type="button" data-view="goals" aria-label="達標條件" title="達標條件"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg></button><button type="button" data-view="bots" aria-label="對手比較" title="對手比較"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20V10M12 20V4M18 20v-7"/></svg></button><button type="button" data-view="archive" aria-label="電腦與舊紀錄" title="電腦與舊紀錄"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v4H3zM5 8v12h14V8M10 12h4"/></svg></button><span class="grow"></span><a href="../poker-advisor/dist/" aria-label="撲克建議工具"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7M8 7h9v9"/></svg></a><button type="button" class="theme" id="themeBtn" aria-label="Theme: system" data-t="system"><svg class="i-system" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><svg class="i-light" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="i-dark" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button></nav><script>(function(){let v="overview";try{v=localStorage.getItem("dashView")||v}catch(e){}if(!Array.prototype.some.call(document.querySelectorAll("#rail [data-view]"),function(b){return b.dataset.view===v}))v="overview";function set(x){document.body.dataset.view=x;document.querySelectorAll("#rail [data-view]").forEach(function(b){if(b.dataset.view===x)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});try{localStorage.setItem("dashView",x)}catch(e){}}document.getElementById("rail").addEventListener("click",function(e){const b=e.target.closest("[data-view]");if(b){set(b.dataset.view);scrollTo(0,0)}});set(v)})()</script><script>(function(){var K="theme",O=["system","light","dark"],N={theme:"佈景主題",next:"撳一下轉做",system:"跟隨系統",light:"淺色",dark:"深色"},b=document.getElementById("themeBtn");function cur(){try{var t=localStorage.getItem(K);return O.indexOf(t)<0?"system":t}catch(e){return "system"}}function show(t){document.documentElement.dataset.theme=t;b.dataset.t=t;b.setAttribute("aria-label",N.theme+": "+N[t]);b.title=b.getAttribute("aria-label")+" ("+N.next+" "+N[O[(O.indexOf(t)+1)%3]]+")"}b.addEventListener("click",function(){var t=O[(O.indexOf(cur())+1)%3];try{localStorage.setItem(K,t)}catch(e){}show(t)});show(cur())})()</script><header class="top" id="top" data-views="overview r6"><div><h1>撲克 AI 訓練進度</h1>'
-            '<p class="lead">我哋喺一部雲端電腦度訓練一個德州撲克 AI。佢大約每個鐘出一個新版本，'
-            '再同幾種固定對手打幾千局嚟評分。大數字係最新版本對規則機械人嘅成績：正數即係贏，越大越好。</p>'
+            '<p class="lead">我哋喺一部雲端電腦度訓練一個德州撲克 AI。每個版本會同幾種固定對手打幾千局嚟評分，'
+            '新版本要等分數獨立核實咗先會喺度出現，冇固定幾耐出一次。大數字係最新版本對規則機械人嘅成績：正數即係贏，越大越好。</p>'
             f'<div class="heads">{"" if focus else "".join(headline(run) for t, run in current if t != 6)}</div>'
-            f'<p class="stamp">更新時間：{zh_when(now)} · 每 10 分鐘自動更新 · <a href="../poker-advisor/dist/">撲克建議工具</a></p>'
+            f'<p class="stamp">更新時間：{zh_when(now)} · 每 10 分鐘自動更新（頁面更新時間唔代表訓練行緊，亦唔代表有新分數） · <a href="../poker-advisor/dist/">撲克建議工具</a></p>'
             '</div></header><main><p class="warn" id="stale" hidden></p>'
             + active_six
             + forward_benchmark_card(data.get("r6_forward"))
@@ -1996,6 +1997,21 @@ def fetch_static() -> dict:
     return data
 
 
+def split_quiet_services(doc: object, now: float) -> object:
+    """A copy of stats.json where ``now_running`` holds only services that reported recently.
+
+    The others move to ``not_reporting``: an old status file does not show that a service is running."""
+    if not isinstance(doc, dict) or "now_running" not in doc:
+        return doc
+    entries = doc["now_running"] if isinstance(doc["now_running"], list) else []
+    live, quiet = [], []
+    for entry in entries:
+        at = entry.get("updated_at") if isinstance(entry, dict) else None
+        fresh = type(at) in (int, float) and abs(now - at) <= HOST_STALE_MINUTES * 60
+        (live if fresh else quiet).append(entry)
+    return {**doc, "now_running": live, "not_reporting": quiet}
+
+
 def render_static(out: Path, entries_out: Path | None = None, stats_out: Path | None = None,
                   bots_in: Path | None = None) -> None:
     """The hosted page, built from the GitHub release alone (times in Paris and Singapore).
@@ -2022,7 +2038,7 @@ def render_static(out: Path, entries_out: Path | None = None, stats_out: Path | 
     if entries_out:
         entries_out.write_text(json.dumps(data["entries"], indent=1, sort_keys=True) + "\n")
     if stats_out and data.get("doc"):
-        stats_out.write_text(json.dumps(data["doc"], indent=1, sort_keys=True) + "\n")
+        stats_out.write_text(json.dumps(split_quiet_services(data["doc"], time.time()), indent=1, sort_keys=True) + "\n")
 
 
 def main() -> None:

@@ -1,0 +1,41 @@
+name: python-tests
+
+# Runs each Python project's test suite on every pull request, and on pushes to main that touch Python code.
+# dashboard/** is left out on purpose: a bot commits there every 10 minutes.
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths:
+      - "multiway-cfr/**"
+      - "holdem-cfr/**"
+      - "kuhn-cfr/**"
+      - "poker-advisor/src/**"
+      - ".github/workflows/python-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  python-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [multiway-cfr, holdem-cfr, kuhn-cfr]
+        python: ["3.10", "3.12"]
+    defaults:
+      run:
+        working-directory: ${{ matrix.project }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      # multiway-cfr's rules bot runs the advisor's JS through node.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: pip install -e ".[dev]"
+      - run: python -m pytest -q
