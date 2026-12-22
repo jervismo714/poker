@@ -1,0 +1,27 @@
+# NOT installed. See docs/vm-rollout-r6-cycle.md. No After/Wants/Conflicts on the trainer: this unit cannot start or stop it.
+[Unit]
+Description=Score the running R6 trainer's latest checkpoint (private kit, public aggregate)
+OnSuccess=r6-cycle-verify.service
+ConditionPathExists=/home/ubuntu/poker-score/owner-r6-scoring-pilot-v4-once/bundle/r6-auto-score-v1/AUTHORIZED
+
+[Service]
+Type=oneshot
+User=ubuntu
+UMask=0077
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PATH=/snap/node/12375/bin:/usr/bin:/bin
+ExecStart=/usr/bin/python3 -B /home/ubuntu/r6-cycle/bin/r6_cycle.py run --kit /home/ubuntu/poker-score/owner-r6-scoring-pilot-v4-once/bundle
+NoNewPrivileges=true
+PrivateNetwork=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/ubuntu/poker-score/owner-r6-scoring-pilot-v4-once/bundle/r6-cycle-private /home/ubuntu/r6-cycle
+CPUQuota=75%
+MemoryHigh=2.5G
+MemoryMax=3G
+MemorySwapMax=0
+Nice=15
+KillMode=control-group
+TimeoutStartSec=3h
+Restart=no

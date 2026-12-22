@@ -1837,6 +1837,39 @@ def forward_benchmark_read(path: Path) -> object:
     return json.loads(raw.decode("utf-8"), object_pairs_hook=distinct)
 
 
+def r6_cycle_card(doc: object, now: float) -> str:
+    """The six-hour live-checkpoint score (r6_cycle.py). Its own card: never official history or promotion."""
+    if not isinstance(doc, dict):
+        return ""
+    from r6_cycle import row_html
+    rows, last = doc["rows"], doc["last_attempt"]
+    scored = datetime.fromisoformat(rows[-1]["scored_utc"].replace("Z", "+00:00")).timestamp() if rows else None
+    warnings = []
+    if last["status"] != "ok":
+        kind = "跳過咗" if last["status"] == "skipped" else "失敗"
+        warnings.append(f'最近一次{kind}（{last["reason"]}）。下面保留上次成功嘅分數。')
+    if scored is None:
+        warnings.append("未有成功嘅評分。")
+    elif now - scored > 8 * 3600:
+        warnings.append("上次成功評分已超過 8 個鐘。")
+    body = "".join(f'<p class="warn">⚠️ {w}</p>' for w in warnings)
+    if rows:
+        row = rows[-1]
+        boxes = "".join(
+            f'<p>{label}<br><b>{row[key]["bb100"]:+.2f} bb/100</b>（95% 區間 '
+            f'{row[key]["ci95"][0]:+.2f} 至 {row[key]["ci95"][1]:+.2f}）</p>'
+            for key, label in (("difference", "同牌配對差額：訓練版減原始 R6-A"), ("candidate", "訓練緊嘅版本"),
+                               ("frozen_r6a", "原始凍結 R6-A")))
+        body += (f'<p>上次評分：{zh_when(scored)}</p>{boxes}<div class="focus-scroll"><table><thead><tr>'
+                 '<th scope="col">評分時間</th><th scope="col">配對差額</th><th scope="col">訓練版</th>'
+                 '<th scope="col">原始 R6-A</th><th scope="col">每座位走訪</th></tr></thead><tbody>'
+                 + "".join(row_html(r) for r in reversed(rows[-12:])) + "</tbody></table></div>")
+    return ('<section class="card" data-views="overview r6" aria-labelledby="r6-cycle">'
+            '<h2 id="r6-cycle">R6 · 每 6 個鐘評分</h2>' + body
+            + '<p>訓練照跑，抄一份六個座位嘅存檔；抄完先抽 10,000 副新牌，座位輪換六次，對固定 Rules+EV 對手，'
+            '再獨立重新計數。冇重覆牌只係同呢個流程自己嘅紀錄核對過。模擬評分，未計抽水，唔會升級任何版本。</p></section>')
+
+
 def static_page(data: dict, now: float) -> str:
     """The hosted page from the fetched data (``fetch_static``): what the bot is, how each table's training is going,
     the training computer, and everything that has stopped folded away at the bottom."""
@@ -1933,6 +1966,7 @@ def static_page(data: dict, now: float) -> str:
             '</div></header><main><p class="warn" id="stale" hidden></p>'
             + active_six
             + forward_benchmark_card(data.get("r6_forward"))
+            + r6_cycle_card(data.get("r6_cycle"), now)
             + fixed_deals_card(data.get("fixed1000"))
             + f'<div data-views="overview r6 r9 r3"><i id="now"></i>'
             + cards
@@ -2011,6 +2045,11 @@ def render_static(out: Path, entries_out: Path | None = None, stats_out: Path | 
         data["r6_forward"] = forward_benchmark_read(ROOT.parent / "dashboard/r6-forward-benchmark.json")
     except (OSError, ValueError, RecursionError):
         pass  # Optional public card, not part of the verified score history.
+    try:
+        from r6_cycle import read_public
+        data["r6_cycle"] = read_public(ROOT.parent / "dashboard/r6-cycle-scores.json")
+    except (OSError, ValueError, TypeError, KeyError, RecursionError):
+        pass  # not installed yet, or invalid: no card
     if bots_in:  # the rule bots' play stats, measured by multiway_cfr.botstats (may be missing or half written)
         try:
             data["bots"] = json.loads(bots_in.read_text())

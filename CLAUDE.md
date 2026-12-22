@@ -44,6 +44,8 @@ PR (and `handoff.md` when the history matters). CI (`claude-md-check`) warns whe
   Its comparison chart shows means and 95% intervals on one deal cohort, with the exact table below.
   The old R6 Rules+EV trend is hidden; verified historical scores remain separately readable.
   This does not update verified score history, signed ingress or promotion.
+  Six-hour R6 scoring (`multiway-cfr/scripts/r6_cycle.py`, `deploy/r6-cycle/`) is built but NOT installed: see
+  `docs/vm-rollout-r6-cycle.md`. It drives the private kit on the VM and publishes aggregates only.
   The protected manual R6 milestone issuer is separate from the receiver, score and dashboard publisher.
   Its default-off owner setup and one-run approval are documented under `docs/R6-MILESTONE-ISSUER.md`.
 - `holdem-cfr/`, `kuhn-cfr/`: finished side projects.
