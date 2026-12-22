@@ -5,7 +5,8 @@ project critically. It describes the goal, the code, the algorithm, the history 
 with the questions we most want challenged. Claims about results are quoted from the project's own records
 (`CLAUDE.md`, `handoff.md`, the scoring history) and are background, not proof: check them against the code.
 
-Snapshot: 15 December 2026. For anything newer, read `git log`, open PRs and `CLAUDE.md` "Where things stand".
+Snapshot: 15 December 2026. For anything newer, read `git log`, open PRs and `CLAUDE.md` "Current state: R6". R6 is
+not described below: "current" in this file means 15 December (R4).
 
 ## 1. Goal and constraints
 

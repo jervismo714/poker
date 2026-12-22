@@ -2,7 +2,7 @@
 
 A study project on poker AI and decision tools: counterfactual regret minimization (CFR) from a toy game up to heads-up and multiway No-Limit Hold'em, plus a full-table advisor for practice and review.
 
-> Private repo. Bots are for benchmarking and study against local bots and public benchmarks (Slumbot). They must not be connected to real-money or club sites.
+> Public repo: keep VM addresses, tokens and personal data out. Bots are for benchmarking and study against local bots and public benchmarks (Slumbot). They must not be connected to real-money or club sites.
 
 ## Projects
 

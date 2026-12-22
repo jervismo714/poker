@@ -1,6 +1,7 @@
 """The hosted page: one plain-Cantonese page, current training up top, stopped work folded away."""
 
 import importlib.util
+import json
 from pathlib import Path
 
 import pytest
@@ -60,7 +61,11 @@ def test_a_score_whose_range_covers_zero_is_too_close_to_call(monitor):
 def test_bad_histories_and_missing_data_never_stop_the_page(monitor):
     page = monitor.static_page({"nine": [{"version": 0, "mean": "bad", "se": 1, "at": 1.8e9}], "doc": None,
                                 "compare": None, "others": {"x-history.json": None}, "entries": []}, NOW)
-    assert "暫時未有評分" in page and "訓練電腦" not in page
+    # Nothing usable: R6 shows as unverified, no run or history card is made up, and the page is complete.
+    assert '<span class="pill off">首輪評分待核實</span>' in page and "Rules + EV 繼續保留" in page
+    assert page.count("呢個枱未有訓練") == 2 and 'id="run-' not in page and "歷史評分同設定</summary>" not in page
+    assert '<div data-views="r9 r3" class="runs"></div>' in page and page.endswith("</script>")
+    assert "訓練電腦</h2>" not in page
     assert monitor.collect_runs([("a.json", [{"mean": 1.0}]), ("b.json", None)]) == {}
 
 
@@ -129,9 +134,12 @@ def test_missing_or_broken_bot_stats_leave_the_page_standing(monitor):
 def test_replace_checklist_for_every_table_size(monitor):
     page = monitor.static_page({"nine": nine(), "exploit": three_old(), "entries": []}, NOW)
     section = page[page.index("幾時可以取代 rules+EV"):page.index("每個 bot 點打")]
-    assert section.index("<h3>6 人枱") < section.index("<h3>9 人枱") < section.index("<h3>3 人枱")
+    assert section.index("<h3>6人-R6-V1</h3>") < section.index("<h3>9 人枱") < section.index("<h3>3 人枱")
     assert "7 人枱" not in page
-    assert "呢個枱未有訓練" in section  # no 6-seat run in this sample
+    # No verified R6 score: the 6-seat card is pending and passes nothing.
+    pending = section[section.index("<h3>6人-R6-V1</h3>"):section.index("<h3>9 人枱")]
+    assert "首輪評分待核實" in pending and "Rules + EV 繼續保留" in pending
+    assert "項達標" not in pending and "✓" not in pending
     assert "未有混合枱分數" in section and "全部喺範圍內" in section and "未量" in section
 
 
@@ -236,3 +244,38 @@ def test_paired_rules_and_replay_scores_are_headline_with_a_totals_note(monitor)
     chart = monitor.run_chart([row, score(6, 10.0, 2, real_mean=90.0, real_se=14.0, replay_mean=-120.0, replay_se=60.0)])
     assert monitor.BASE_COMPARISON in chart and monitor.REALPOOL_SCORE not in chart and "重播你嘅真實手牌" in chart and "對 TAG 機械人" not in chart
     assert "重播" not in monitor.score_boxes(score(1, 5.0, 1))
+
+
+def test_labels_do_not_claim_training_is_running_or_promise_new_versions(monitor):
+    page = monitor.static_page({"nine": nine(), "entries": []}, NOW)
+    assert "新版本要等分數獨立核實咗先會喺度出現，冇固定幾耐出一次" in page and "正數即係贏" in page
+    assert "每個鐘出一個新版本" not in page
+    assert "頁面更新時間唔代表訓練行緊，亦唔代表有新分數" in page
+    assert "當時 R6-A 訓練緊" in page and "R6-A 正在訓練" not in page and "唔係即時狀態" in page
+    tiles = monitor.computer_tiles({"host": {"cpu_percent": 100.0, "cores": 2}}, NOW)
+    assert "成部電腦嘅使用量，唔能夠證明訓練行緊" in tiles and "全力訓練" not in tiles
+
+
+def test_only_recently_reporting_services_stay_in_now_running(monitor):
+    limit = monitor.HOST_STALE_MINUTES * 60
+    live = {"service": "exploit", "updated_at": NOW - limit}
+    quiet = [{"service": "old", "updated_at": NOW - limit - 1}, {"service": "none"},
+             {"service": "text", "updated_at": str(NOW)}, {"service": "flag", "updated_at": True}, "junk", None]
+    doc = {"updated": "x", "now_running": [live, *quiet]}
+    before = repr(doc)
+    out = monitor.split_quiet_services(doc, NOW)
+    assert out == {"updated": "x", "now_running": [live], "not_reporting": quiet}
+    assert repr(doc) == before
+    for bad in (None, {}, [], "x", {"host": {}}):
+        assert monitor.split_quiet_services(bad, NOW) == bad
+    for value in (None, "x", 3, {"a": 1}):
+        assert monitor.split_quiet_services({"now_running": value}, NOW)["now_running"] == []
+
+
+def test_render_static_writes_the_split_services(monitor, tmp_path, monkeypatch):
+    doc = {"now_running": [{"service": "old", "updated_at": 1.0}]}
+    monkeypatch.setattr(monitor, "fetch_static", lambda: {"doc": doc, "entries": []})
+    out = tmp_path / "stats.json"
+    monitor.render_static(tmp_path / "index.html", stats_out=out)
+    written = json.loads(out.read_text())
+    assert written["now_running"] == [] and written["not_reporting"] == doc["now_running"]
