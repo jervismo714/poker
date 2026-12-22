@@ -31,8 +31,6 @@ mkdir -p dashboard /tmp/dashboard-site
 
 # Six-hour R6 scores (deploy/r6-cycle/): taken only if valid and append-only; a bad outbox never stops the publish.
 outbox="${R6_CYCLE_OUTBOX:-$HOME/r6-cycle/public/r6-cycle-scores.json}"
-scores() { sha256sum dashboard/r6-cycle-scores.json 2>/dev/null; }
-scores_before=$(scores)
 if [ -f "$outbox" ]; then
   python3 multiway-cfr/scripts/r6_cycle.py import-outbox "$outbox" dashboard/r6-cycle-scores.json || true
 fi
@@ -41,9 +39,8 @@ if python3 multiway-cfr/scripts/monitor.py --static /tmp/dashboard-site/index.ht
      --entries /tmp/dashboard-site/ledger.json --stats /tmp/dashboard-site/stats.json \
      --bot-stats dashboard/bot-stats.json 2>/tmp/dashboard-site/err.txt; then
   built=$(cat dashboard/built-at.txt 2>/dev/null); age=$(( $(now) - ${built:-0} ))
-  code=$(cat multiway-cfr/scripts/monitor.py multiway-cfr/scripts/r6_publish_verified.py dashboard/bot-stats.json dashboard/r6-verified.json dashboard/r6-forward-benchmark.json 2>/dev/null | sha256sum | cut -c1-16)
+  code=$(cat multiway-cfr/scripts/monitor.py multiway-cfr/scripts/r6_publish_verified.py dashboard/bot-stats.json dashboard/r6-verified.json dashboard/r6-forward-benchmark.json dashboard/r6-cycle-scores.json multiway-cfr/scripts/r6_cycle.py 2>/dev/null | sha256sum | cut -c1-16)
   if ! cmp -s /tmp/dashboard-site/ledger.json dashboard/ledger.json || [ "$age" -ge 3600 ] \
-     || [ "$(scores)" != "$scores_before" ] \
      || [ "$code" != "$(cat dashboard/built-from.txt 2>/dev/null)" ]; then
     cp /tmp/dashboard-site/index.html /tmp/dashboard-site/ledger.json dashboard/
     cp /tmp/dashboard-site/stats.json dashboard/ 2>/dev/null || true

@@ -29,16 +29,19 @@ PROOF = "live-coherent-copy-fresh-10000-recomputed"
 TRAINER_UNIT = "poker-r6a-fresh.service"
 MIN_FREE = 5 * 10**9
 MAX_PUBLIC = 4_000_000
-MAX_TRIES = 2  # scorer runs, or rejected verifications, per captured checkpoint
+MAX_TRIES = 2  # scorer runs, or failed verifications, per captured checkpoint
+SLOT = 6 * 3600  # the timer's UTC slots
+RETRY_ROOM = 2.5 * 3600  # a second attempt starts in the same slot only with this long left before the next
 INTAKE_TRIES = 5  # each waits up to 120 s inside the kit for a closed sweep
-KEEP_COPIES, KEEP_EXPORTS = 28, 120
+KEEP_COPIES, KEEP_EXPORTS = 28, 56  # about 4.6 GB at 110 MB a copy and 26 MB an export
+CYCLE_BYTES = 200 * 10**6  # room one new capture and export need under the profile's spool_cap_bytes
 ARMS = ("candidate", "frozen_r6a", "difference")
 ROW_KEYS = {"seq", "captured_utc", "scored_utc", "traversals_per_seat", "deals", "rotations", *ARMS, "proof"}
 REASONS = {
     "ok": "ok",
     "trainer-not-running": "skipped", "low-disk": "skipped", "no-new-checkpoint": "skipped", "scorer-busy": "skipped",
     "not-authorized": "failed", "capture-failed": "failed", "prepare-failed": "failed", "scorer-failed": "failed",
-    "verify-failed": "failed", "internal-error": "failed",
+    "spool-full": "skipped", "verify-failed": "failed", "verify-unavailable": "failed", "internal-error": "failed",
 }
 PUBLIC_JSON_URL = "https://raw.githubusercontent.com/jervismo714/poker/main/dashboard/r6-cycle-scores.json"
 PAGE_URL = "https://jervismo714.github.io/poker/dashboard/"
@@ -202,8 +205,8 @@ def load_kit(bundle: Path):
         import tick
         tick.pin_table(bundle, profile)
     except (OSError, ValueError, KeyError, TypeError, ImportError) as exc:
-        print("REFUSED: the kit has no valid owner authorization (r6-auto-score-v1/profile.json and AUTHORIZED; "
-              f"see docs/vm-rollout-r6-cycle.md): {exc}", file=sys.stderr)
+        print("REFUSED: the kit has no valid owner authorization (see docs/vm-rollout-r6-cycle.md and the "
+              f"private runbook): {exc}", file=sys.stderr)
         raise Stop("not-authorized") from exc
     return profile, tick, bridge, fresh_pool, intake_coordinator
 
@@ -215,19 +218,28 @@ def parsed(path: Path) -> dict | None:
         return None
 
 
+def tree_bytes(root: Path) -> int:
+    return sum(p.lstat().st_size for p in root.rglob("*") if p.is_file() and not p.is_symlink())
+
+
+def random_id(prefix: str) -> str:
+    return f"{prefix}-{datetime.now(timezone.utc):%Y%m%dT%H%M%S%fZ}-{secrets.token_hex(12)}"
+
+
 class Cycle:
-    def __init__(self, bundle: Path, active=trainer_active, free=lambda p: shutil.disk_usage(p).free):
+    def __init__(self, bundle: Path, active=trainer_active, free=lambda p: shutil.disk_usage(p).free,
+                 now=time.time):
         self.root = Path(bundle).resolve()
         self.priv = self.root / "r6-cycle-private"
         self.jobs = self.priv / "jobs"
         self.snapshots = self.priv / "snapshots"
-        self.active, self.free = active, free
+        self.active, self.free, self.now = active, free, now
 
     def rows(self) -> list[dict]:
         return [r for r in (parsed(p) for p in sorted(self.jobs.glob("*/row.json"))) if r]
 
     def pending(self) -> Path | None:
-        open_jobs = [d for d in sorted(self.jobs.glob("r6c-*"))
+        open_jobs = [d for d in sorted(self.jobs.glob("job-*"))
                      if not (d / "row.json").exists() and not (d / "failed.json").exists()]
         return open_jobs[-1] if open_jobs else None
 
@@ -245,7 +257,7 @@ class Cycle:
             if partial.exists() and parsed(partial) is None:
                 partial.unlink()  # our verifier was killed mid-write
             capture = parsed(job / "capture.json")
-            queued = {"id": job.name, "manifest_sha": i.raw_hash(manifest), "archive": capture["archive_sha256"]}
+            queued = {"id": parsed(job / "run.json")["run_id"], "manifest_sha": i.raw_hash(manifest), "archive": capture["archive_sha256"]}
             try:
                 score, verification = self.tick.run_verify(self.root, self.profile, queued, out, manifest)
                 receipt, proof = parsed(score), parsed(verification)
@@ -261,12 +273,16 @@ class Cycle:
                        "difference": b.interval(draft["candidate_minus_seed"]), "proof": PROOF}
                 parse_public(encode({"version": 1, "rows": [{**row, "seq": 1}],
                                      "last_attempt": {"utc": utc(), "status": "ok", "reason": "ok"}}))
-            except (ValueError, KeyError, TypeError, subprocess.CalledProcessError):
+            except Exception as exc:  # a verifier that cannot run counts too, or it would block every cycle
+                unavailable = isinstance(exc, (OSError, subprocess.TimeoutExpired))
+                reason = "verify-unavailable" if unavailable else "verify-failed"
                 marks = len(list(job.glob("verify-rejected-*")))
                 (job / f"verify-rejected-{marks + 1}").touch()
-                if marks + 1 >= MAX_TRIES:
-                    b.persist(job / "failed.json", {"reason": "verify-failed"})
-                raise
+                if marks + 1 >= MAX_TRIES:  # the receipt stays in its attempt folder for manual recovery
+                    b.persist(job / "failed.json", {"reason": reason})
+                    print(f"{job.name}: gave up on a completed score; receipt kept in {out.name}", file=sys.stderr)
+                print(f"{reason}: {exc!r}", file=sys.stderr)
+                raise Stop(reason) from exc
             b.persist(job / "row.json", row)
 
     def one(self) -> str:
@@ -277,13 +293,15 @@ class Cycle:
             return "ok"
         if not self.active():
             return "trainer-not-running"
-        if self.free(self.priv) < MIN_FREE:
+        if self.free(self.priv) < max(MIN_FREE, self.profile["min_free_bytes"]):
             return "low-disk"
         if job and not (job / "capture.json").exists():
             shutil.rmtree(job)  # nothing captured, so no deals were drawn
             job = None
         if job is None:
-            job = self.jobs / f"r6c-{datetime.now(timezone.utc):%Y%m%dT%H%M%S%fZ}-{secrets.token_hex(12)}"
+            if tree_bytes(self.priv) + CYCLE_BYTES > self.profile["spool_cap_bytes"]:
+                return "spool-full"
+            job = self.jobs / random_id("job")  # names the folder only; the deals come from run.json's run id
             job.mkdir(mode=0o700)
             with step("capture-failed"):
                 captures = [parsed(p) for p in self.jobs.glob("*/capture.json")]
@@ -307,9 +325,12 @@ class Cycle:
         manifest = job / "manifest.json"
         if not manifest.exists():
             # Deals come only now: the copy is hashed and closed, and the run id that seeds them is fresh randomness.
+            # It is saved before drawing, so a resume reuses it and never rerolls.
             try:
                 with step("prepare-failed"), contextlib.closing(self.fresh.connect(self.priv / "physical-decks.sqlite")) as db:
-                    self.b.prepare(self.root, job, job.name, parsed(job / "capture.json"),
+                    if not (job / "run.json").exists():
+                        self.b.persist(job / "run.json", {"run_id": random_id("r6c")})
+                    self.b.prepare(self.root, job, parsed(job / "run.json")["run_id"], parsed(job / "capture.json"),
                                    parsed(job / "selection.json"), self.profile, db)
             except Stop:
                 if (job / "prepare-rejected").exists():  # second time: give this capture up, or it blocks every cycle
@@ -341,9 +362,12 @@ class Cycle:
         return "ok"
 
     def prune(self) -> None:
-        """Only files this cycle made: old seat copies and old exports. Every receipt stays."""
+        """Only files this cycle made: old seat copies and old exports. Every receipt stays.
+
+        A job with a finished score and no row keeps its copy and export, for manual recovery."""
         keep = self.pending()
-        done = [d for d in sorted(self.jobs.glob("r6c-*")) if d != keep]
+        done = [d for d in sorted(self.jobs.glob("job-*"))
+                if d != keep and ((d / "row.json").exists() or not self.receipt(d))]
         for job in done[:-KEEP_COPIES]:
             capture = parsed(job / "capture.json")
             if capture:
@@ -353,6 +377,26 @@ class Cycle:
         exports = [p for d in done for p in sorted(d.glob("attempt-*/candidate.unversioned.native.pkl"))]
         for export in exports[:-KEEP_EXPORTS]:
             export.unlink()
+
+    def drop_partial_copies(self) -> None:
+        """Half-written copies an interrupted intake left in our own store. Only call while holding the lock."""
+        for partial in self.snapshots.glob(".intake-*"):
+            if partial.is_dir() and not partial.is_symlink():
+                shutil.rmtree(partial)
+            else:
+                partial.unlink()
+
+    def attempts(self) -> str:
+        """One cycle, plus the second attempt at once if the slot still has room for it."""
+        try:
+            return self.one()
+        except Stop as stop:
+            left = SLOT - self.now() % SLOT
+            retry = str(stop) in ("scorer-failed", "verify-failed", "verify-unavailable")
+            if not (retry and self.pending() and left >= RETRY_ROOM):
+                raise
+            print(f"cycle: {stop}; second attempt in this slot")
+            return self.one()
 
     def run(self, outbox: Path) -> int:
         os.umask(0o077)
@@ -367,8 +411,11 @@ class Cycle:
             try:
                 with step("internal-error"):
                     self.profile, self.tick, self.b, self.fresh, self.i = load_kit(self.root)
-                    reason = self.one()
-                    self.prune()
+                    self.drop_partial_copies()
+                    try:
+                        reason = self.attempts()
+                    finally:
+                        self.prune()
             except Stop as stop:
                 reason = str(stop)
             # A refused install must not start a public card by itself.
