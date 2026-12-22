@@ -24,7 +24,9 @@ approval files (or Claude, only after Jervis says so).
   or `verify-unavailable` when the verifier timed out or could not run). A finished receipt is kept, with its copy and
   export, for manual recovery (private runbook).
 - Keeps 28 copies (about 110 MB each) and 56 exports (about 26 MB each), about 4.6 GB, plus any held for recovery.
-  It skips with `spool-full` rather than pass the profile's `spool_cap_bytes`, and with `low-disk` below 5 GB or the
+  The profile's `spool_cap_bytes` covers copies and exports: over it, the oldest finished ones go first, and it fails
+  with `spool-full` only if that is not enough. Receipts and the deal registry (about 12 MB a cycle) are never deleted
+  and not counted. It skips with `low-disk` below 5 GB or the
   profile's `min_free_bytes`, whichever is higher.
 
 ## Time budget: not yet shown to fit

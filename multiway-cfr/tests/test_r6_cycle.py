@@ -297,18 +297,39 @@ def test_second_attempt_runs_in_the_same_slot_only_with_room(kit):
     assert len(list(kit.jobs()[-1].glob("attempt-*"))) == 1
 
 
-def test_profile_limits_and_stale_partial_copies(kit):
+def test_profile_limits_and_stale_partial_copies(kit, monkeypatch):
     kit.run()
     kit.set(epoch=643402)
     assert kit.run(free=rc.MIN_FREE - 1)[1]["last_attempt"]["reason"] == "low-disk"
     store = kit.root / "r6-cycle-private" / "snapshots"
     (store / ".intake-old").mkdir()
-    big = kit.root / "r6-cycle-private" / "big"
-    with big.open("wb") as f:
-        f.truncate(8 * 1024**3)
-    assert kit.run()[1]["last_attempt"]["reason"] == "spool-full"
+    with monkeypatch.context() as m:
+        m.setattr(rc, "CYCLE_BYTES", 8 * 1024**3 + 1)  # no pruning can make room
+        assert kit.run()[1]["last_attempt"] | {"utc": ""} == {"utc": "", "status": "failed", "reason": "spool-full"}
     assert not (store / ".intake-old").exists() and len(kit.jobs()) == 1
     assert rc.KEEP_COPIES * 110e6 + rc.KEEP_EXPORTS * 26e6 + rc.CYCLE_BYTES < 6 * 1024**3
+
+
+def test_a_full_spool_drops_the_oldest_copy_and_recovers(kit, monkeypatch):
+    kit.run()
+    kit.set(epoch=643402)
+    store = kit.root / "r6-cycle-private" / "snapshots"
+    first, = store.iterdir()
+    (first / "big").write_bytes(b"x" * 10_000)
+    receipts = kit.root / "r6-cycle-private" / "jobs" / "receipts-grow"
+    receipts.write_bytes(b"x" * 100_000)  # never pruned, so it must not count against the cap
+    monkeypatch.setattr(rc, "CYCLE_BYTES", 8 * 1024**3 - 5_000)
+    assert kit.run()[1]["last_attempt"]["reason"] == "ok"
+    assert not first.exists() and receipts.exists()
+
+
+def test_a_copy_no_job_names_is_removed(kit):
+    kit.run()
+    store = kit.root / "r6-cycle-private" / "snapshots"
+    (store / "orphan").mkdir()
+    kit.set(epoch=643401)
+    kit.run()
+    assert sorted(p.name for p in store.iterdir()) == ["s643401", "s643402"]
 
 
 def test_both_publishers_fingerprint_the_same_files():

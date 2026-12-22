@@ -41,7 +41,7 @@ REASONS = {
     "ok": "ok",
     "trainer-not-running": "skipped", "low-disk": "skipped", "no-new-checkpoint": "skipped", "scorer-busy": "skipped",
     "not-authorized": "failed", "capture-failed": "failed", "prepare-failed": "failed", "scorer-failed": "failed",
-    "spool-full": "skipped", "verify-failed": "failed", "verify-unavailable": "failed", "internal-error": "failed",
+    "spool-full": "failed", "verify-failed": "failed", "verify-unavailable": "failed", "internal-error": "failed",
 }
 PUBLIC_JSON_URL = "https://raw.githubusercontent.com/jervismo714/poker/main/dashboard/r6-cycle-scores.json"
 PAGE_URL = "https://jervismo714.github.io/poker/dashboard/"
@@ -299,7 +299,7 @@ class Cycle:
             shutil.rmtree(job)  # nothing captured, so no deals were drawn
             job = None
         if job is None:
-            if tree_bytes(self.priv) + CYCLE_BYTES > self.profile["spool_cap_bytes"]:
+            if not self.make_room():
                 return "spool-full"
             job = self.jobs / random_id("job")  # names the folder only; the deals come from run.json's run id
             job.mkdir(mode=0o700)
@@ -361,26 +361,49 @@ class Cycle:
         self.finish(job, out)
         return "ok"
 
-    def prune(self) -> None:
-        """Only files this cycle made: old seat copies and old exports. Every receipt stays.
-
-        A job with a finished score and no row keeps its copy and export, for manual recovery."""
+    def finished(self) -> list[Path]:
+        """Jobs whose copy and export may go, oldest first. A score without a row keeps both, for manual recovery."""
         keep = self.pending()
-        done = [d for d in sorted(self.jobs.glob("job-*"))
+        return [d for d in sorted(self.jobs.glob("job-*"))
                 if d != keep and ((d / "row.json").exists() or not self.receipt(d))]
-        for job in done[:-KEEP_COPIES]:
-            capture = parsed(job / "capture.json")
-            if capture:
-                copy = self.snapshots / Path(capture["snapshot_id"]).name
-                if copy.is_dir():
-                    shutil.rmtree(copy)
-        exports = [p for d in done for p in sorted(d.glob("attempt-*/candidate.unversioned.native.pkl"))]
-        for export in exports[:-KEEP_EXPORTS]:
+
+    def copies(self, jobs: list[Path]) -> list[Path]:
+        captures = [c for c in (parsed(d / "capture.json") for d in jobs) if c]
+        named = [self.snapshots / Path(c["snapshot_id"]).name for c in captures]
+        return [p for p in named if p.is_dir() and not p.is_symlink()]
+
+    @staticmethod
+    def exports(jobs: list[Path]) -> list[Path]:
+        return [p for d in jobs for p in sorted(d.glob("attempt-*/candidate.unversioned.native.pkl"))]
+
+    def prune(self) -> None:
+        """Only files this cycle made: old seat copies and old exports. Every receipt stays."""
+        done = self.finished()
+        for copy in self.copies(done[:-KEEP_COPIES]):
+            shutil.rmtree(copy)
+        for export in self.exports(done)[:-KEEP_EXPORTS]:
             export.unlink()
 
+    def make_room(self) -> bool:
+        """Drop the oldest finished copies, then exports, until one more cycle fits under the cap.
+
+        The cap covers copies and exports only: receipts and the deal registry are never deleted, so counting them
+        would block the cycle for good. The free-disk stop still covers everything."""
+        def fits() -> bool:
+            exports = sum(p.stat().st_size for p in self.exports(sorted(self.jobs.glob("job-*"))))
+            return tree_bytes(self.snapshots) + exports + CYCLE_BYTES <= self.profile["spool_cap_bytes"]
+
+        done = self.finished()
+        for old in [*self.copies(done), *self.exports(done)]:
+            if fits():
+                return True
+            shutil.rmtree(old) if old.is_dir() else old.unlink()
+        return fits()
+
     def drop_partial_copies(self) -> None:
-        """Half-written copies an interrupted intake left in our own store. Only call while holding the lock."""
-        for partial in self.snapshots.glob(".intake-*"):
+        """Copies in our own store that no job names: an interrupted intake left them. Only call holding the lock."""
+        named = set(self.copies(list(self.jobs.glob("job-*"))))
+        for partial in [p for p in self.snapshots.iterdir() if p not in named]:
             if partial.is_dir() and not partial.is_symlink():
                 shutil.rmtree(partial)
             else:
