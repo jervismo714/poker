@@ -1,80 +1,14 @@
 {
  "host": {
-  "at": 1798296122.0528374,
+  "at": 1798299522.137893,
   "cores": 2,
-  "cpu_percent": 42.57,
+  "cpu_percent": 39.5,
   "memory_total_gb": 11.65,
-  "memory_used_gb": 2.5,
+  "memory_used_gb": 2.47,
   "swap_used_gb": 0.05,
-  "uptime_seconds": 1518328
+  "uptime_seconds": 1521728
  },
  "host_history": [
-  {
-   "at": 1798207330.0468788,
-   "cpu_percent": 38.31,
-   "memory_used_gb": 2.64,
-   "swap_used_gb": 0.05
-  },
-  {
-   "at": 1798207641.039872,
-   "cpu_percent": 38.69,
-   "memory_used_gb": 2.67,
-   "swap_used_gb": 0.05
-  },
-  {
-   "at": 1798207950.5498905,
-   "cpu_percent": 39.41,
-   "memory_used_gb": 2.66,
-   "swap_used_gb": 0.05
-  },
-  {
-   "at": 1798208259.1931152,
-   "cpu_percent": 43.28,
-   "memory_used_gb": 2.67,
-   "swap_used_gb": 0.05
-  },
-  {
-   "at": 1798208568.611755,
-   "cpu_percent": 42.79,
-   "memory_used_gb": 2.65,
-   "swap_used_gb": 0.05
-  },
-  {
-   "at": 1798208877.357878,
-   "cpu_percent": 37.31,
-   "memory_used_gb": 2.63,
-   "swap_used_gb": 0.05
-  },
-  {
-   "at": 1798209186.1998875,
-   "cpu_percent": 38.69,
-   "memory_used_gb": 2.66,
-   "swap_used_gb": 0.05
-  },
-  {
-   "at": 1798209495.2666466,
-   "cpu_percent": 37.62,
-   "memory_used_gb": 2.65,
-   "swap_used_gb": 0.05
-  },
-  {
-   "at": 1798209804.3174648,
-   "cpu_percent": 38.31,
-   "memory_used_gb": 2.66,
-   "swap_used_gb": 0.05
-  },
-  {
-   "at": 1798210114.0161304,
-   "cpu_percent": 38.5,
-   "memory_used_gb": 2.68,
-   "swap_used_gb": 0.05
-  },
-  {
-   "at": 1798210424.5538633,
-   "cpu_percent": 43.07,
-   "memory_used_gb": 2.64,
-   "swap_used_gb": 0.05
-  },
   {
    "at": 1798210732.7298815,
    "cpu_percent": 42.5,
@@ -1736,6 +1670,72 @@
    "cpu_percent": 42.57,
    "memory_used_gb": 2.5,
    "swap_used_gb": 0.05
+  },
+  {
+   "at": 1798296430.2415907,
+   "cpu_percent": 43.07,
+   "memory_used_gb": 2.45,
+   "swap_used_gb": 0.05
+  },
+  {
+   "at": 1798296739.9358683,
+   "cpu_percent": 38.5,
+   "memory_used_gb": 2.53,
+   "swap_used_gb": 0.05
+  },
+  {
+   "at": 1798297048.9720342,
+   "cpu_percent": 42.5,
+   "memory_used_gb": 2.5,
+   "swap_used_gb": 0.05
+  },
+  {
+   "at": 1798297359.336879,
+   "cpu_percent": 45.81,
+   "memory_used_gb": 2.5,
+   "swap_used_gb": 0.05
+  },
+  {
+   "at": 1798297667.6648617,
+   "cpu_percent": 37.81,
+   "memory_used_gb": 2.54,
+   "swap_used_gb": 0.05
+  },
+  {
+   "at": 1798297975.7239802,
+   "cpu_percent": 39.6,
+   "memory_used_gb": 2.52,
+   "swap_used_gb": 0.05
+  },
+  {
+   "at": 1798298285.1978858,
+   "cpu_percent": 40.59,
+   "memory_used_gb": 2.47,
+   "swap_used_gb": 0.05
+  },
+  {
+   "at": 1798298594.0352426,
+   "cpu_percent": 43.28,
+   "memory_used_gb": 2.48,
+   "swap_used_gb": 0.05
+  },
+  {
+   "at": 1798298903.8480709,
+   "cpu_percent": 43.07,
+   "memory_used_gb": 2.48,
+   "swap_used_gb": 0.05
+  },
+  {
+   "at": 1798299212.2304556,
+   "cpu_percent": 42.57,
+   "memory_used_gb": 2.49,
+   "swap_used_gb": 0.05
+  },
+  {
+   "at": 1798299522.137893,
+   "cpu_percent": 39.5,
+   "memory_used_gb": 2.47,
+   "swap_used_gb": 0.05
   }
  ],
  "not_reporting": [
@@ -2270,5 +2270,5 @@
   ],
   "version": 34
  },
- "updated": "2026-12-26T14:42:02+00:00"
+ "updated": "2026-12-26T15:38:42+00:00"
 }
