@@ -1,50 +1,14 @@
 {
  "host": {
-  "at": 1798265506.7808905,
+  "at": 1798267362.2008908,
   "cores": 2,
-  "cpu_percent": 76.38,
+  "cpu_percent": 39.3,
   "memory_total_gb": 11.65,
-  "memory_used_gb": 3.97,
+  "memory_used_gb": 2.43,
   "swap_used_gb": 0.05,
-  "uptime_seconds": 1487713
+  "uptime_seconds": 1489568
  },
  "host_history": [
-  {
-   "at": 1798176724.7758946,
-   "cpu_percent": 39.0,
-   "memory_used_gb": 2.64,
-   "swap_used_gb": 0.05
-  },
-  {
-   "at": 1798177033.807264,
-   "cpu_percent": 39.11,
-   "memory_used_gb": 2.68,
-   "swap_used_gb": 0.05
-  },
-  {
-   "at": 1798177343.5173163,
-   "cpu_percent": 42.79,
-   "memory_used_gb": 2.63,
-   "swap_used_gb": 0.05
-  },
-  {
-   "at": 1798177652.3534396,
-   "cpu_percent": 42.57,
-   "memory_used_gb": 2.65,
-   "swap_used_gb": 0.05
-  },
-  {
-   "at": 1798177962.1231723,
-   "cpu_percent": 42.29,
-   "memory_used_gb": 2.67,
-   "swap_used_gb": 0.05
-  },
-  {
-   "at": 1798178270.6838539,
-   "cpu_percent": 42.5,
-   "memory_used_gb": 2.65,
-   "swap_used_gb": 0.05
-  },
   {
    "at": 1798178580.524897,
    "cpu_percent": 76.0,
@@ -1736,6 +1700,42 @@
    "cpu_percent": 76.38,
    "memory_used_gb": 3.97,
    "swap_used_gb": 0.05
+  },
+  {
+   "at": 1798265814.9168606,
+   "cpu_percent": 77.72,
+   "memory_used_gb": 3.94,
+   "swap_used_gb": 0.05
+  },
+  {
+   "at": 1798266124.370138,
+   "cpu_percent": 80.0,
+   "memory_used_gb": 3.97,
+   "swap_used_gb": 0.05
+  },
+  {
+   "at": 1798266433.9928517,
+   "cpu_percent": 80.69,
+   "memory_used_gb": 3.98,
+   "swap_used_gb": 0.05
+  },
+  {
+   "at": 1798266743.0998769,
+   "cpu_percent": 80.6,
+   "memory_used_gb": 4.52,
+   "swap_used_gb": 0.05
+  },
+  {
+   "at": 1798267052.0379019,
+   "cpu_percent": 80.6,
+   "memory_used_gb": 4.47,
+   "swap_used_gb": 0.05
+  },
+  {
+   "at": 1798267362.2008908,
+   "cpu_percent": 39.3,
+   "memory_used_gb": 2.43,
+   "swap_used_gb": 0.05
   }
  ],
  "not_reporting": [
@@ -2270,5 +2270,5 @@
   ],
   "version": 34
  },
- "updated": "2026-12-26T06:11:46+00:00"
+ "updated": "2026-12-26T06:42:42+00:00"
 }
