@@ -1,4 +1,4 @@
-STATUS: READY
+STATUS: DONE, DO NOT RUN AGAIN (15 Dec 2026, CPython kept; poker-exploit6 has since been replaced by R6)
 
 # VM rollout: lookup-table rules bot, PyPy, DCFR (poker-exploit6)
 

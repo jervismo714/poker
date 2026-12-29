@@ -1,4 +1,4 @@
-STATUS: READY
+STATUS: SUPERSEDED, DO NOT RUN (15 Dec 2026; poker-exploit6 has since been replaced by R6)
 
 # VM rollout: hold promotion in poker-exploit6 (15 Dec 2026)
 

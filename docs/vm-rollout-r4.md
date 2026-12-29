@@ -1,9 +1,9 @@
-STATUS: READY
+STATUS: DONE, DO NOT RUN AGAIN (rolled out 15 Dec 2026; poker-exploit6 has since been replaced by R6)
 
 # VM rollout: 6人-R4 (coarse spot keys, runouts, steadier rows, mix promotion) on poker-exploit6
 
 For the Claude Code session on Jervis's Mac (folder `~/poker`, ssh key `~/.ssh/oracle_poker`, user `ubuntu`). The VM
-address is not in this public repo: use the one Jervis gave you. Read `CLAUDE.md` first ("6人-R4").
+address is not in this public repo: use the one Jervis gave you. Background: `docs/exploit-history.md`.
 Jervis approved this on 15 Dec, including restarting the 6-max learned rows from zero (audit items 1-4). Do not
 reboot the VM. Do not touch `~/strategy-v12.pkl`, `~/exploit9` (the champion) or anything Screen Advisor.
 Nothing here costs money.

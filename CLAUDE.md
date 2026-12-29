@@ -55,7 +55,8 @@ PR (and `handoff.md` when the history matters). CI (`claude-md-check`) warns whe
 
 ## Current state: R6 (22 Dec 2026)
 
-This section wins over the dated R3/R4 sections below, which are history.
+R3/R4 settings, flags and results are in `docs/exploit-history.md`; this section wins over them. Automatic promotion in
+the exploit units is paused (`--promote-hold`); resuming it needs Jervis's yes.
 - Frozen R6-A is the reference model. Goal: beat rules + EV by at least 15 bb/100 consistently. Scores and intervals:
   top of `handoff.md`. Never promote automatically.
 - Trainer: unit `poker-r6a-fresh`, workdir `~/r6-trainer/v1`, capped at 85% of one core, `Restart=no` (as found on
@@ -80,60 +81,13 @@ This section wins over the dated R3/R4 sections below, which are history.
 - Change an exploit unit (not R6): `python3 multiway-cfr/scripts/exploit_unit.py /etc/systemd/system/poker-exploit6.service --opt name=value > /tmp/u`,
   back up the old unit, `sudo cp`, `daemon-reload`, `restart`. Live flags: `systemctl cat poker-exploit6`.
 - VM changes are done by a Claude Code session on Jervis's Mac following a `docs/vm-rollout-*.md` file
-  (`STATUS: READY` at the top). Write one per change: steps, success checks, rollback.
+  (`STATUS: READY` at the top). Write one per change: steps, success checks, rollback. `READY` means approved and not yet run;
+  change that line in the PR that records the result, or when the runbook no longer applies.
 - Rollback units: `~/poker-exploit6.service.bak` (pre-R3), `.bak-r3` (pre-replay-hands), `.bak-speed` (pre-table/DCFR),
   `.bak-r4` (pre-R4, written by the R4 rollout), `.bak-hold` (before `--promote-hold`); the unit runs CPython (PyPy was tried, ~19% faster, not used).
   Back to 9 seats: `sudo systemctl disable --now poker-exploit6 && sudo systemctl enable --now poker-exploit9`.
 - Healthy (exploit units): `systemctl is-active`, `seat N: … traversals` log lines, fresh `seat*.ckpt`. A `SystemExit: 0` traceback
   after a restart is the old process leaving, not a crash.
-
-## History: 6人-R3 (from 14 Dec 21:01 UTC)
-
-- Shares: rules 0.2, real-table opponent 0.3, TAG 0.1, aggro 0.1, pool/LAG/counter/shover 0.05 each; base TAG;
-  `--promote --league 4 --luck-samples 200`; `--prefer-tag-preflop 2 --tag-preflop-slack 1`;
-  `--promote-guard aggro,real`; real and aggro scored on 1000 deals. `--replay-hands /home/ubuntu/hands-bench.json`
-  (fixed benchmark on Jervis's own hands) was handed over on 15 Dec; check the unit.
-- R3-v2 vs R1-v4: rules +54 (flat), real tables +98, aggro −169 (was −442), TAG +220 (was +357, expected), VPIP
-  91% → 55%; BTN and CO were still loose before their turn. Next knob if they stay loose: larger
-  `--tag-preflop-slack` (VM change, ask first).
-
-## History: 6人-R4 (built 15 Dec, rollout `docs/vm-rollout-r4.md`)
-
-Jervis chose audit items 1-4 (15 Dec) and approved restarting the 6-max learned rows from zero. Item 5 (sharper
-hand buckets, full retrain) was not chosen. All new flags are off by default, so R3 units run unchanged.
-- `--coarse-spots` (item 1, a run setting): preflop rows stay exact; a postflop row is keyed by each finished street's
-  raise count (max 3) and last raiser (hero/other/none), players in hand, place among live players, pot class
-  (6/12/25/50/100 bb before the street), legal actions, and the current street's actions exactly. ~5x the visits per
-  row on the same traversals (12-min test: 24 vs 4.9 visits per row; 83% vs 42% of visits in rows seen 30+ times).
-  Checkpoints store their keys (`"spots"`); a seat refuses a checkpoint keyed the other way. Readers
-  (`Overlay`, session_bot, review_chart, audit, branch, hand_spots) look up exact then coarse (`coarse.row_for`).
-- `--runouts N` (item 3b, a run setting): a hand that ends all-in before the river is scored as the average over the
-  remaining board (exact when one card is left and the deck is small, else N random boards). R4 uses 32. In 6-max a
-  turn all in leaves 36 cards, so R4 samples 32; `--exact-river` (fix 2, off, not a run setting) enumerates all 36.
-- `--min-visits` (default 30) and `--row-margin` (item 3a, run settings when not default): a learned row is used only
-  with that many visits and when its best action leads the second by that share of the best regret. R4 uses
-  30 and 0.2. 4 seeds x 12 min, same seat and opponents: R3 rows pick the same action in 70% of rows across seeds,
-  with 42% of visits in usable rows; R4 (coarse + runouts 32 + margin 0.2) 84%, with 78% (margin 0: 77%, 85%).
-  The same test ran 140k traversals vs 115k on the old code.
-- `--promote-on mix` (item 2, a run setting): promote when the bot beats the field on the training mix (the same
-  shares the seats train on, rules + EV included) by 2 standard errors, plus `--promote-guard`. The field's side scores
-  are cached in `field-sides.json`. The SCORE line adds `training mix X ± se (field Y)`.
-- Item 4: memos in `abstraction.ehs` and `blackrain` (`street_raisers`, `strength`), coarse keys read from the live
-  state (earlier streets cached). 4-min side-by-side, one seat, table mode, x86: old 63.1/s, memos 81.6/s (+29%,
-  same answers), full R4 (coarse + runouts 32) 73.1/s (runouts cost ~10%) with 6.9 vs 2.3 visits per row and 44% vs
-  11% of visits in rows seen 30+ times. R4 scores every 120 min (`--score-minutes 120`; a score takes ~25 min on the
-  VM), ~10% more training CPU. Time left (profile): rules + EV via the table and node worker ~40%, TAG bot ~17%, EHS
-  ~12%, runouts ~10%, engine ~15%. More speed needs a table for the TAG bot or a compiled engine (not started).
-- Test on the VM: `bash multiway-cfr/scripts/r4-test.sh` (unit stopped): R3 and R4 keys side by side, rates and
-  visits per row.
-
-- `--promote-hold` (15 Dec, `docs/vm-rollout-promote-hold.md`): scores and promotion tests run as usual but
-  `field.pkl`/`league/` are never written; a passing score is marked `would_promote`. Not a run setting. Jervis paused
-  promotion after 6人-R4-v1 was promoted on the training mix with rules + EV +19 (base +72.9) and real +156 (RealPool's
-  bet-size tell and the mix rule are known bugs, 15 Dec review). Resuming promotion needs his yes.
-- Mix promotion field guard (15 Dec, default on): `should_promote_mix` also refuses a bot whose rules + EV score or a
-  `--promote-guard` score is clearly worse than the current field's same score (`field_guard=False` is the old rule).
-  The training mix still leaves out the field's own share.
 
 ## Training speed (15 Dec)
 
@@ -191,15 +145,6 @@ hand buckets, full retrain) was not chosen. All new flags are off by default, so
 - `styles.LEGACY_LINEUPS` (fix 7 of the 15 Dec review, on = old): `Population` and `League` pick each seat's player
   with CRC32, which ties the seats of a deal together (28 of 4,096 six-seat lineups). Off: BLAKE2b, every lineup
   turns up. It changes training opponents, so turning it off is a VM decision for Jervis.
-
-## History: where things stood on 15 Dec, ~12:00 Paris
-
-- VM: `poker-exploit6` on 6人-R3 with `--rules-table --dcfr` (CPython), 126-201 traversals/s per seat. Latest R3-v14:
-  rules −6, TAG +69, LAG +90, station +43, all-in −52, real +80, replay −21, VPIP 22; nothing promoted.
-- R4 rolled out on 15 Dec at 12:25 Paris (`docs/vm-rollout-r4.md`): the VM now runs 6人-R4. R3 workdir backup
-  `~/exploit6-bak-r3-<date>`, old rows `~/exploit6-r3-layer`. VM 5-min test: 10.3 vs 3.0 visits per spot, 116 vs 137
-  traversals/s; Jervis kept `--runouts 32`. Expect low scores for about a day.
-- Waiting on Jervis: output of `leak-compare.sh` (Mac); a plan to train against folds to half-pot (plan only).
 
 ## Open
 
