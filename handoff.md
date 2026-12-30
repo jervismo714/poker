@@ -248,3 +248,10 @@ Tried and left: **#114** river-only search (off by default) is still open and un
 - **Verification:** One manual full run: `cycle: ok` in 39 min 34 s, on [main](https://github.com/jervismo714/poker/blob/main/dashboard/r6-cycle-scores.json) and the [dashboard](https://jervismo714.github.io/poker/dashboard/#r6-cycle). At 2,379,700 traversals per seat: current R6 +14.11 (95% +5.57 to +22.64), frozen R6-A +24.61 (+16.22 to +33.01), paired difference -10.51 (-18.20 to -2.82). Trainer stayed on the same process, about 3% slower. New deals are checked only against the cycle's registry, the pilot set and the speed-test set, not the Same 1,000 Deals or the older 417,293 layouts. An unattended timer run had not happened yet when this was written.
 - **Rollback:** `sudo systemctl disable --now r6-cycle.timer`; full removal is in `docs/vm-rollout-r6-cycle.md`.
 - **Follow-up in the same change:** the first published row showed its time in UTC, which broke the page rule (and `test_static_page_lists_machines`) that times are in Paris and Singapore. The row now uses both zones. The script copy on the VM must be refreshed to match, or its page check reports a mismatch; scoring and publishing are not affected.
+
+### 2026-12-30: Short plain-English dashboard front page
+
+- **Changed and why:** Jervis asked for an up-to-date dashboard that is simple to understand. [The front page](https://jervismo714.github.io/poker/dashboard/) now shows only the six-hour R6 scores against the +15 goal, what is running, and three recent practice tests from `dashboard/experiments.json` (kept by hand). The earlier long page is unchanged at [details.html](https://jervismo714.github.io/poker/dashboard/details.html). No score, model, trainer, VM or Advisor change; the [score-history release](https://github.com/jervismo714/poker/releases/tag/cotrain-data) is untouched.
+- **Verification:** Dashboard and R6 cycle tests pass; the page was rendered at desktop and phone widths.
+- **Rollback:** Revert the PR; the next dashboard publish rebuilds the previous page.
+

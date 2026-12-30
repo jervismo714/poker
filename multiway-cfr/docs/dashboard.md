@@ -4,6 +4,15 @@
 `cotrain-data` release alone. The Oracle VM rebuilds it every 10 minutes (`scripts/publish_dashboard.sh`,
 which pulls `main` first, so a change to `monitor.py` goes live with no VM step); `dashboard.yml` is the backup.
 
+## Front page (`index.html`)
+
+`scripts/simple_page.py`, plain English, Hong Kong time: the goal (+15 bb/100 against Rules+EV), the average of the
+last 12 six-hour checks for frozen R6-A and the bot in training, a chart and table of those checks, what is
+running now, and dated test notes. The notes come from `dashboard/experiments.json`, kept by hand (public
+aggregates only); its `now` note is hidden after `until`.
+
+## Technical page (`details.html`)
+
 The page is written for someone who does not know what runs behind it, in plain Cantonese:
 
 1. A green band: what the bot is in one sentence, and each table's newest score, large, in words.

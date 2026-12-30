@@ -2071,9 +2071,12 @@ def render_static(out: Path, entries_out: Path | None = None, stats_out: Path | 
             data["bots"] = json.loads(bots_in.read_text())
         except (OSError, ValueError) as exc:
             print(f"bot stats not shown: {exc!r}", file=sys.stderr)
-    page = static_page(data, time.time())
+    from simple_page import read_experiments, simple_page
+    notes = read_experiments(ROOT.parent / "dashboard/experiments.json")
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(page)
+    # The long technical page stays readable beside the short front page.
+    out.with_name("details.html").write_text(static_page(data, time.time()))
+    out.write_text(simple_page(data.get("r6_cycle"), notes, time.time()))
     if entries_out:
         entries_out.write_text(json.dumps(data["entries"], indent=1, sort_keys=True) + "\n")
     if stats_out and data.get("doc"):

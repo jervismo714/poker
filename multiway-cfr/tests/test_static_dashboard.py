@@ -30,7 +30,9 @@ def test_static_page_lists_machines(monitor, monkeypatch, tmp_path):
     monkeypatch.setattr(workflow, "ledger_snapshot", lambda release, workdir: fake_entries())
     out = tmp_path / "site" / "index.html"
     monitor.render_static(out, tmp_path / "ledger.json")
-    page = out.read_text()
+    front = out.read_text()
+    assert "Poker AI progress" in front and 'href="details.html"' in front and "last-publish.json" in front
+    page = out.with_name("details.html").read_text()
     assert "c1a2b3c4" in page and "Paris" in page and "Singapore" in page and "UTC" not in page and "location.reload" not in page
     assert json.loads((tmp_path / "ledger.json").read_text())[0]["who"] == "c1a2b3c4"
     assert 'id="stale" hidden' in page and "last-publish.json" in page
@@ -56,7 +58,7 @@ def test_static_page_before_cotraining_started(monitor, monkeypatch, tmp_path):
 
     monkeypatch.setattr(workflow, "ledger_snapshot", not_started)
     monitor.render_static(tmp_path / "index.html")
-    assert "No contributions yet" in (tmp_path / "index.html").read_text()
+    assert "No contributions yet" in (tmp_path / "details.html").read_text()
 
 
 def test_both_shows_paris_and_singapore(monitor):
@@ -86,4 +88,5 @@ def test_static_page_reads_the_nine_seat_history_from_the_release(monitor, monke
     monkeypatch.setattr(exploit, "fetch_history", history)
     out = tmp_path / "index.html"
     monitor.render_static(out)
-    assert 9 in asked and "9 人枱" in out.read_text() and "9人-R1-v8" in out.read_text()
+    detail = out.with_name("details.html").read_text()
+    assert 9 in asked and "9 人枱" in detail and "9人-R1-v8" in detail
