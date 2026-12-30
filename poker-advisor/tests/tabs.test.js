@@ -8,7 +8,7 @@ const path = require('path');
 const PAGES = {
   'table advisor': path.join(__dirname, '..', 'src', 'index.template.html'),
   'mirror advisor': path.join(__dirname, '..', 'tools', 'mirror-advisor', 'ui.html'),
-  dashboard: path.join(__dirname, '..', '..', 'dashboard', 'index.html'),
+  dashboard: path.join(__dirname, '..', '..', 'dashboard', 'details.html'),
 };
 
 for (const [name, file] of Object.entries(PAGES)) {

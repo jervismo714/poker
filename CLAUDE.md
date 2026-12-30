@@ -39,7 +39,10 @@ PR (and `handoff.md` when the history matters). CI (`claude-md-check`) warns whe
 - `poker-advisor/` JS advisor (rules + EV, trained bot); `tools/session-review/` exports recorded hands
   (`export-hands.js`). Tests: `node --test tests/*.test.js`.
 - `dashboard/` built by `scripts/publish_dashboard.sh` from the `cotrain-data` release; live at
-  https://jervismo714.github.io/poker/dashboard/. Separate forward Rules+EV evidence comes from
+  https://jervismo714.github.io/poker/dashboard/. The front page is short plain English (`scripts/simple_page.py`:
+  R6 six-hour scores vs the +15 goal, what is running, latest tests); the long Chinese page is `details.html`.
+  When a test starts or ends, update `dashboard/experiments.json` (public aggregates only; its `now` note expires
+  at `until`). The next lines about cards and charts describe `details.html`. Separate forward Rules+EV evidence comes from
   `dashboard/r6-forward-benchmark.json` (public aggregates only). Both publishers fingerprint it.
   Its comparison chart shows means and 95% intervals on one deal cohort, with the exact table below.
   The old R6 Rules+EV trend is hidden; verified historical scores remain separately readable.

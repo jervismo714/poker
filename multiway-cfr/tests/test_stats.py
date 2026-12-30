@@ -78,7 +78,7 @@ def test_static_page_includes_stats(monitor, monkeypatch, tmp_path):
     monkeypatch.setattr(stats, "fetch", lambda release, workdir: doc())
     out = tmp_path / "index.html"
     monitor.render_static(out, None, tmp_path / "stats.json")
-    assert "電腦忙碌程度" in out.read_text() and "3人-共用-v3" in out.read_text()
+    assert "電腦忙碌程度" in out.with_name("details.html").read_text() and "3人-共用-v3" in out.with_name("details.html").read_text()
     assert json.loads((tmp_path / "stats.json").read_text())["pool"]["version"] == 3
 
 
@@ -152,7 +152,7 @@ def test_partial_stats_never_stop_the_page(monitor, monkeypatch, tmp_path, bad):
     monkeypatch.setattr(stats, "fetch", lambda release, workdir: bad)
     out = tmp_path / "index.html"
     monitor.render_static(out, None, None)
-    assert "Contributions by machine" in out.read_text()
+    assert "Contributions by machine" in out.with_name("details.html").read_text()
 
 
 def test_index_is_not_pinned_by_a_strong_result_against_tag():
