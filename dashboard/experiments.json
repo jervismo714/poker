@@ -1,6 +1,9 @@
 {
- "updated": "2026-12-30T16:09:00Z",
- "now": null,
+ "updated": "2027-01-01T07:44:00Z",
+ "now": {
+  "text": "Testing river search on the training computer: the self-play bot works out its last-card decisions during the hand instead of looking up a stored answer. The usual training is paused until the test ends and then restarts by itself.",
+  "until": "2027-01-02T15:57:00Z"
+ },
  "rows": [
   {"date": "2026-12-30", "title": "Self-play bot with some practice against Rules+EV and trained attackers", "result": "+29.2 against Rules+EV (self-play only: +6.8), but a new attacker won 101.9 from it (self-play only: 39.5)", "verdict": "Practice test, not passed: above the +15 goal, but easier to beat, so not adopted"},
   {"date": "2026-12-27", "title": "Self-play bot with better card grouping", "result": "+7.6 against Rules+EV (old grouping: -2.8)", "verdict": "Better, but still short of +15"},

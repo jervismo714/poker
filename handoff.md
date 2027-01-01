@@ -260,3 +260,9 @@ Tried and left: **#114** river-only search (off by default) is still open and un
 - **Changed and why:** `dashboard/experiments.json` gains the finished strong-mix test (80% self-play, 10% accurate Rules+EV copy, 10% trained attackers), and its expired "now" note is cleared. In bb/100, strong mix vs self-play only: Rules+EV +29.2 vs +6.8; a new trained attacker won 101.9 vs 39.5. It missed its preset rule of being harder to beat than self-play only, so it was not promoted. The usual R6 trainer was paused for the test and is running again. Aggregate scores only; no model, trainer or VM file is in this change.
 - **Verification:** `tests/test_simple_page.py` passes and the JSON parses.
 - **Rollback:** Revert the PR; the next dashboard publish restores the previous rows.
+
+### 2027-01-01: River search test started
+
+- **Changed and why:** The `now` note in `dashboard/experiments.json` says that a river search test is running on the VM and the usual R6 trainer is paused for it (approved by Jervis; the trainer restarts by itself when the test ends). The note expires on 2 January at 15:57 UTC. No score, model or trainer change is in this PR.
+- **Verification:** `tests/test_simple_page.py` passes and the JSON parses.
+- **Rollback:** Revert the PR; the next dashboard publish removes the note.
